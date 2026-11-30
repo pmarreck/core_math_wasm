@@ -1,18 +1,23 @@
 # PLAN
 
-Intent: INTENT.md. Detailed design and evidence belong in docs/.
+Intent: INTENT.md. Design and evidence: docs/scalar-contract.md, docs/batching-proposal.md, docs/verification.md.
+Coverage: 4 of 193 inventoried upstream declarations selected; the other 189 remain unqualified across all precisions (details: docs/scalar-contract.md).
 
 ## First callable artifact
 
-- [ ] Verify and pin the Zig toolchain and upstream CORE-MATH source/license; inventory export coverage and Wasm portability requirements.
-- [ ] Establish canonical nix build, one complete ./test and a Zig build graph that compiles the upstream C kernels to Wasm.
-- [ ] Resolve correctness-critical FMA and rounding behavior with independent hard-case tests on the actual module.
-- [ ] Define a minimal host ABI and verify a real caller exercises the packaged Wasm artifact with honest function/precision coverage.
+- [x] Pin Zig 0.17.1 and official CORE-MATH source/license; inventory 193 upstream declarations and portability requirements (context: docs/scalar-contract.md; done 2026-11-30 16:18 EST; commit 8089d9b).
+- [x] Establish canonical nix build, one complete ./test and a Zig build graph compiling four upstream binary32 kernels to Wasm (done 2026-11-30 16:18 EST; commit 8089d9b).
+- [x] Qualify selected kernels and true software FMA under nearest-even using independent MPFR hard cases on actual Wasm; directed rounding remains unsupported (context: docs/verification.md; done 2026-11-30 16:18 EST; commit 8089d9b).
+- [x] Define the import-free scalar ABI and exercise packaged artifacts in Node/V8 and Wasmtime with explicit coverage limits (context: docs/scalar-contract.md; done 2026-11-30 16:18 EST; commit 8089d9b).
 
 ## Proposed extensions
 
-- [ ] Propose a minimal Forth subset with separate integer/float stacks, guest-decremented finite loop counters, total execution/resource bounds and exactly one final value across both stacks.
-- [ ] Design compile-once placeholder programs returned to the caller and executable with positional arguments, avoiding repeated text parsing while preserving type/arity validation and guest resource bounds.
-- [ ] Evaluate i64 baseline versus u64/i32/u32 tags and software i128/u128 support; explain actual ABI/representation costs before deciding.
-- [ ] Propose matrix operations and a deterministic generator/seed/state contract that can compose inside the batching language.
-- [ ] Measure real scalar-boundary costs against in-Wasm batches and retain correctness/resource controls in the benchmark.
+- [x] Propose the bounded Forth subset with separate stacks, private guest-decremented counters, total work limits and exactly one final value; semantics remain proposals (context: docs/batching-proposal.md; done 2026-11-30 16:18 EST; commit 8089d9b).
+- [x] Design reusable typed positional-parameter programs with arity/type checks and guest bounds; recommend generation-checked instance handles while lifetime/portability decisions remain open (context: docs/batching-proposal.md; done 2026-11-30 16:18 EST; commit 8089d9b).
+- [x] Evaluate integer widths and tags: full i64 payload cannot carry an in-band two-bit tag without lost range; i128/u128 require limb/memory ABI and software costs; no extra types selected (context: docs/batching-proposal.md; done 2026-11-30 16:18 EST; commit 8089d9b).
+- [x] Propose bounded row-major dot products and versioned xoshiro256++ seed/state behavior; matrix ownership, generator and seed semantics remain open (context: docs/batching-proposal.md; done 2026-11-30 16:18 EST; commit 8089d9b).
+
+## Awaiting batching semantics
+
+- [ ] Select initial stack numeric semantics, execution ceilings and compiled handle/blob contract before batching implementation; owner question pending on checked i64/f64 with instance-owned handles (context: docs/batching-proposal.md).
+- [ ] Measure real scalar-boundary costs against in-Wasm batches, including parse/compile/bind/execute costs and correctness/resource controls; depends on selecting and implementing the batching contract (context: docs/batching-proposal.md).
