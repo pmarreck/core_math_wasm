@@ -41,7 +41,12 @@ exports, and the sandboxed host initially attempted to create a Wasmtime cache
 under its unwritable HOME. The same checks pass with the export list corrected
 and cache disabled. No check was skipped or weakened.
 
-This evidence does not exhaust the binary32 input domain, qualify all 193
+The later bounded-batch increment adds deterministic checks of the actual host
+and guest loop call counts, operand sequence, counter ceiling and result
+equivalence to the complete suite. Its timing observations and unbaselined
+status are recorded separately in [boundary-benchmark.md](boundary-benchmark.md).
+
+This numerical evidence does not exhaust the binary32 input domain, qualify all 193
 upstream declarations, promise directed rounding/NaN payloads/C exceptions, or
 establish batching speedups. Follow [scalar-contract.md](scalar-contract.md) for
 the supported surface and [batching-proposal.md](batching-proposal.md) for the
