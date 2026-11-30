@@ -5,7 +5,11 @@
     url = "git+https://gitlab.inria.fr/core-math/core-math.git?rev=4531625f19bbc37c122cb3a6d3084c00db98a70a&shallow=1";
     flake = false;
   };
-  outputs = { self, nixpkgs, core-math }: let
+  inputs.profiling = {
+    url = "github:pmarreck/performance_profiling/ecf713b81a74a51f76719bf9debc44fe23a0b331";
+    inputs.nixpkgs.follows = "nixpkgs";
+  };
+  outputs = { self, nixpkgs, core-math, profiling }: let
     systems = [ "x86_64-linux" ];
     each = f: nixpkgs.lib.genAttrs systems (system: f (import nixpkgs { inherit system; }));
     make = pkgs: let
@@ -67,6 +71,31 @@
       module = mkModule {};
       safe = mkModule { profile = "ReleaseSafe"; };
       broken = mkModule { broken = true; };
+      batch = pkgs.runCommand "core-math-batch-fixture" { nativeBuildInputs = [ pkgs.wabt ]; } ''
+        mkdir -p "$out"
+        wat2wasm '${./bench/batch.wat}' -o "$out/batch.wasm"
+        wasm-validate "$out/batch.wasm"
+      '';
+      probe = pkgs.writeShellApplication {
+        name = "core-math-probe";
+        runtimeInputs = [ pkgs.nodejs ];
+        text = ''
+          exec node '${self}/bench/probe.mjs' '${module}/lib/core-math.wasm' '${batch}/batch.wasm' "$@"
+        '';
+      };
+      benchmarkRunner = pkgs.writeShellApplication {
+        name = "core-math-benchmark";
+        bashOptions = [ "nounset" "pipefail" ];
+        runtimeInputs = [ pkgs.nodejs profiling.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+        text = ''
+          if [ -z "''${PERFORMANCE_HISTORY_URL:-}" ]; then
+            printf 'Set PERFORMANCE_HISTORY_URL to an existing external file:// history directory.\n' >&2
+            exit 2
+          fi
+          exec performance-profile run --config profiling.json --mode bm "$@"
+        '';
+      };
+      benchmark = pkgs.symlinkJoin { name = "core-math-benchmark"; paths = [ benchmarkRunner probe ]; };
       oracle = pkgs.stdenv.mkDerivation {
         pname = "core-math-mpfr-oracle";
         version = "0.1.0";
@@ -82,15 +111,17 @@
         bashOptions = [ "nounset" "pipefail" ];
         runtimeInputs = [ pkgs.nodejs pkgs.wabt pkgs.wasmtime ];
         text = ''
-          node '${self}/tests/run.mjs' '${module}' '${safe}' '${broken}' '${oracle}/bin/oracle' '${core-math}' || exit "$?"
+          node '${self}/tests/run.mjs' '${module}' '${safe}' '${broken}' '${oracle}/bin/oracle' '${core-math}' '${batch}/batch.wasm' || exit "$?"
         '';
       };
-    in { inherit module safe broken oracle suite; };
+    in { inherit module safe broken oracle suite benchmark batch; };
   in {
     packages = each (pkgs: let p = make pkgs; in {
       default = p.module;
       safe = p.safe;
       test-suite = p.suite;
+      benchmark = p.benchmark;
+      batch-fixture = p.batch;
     });
     checks = each (pkgs: { complete = pkgs.runCommand "core-math-wasm-check" {} ''
       ${(make pkgs).suite}/bin/test-suite

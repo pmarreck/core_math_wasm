@@ -18,6 +18,23 @@
         "url": "https://gitlab.inria.fr/core-math/core-math.git"
       }
     },
+    "dotfiles": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1791990986,
+        "narHash": "sha256-GbBwcXyveAqPi8EtFqqOwj1UJ2xT1ZgMUbPMZ36rTWU=",
+        "owner": "pmarreck",
+        "repo": "dotfiles",
+        "rev": "20184a1fba9cc3fba49fa0ab6ff94431d1842ecc",
+        "type": "github"
+      },
+      "original": {
+        "owner": "pmarreck",
+        "repo": "dotfiles",
+        "rev": "20184a1fba9cc3fba49fa0ab6ff94431d1842ecc",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1795761588,
@@ -34,10 +51,51 @@
         "type": "github"
       }
     },
+    "printable-binary": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1791825923,
+        "narHash": "sha256-oYMEwcN0+S4DeAAySJNB3SiDITCiKmQWzO2HOGGvZLM=",
+        "owner": "pmarreck",
+        "repo": "printable_binary",
+        "rev": "cdefa95e4590fa016967e0e6ccb3b96c19c44c7e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "pmarreck",
+        "repo": "printable_binary",
+        "rev": "cdefa95e4590fa016967e0e6ccb3b96c19c44c7e",
+        "type": "github"
+      }
+    },
+    "profiling": {
+      "inputs": {
+        "dotfiles": "dotfiles",
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "printable-binary": "printable-binary"
+      },
+      "locked": {
+        "lastModified": 1792778527,
+        "narHash": "sha256-zHBkJgHHAMaOrGk/+5loac7kH4YuJ/cd5o8Uzzhss/w=",
+        "owner": "pmarreck",
+        "repo": "performance_profiling",
+        "rev": "ecf713b81a74a51f76719bf9debc44fe23a0b331",
+        "type": "github"
+      },
+      "original": {
+        "owner": "pmarreck",
+        "repo": "performance_profiling",
+        "rev": "ecf713b81a74a51f76719bf9debc44fe23a0b331",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "core-math": "core-math",
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "profiling": "profiling"
       }
     }
   },

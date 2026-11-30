@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -u
+cd -- "$(dirname -- "$0")" || exit 1
+mkdir -p .nix-out || exit 1
+nix build .#benchmark --out-link .nix-out/benchmark || exit "$?"
+exec .nix-out/benchmark/bin/core-math-benchmark "$@"

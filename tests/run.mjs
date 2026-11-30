@@ -1,7 +1,7 @@
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
-const [fast,safe,broken,oracle,upstream] = process.argv.slice(2);
+const [fast,safe,broken,oracle,upstream,batch] = process.argv.slice(2);
 const start = process.hrtime.bigint();
 const spans = [];
 let failed = false;
@@ -10,6 +10,7 @@ for (const [name,script,args] of [
   ['ReleaseSafe','verify.mjs',[`${safe}/lib/core-math.wasm`,oracle,upstream]],
   ['unfused-control','verify.mjs',[`${broken}/lib/core-math.wasm`,oracle,upstream,'broken']],
   ['structure-and-wasmtime','structure.mjs',[fast]],
+  ['bounded-batch-fixture','batch.mjs',[`${fast}/lib/core-math.wasm`,batch]],
 ]) {
   const before = process.hrtime.bigint();
   const child = spawnSync(process.execPath,[fileURLToPath(new URL(script,import.meta.url)),...args],{stdio:'inherit'});

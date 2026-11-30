@@ -35,5 +35,10 @@ licenses and numerical limits, and [the batching proposal](docs/batching-proposa
 for bounded Forth, matrix operations, deterministic randomization and reusable
 positional-parameter programs. Those extension semantics remain proposals.
 
+The [fixed-program boundary experiment](docs/boundary-benchmark.md) compares
+scalar host calls with a bounded guest loop using `./bm` and the shared profiling
+engine. Initial observations are unbaselined; Forth parsing/compilation and
+reusable-program execution are not yet implemented.
+
 See [INTENT.md](INTENT.md) for requirements and open choices, and
 [PLAN.md](PLAN.md) for implementation work. Nix is the required build path.

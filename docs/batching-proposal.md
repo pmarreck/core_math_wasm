@@ -117,9 +117,11 @@ sequence as scalar host calls and in-guest execution. Validate identical outputs
 and work counts before timing. Retain all guest controls in timed workloads.
 Use the shared performance-profiling engine, pinned Nix-built artifacts and
 separate single-core/multicore cohorts. Consider SIMD only after identifying the
-bottleneck, and preserve the numeric contract if testing it. No speedup claim is
-supported yet. A language-level benchmark depends on selecting and implementing
-the bounded language and reusable-program contract above.
+bottleneck, and preserve the numeric contract if testing it. The independent
+[fixed-program boundary experiment](boundary-benchmark.md) now measures scalar
+calls against a bounded guest loop. A language-level speedup claim still depends
+on selecting and implementing the bounded language and reusable-program contract
+above, including its parse/compile/bind costs.
 
 Unresolved owner choices: integer/float semantics, first matrix behavior and RNG
 contract, guest ceilings and compiled handle versus blob semantics. The proposals
