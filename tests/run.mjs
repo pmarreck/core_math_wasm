@@ -1,0 +1,23 @@
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+
+const [fast,safe,broken,oracle,upstream] = process.argv.slice(2);
+const start = process.hrtime.bigint();
+const spans = [];
+let failed = false;
+for (const [name,script,args] of [
+  ['ReleaseFast','verify.mjs',[`${fast}/lib/core-math.wasm`,oracle,upstream]],
+  ['ReleaseSafe','verify.mjs',[`${safe}/lib/core-math.wasm`,oracle,upstream]],
+  ['unfused-control','verify.mjs',[`${broken}/lib/core-math.wasm`,oracle,upstream,'broken']],
+  ['structure-and-wasmtime','structure.mjs',[fast]],
+]) {
+  const before = process.hrtime.bigint();
+  const child = spawnSync(process.execPath,[fileURLToPath(new URL(script,import.meta.url)),...args],{stdio:'inherit'});
+  const passed = child.status === 0 && !child.error;
+  if (!passed) failed = true;
+  spans.push({name,passed,milliseconds:Number(process.hrtime.bigint()-before)/1e6});
+}
+const milliseconds = Number(process.hrtime.bigint()-start)/1e6;
+console.log(JSON.stringify({fresh:true,passed:!failed,milliseconds,spans}));
+if (milliseconds > 5000) console.error('Test execution exceeded the 5s budget; timings require investigation.');
+process.exitCode = failed ? 1 : 0;

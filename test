@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -u
+cd -- "$(dirname -- "$0")" || exit 1
+printf 'Preparing exact test artifacts through Nix...\n' >&2
+start=$SECONDS
+mkdir -p .nix-out || exit 1
+nix build .#test-suite --out-link .nix-out/tests || exit "$?"
+prepared=$SECONDS
+.nix-out/tests/bin/test-suite
+status=$?
+printf 'Preparation: %ss; fresh test execution: %ss\n' "$((prepared-start))" "$((SECONDS-prepared))" >&2
+exit "$status"

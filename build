@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -u
+cd -- "$(dirname -- "$0")" || exit 1
+case "${1:-}" in
+  '') profile=ReleaseFast; output=default ;;
+  --safe) profile=ReleaseSafe; output=safe ;;
+  *) printf 'Usage: ./build [--safe]\n' >&2; exit 2 ;;
+esac
+mkdir -p .nix-out/wasm32-freestanding || exit 1
+exec nix build ".#$output" --out-link ".nix-out/wasm32-freestanding/$profile"

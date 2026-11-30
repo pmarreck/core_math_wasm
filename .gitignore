@@ -1,0 +1,12 @@
+.zig-cache/
+zig-cache/
+zig-out/
+.nix-out/
+.build-work/
+result
+result-*
+.cache/
+.evidence/
+.codescan/
+inbox/
+HANDOFF*

@@ -1,0 +1,46 @@
+{
+  "nodes": {
+    "core-math": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796063837,
+        "narHash": "sha256-E5aNeIy3zis13JXYdGG+0vsoVwNYLWIs1CAfkZJacdo=",
+        "ref": "refs/heads/master",
+        "rev": "4531625f19bbc37c122cb3a6d3084c00db98a70a",
+        "shallow": true,
+        "type": "git",
+        "url": "https://gitlab.inria.fr/core-math/core-math.git"
+      },
+      "original": {
+        "rev": "4531625f19bbc37c122cb3a6d3084c00db98a70a",
+        "shallow": true,
+        "type": "git",
+        "url": "https://gitlab.inria.fr/core-math/core-math.git"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1795761588,
+        "narHash": "sha256-lyvlcjA/bJySrgwKiEoIYFNkDJM6aOck6/9gGRm9He4=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "78cc855faf4382e44b781c23bf9f456b924ef0e2",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "78cc855faf4382e44b781c23bf9f456b924ef0e2",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "core-math": "core-math",
+        "nixpkgs": "nixpkgs"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}

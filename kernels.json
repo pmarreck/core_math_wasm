@@ -1,0 +1,6 @@
+[
+  {"symbol":"cr_sinf","source":"src/binary32/sin/sinf.c","mpfr":"sin","precision":"binary32"},
+  {"symbol":"cr_cosf","source":"src/binary32/cos/cosf.c","mpfr":"cos","precision":"binary32"},
+  {"symbol":"cr_expf","source":"src/binary32/exp/expf.c","mpfr":"exp","precision":"binary32"},
+  {"symbol":"cr_logf","source":"src/binary32/log/logf.c","mpfr":"log","precision":"binary32"}
+]

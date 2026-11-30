@@ -1,0 +1,131 @@
+/* Independent MPFR oracle. Never links CORE-MATH or a host libm substitute. */
+#include <mpfr.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <inttypes.h>
+#include <ctype.h>
+
+static mpfr_t a, b, c, lo, hi;
+typedef int (*unary)(mpfr_ptr, mpfr_srcptr, mpfr_rnd_t);
+static uint64_t state = UINT64_C(0x63db128ea7819fc5);
+static uint64_t next(void) {
+  state ^= state << 13; state ^= state >> 7; state ^= state << 17;
+  return state;
+}
+static uint32_t bits32(float x) { uint32_t u; memcpy(&u, &x, 4); return u; }
+static float float32(uint32_t u) { float x; memcpy(&x, &u, 4); return x; }
+static uint64_t bits64(double x) { uint64_t u; memcpy(&u, &x, 8); return u; }
+static double float64(uint64_t u) { double x; memcpy(&x, &u, 8); return x; }
+static int nan32(uint32_t u) { return (u & 0x7fffffff) > 0x7f800000; }
+static void scalar(const char *name, unary f, uint32_t u) {
+  mpfr_set_flt(a, float32(u), MPFR_RNDN);
+  f(lo, a, MPFR_RNDD); f(hi, a, MPFR_RNDU);
+  uint32_t l = bits32(mpfr_get_flt(lo, MPFR_RNDN));
+  uint32_t h = bits32(mpfr_get_flt(hi, MPFR_RNDN));
+  if (l != h && !(nan32(l) && nan32(h))) {
+    fprintf(stderr, "MPFR interval undecided: %s %08x\n", name, u);
+    exit(2);
+  }
+  printf("%s %08x %08x\n", name, u, l);
+}
+static void fma_case(int width, uint64_t x, uint64_t y, uint64_t z) {
+  if (width == 32) {
+    mpfr_set_flt(a, float32(x), MPFR_RNDN);
+    mpfr_set_flt(b, float32(y), MPFR_RNDN);
+    mpfr_set_flt(c, float32(z), MPFR_RNDN);
+  } else {
+    mpfr_set_d(a, float64(x), MPFR_RNDN);
+    mpfr_set_d(b, float64(y), MPFR_RNDN);
+    mpfr_set_d(c, float64(z), MPFR_RNDN);
+  }
+  /* 4608 bits holds the entire finite binary64 product-plus-addend exactly. */
+  int inexact = mpfr_fma(lo, a, b, c, MPFR_RNDN);
+  if (inexact) { fputs("FMA oracle was inexact\n", stderr); exit(2); }
+  uint64_t r = width == 32 ? bits32(mpfr_get_flt(lo, MPFR_RNDN))
+                           : bits64(mpfr_get_d(lo, MPFR_RNDN));
+  printf("cm_fma%d %016" PRIx64 " %016" PRIx64 " %016" PRIx64 " %016" PRIx64 "\n",
+         width, x, y, z, r);
+}
+static void source_cases(const char *root, const char *path, const char *name, unary f) {
+  char filename[4096];
+  if (snprintf(filename, sizeof filename, "%s/%s", root, path) >= sizeof filename) exit(2);
+  FILE *fp = fopen(filename, "rb");
+  if (!fp) { perror(filename); exit(2); }
+  if (fseek(fp, 0, SEEK_END)) exit(2);
+  long size = ftell(fp);
+  if (size < 0 || size > 1000000 || fseek(fp, 0, SEEK_SET)) exit(2);
+  char *text = calloc((size_t)size + 1, 1);
+  if (!text || fread(text, 1, size, fp) != (size_t)size || fclose(fp)) exit(2);
+  unsigned count = 0;
+  for (char *p = text; *p; ++p) {
+    if (p[0] != '0' || (p[1] != 'x' && p[1] != 'X')) continue;
+    char *end;
+    float x = strtof(p, &end);
+    int has_exp = 0;
+    for (char *q = p; q < end; ++q) if (*q == 'p' || *q == 'P') has_exp = 1;
+    if (!has_exp) continue;
+    uint32_t u = bits32(x);
+    for (int d = -1; d <= 1; ++d) {
+      scalar(name, f, u + d); scalar(name, f, (u + d) ^ 0x80000000);
+    }
+    p = end - 1; ++count;
+  }
+  free(text);
+  if (!count) { fputs("No upstream hexadecimal cases found\n", stderr); exit(2); }
+}
+int main(int argc, char **argv) {
+  if (argc < 5 || (argc - 2) % 3) return 2;
+  mpfr_inits2(4608, a, b, c, lo, hi, (mpfr_ptr)0);
+  /* Narrow interval calculations are faster; FMA restores exact precision below. */
+  mpfr_set_prec(lo, 256); mpfr_set_prec(hi, 256);
+  const uint32_t edges[] = {0,1,2,0x7fffff,0x800000,0x800001,0x3f000000,
+    0x3f7fffff,0x3f800000,0x3f800001,0x40000000,0x7f7fffff,0x7f800000,
+    0x7fc00000,0x7f800001,0x42b17218,0xc2ce8ec0,0x33000000,0x39800000};
+  for (int i = 2; i < argc; i += 3) {
+    unary f = !strcmp(argv[i+1], "sin") ? mpfr_sin :
+      !strcmp(argv[i+1], "cos") ? mpfr_cos :
+      !strcmp(argv[i+1], "exp") ? mpfr_exp :
+      !strcmp(argv[i+1], "log") ? mpfr_log : NULL;
+    if (!f) return 2;
+    for (unsigned j = 0; j < sizeof edges/sizeof *edges; ++j)
+      for (int d = -2; d <= 2; ++d) {
+        scalar(argv[i], f, edges[j]+d);
+        scalar(argv[i], f, (edges[j]+d)^0x80000000);
+      }
+    source_cases(argv[1], argv[i+2], argv[i], f);
+    for (int j = 0; j < 4096; ++j) scalar(argv[i], f, next());
+  }
+  mpfr_set_prec(lo, 4608);
+  const uint64_t edge64[] = {0, UINT64_C(0x8000000000000000),1,
+    UINT64_C(0x8000000000000001),UINT64_C(0xfffffffffffff),UINT64_C(0x10000000000000),
+    UINT64_C(0x3ff0000000000000),UINT64_C(0x3fe0000000000000),UINT64_C(0xbff0000000000000),
+    UINT64_C(0x7fefffffffffffff),UINT64_C(0x7ff0000000000000),UINT64_C(0xfff0000000000000),
+    UINT64_C(0x7ff8000000000001)};
+  for (unsigned i=0; i<sizeof edge64/sizeof *edge64; ++i)
+    for (unsigned j=0; j<sizeof edge64/sizeof *edge64; ++j)
+      for (unsigned k=0; k<sizeof edge64/sizeof *edge64; ++k)
+        fma_case(64, edge64[i], edge64[j], edge64[k]);
+  /* Cancellation and overflow that distinguish fusion from multiply then add. */
+  fma_case(64, 0x3ff0000000000001, 0x3feffffffffffffe, 0xbff0000000000000);
+  fma_case(64, 0x7fefffffffffffff, 0x4000000000000000, 0xffefffffffffffff);
+  fma_case(64, 0xbbbcae314558d732, 0x843d607d0e518063, 0x800000ba24d8f3ba);
+  fma_case(64, 0x2af4b8a2ad5294f0, 0x14ef6dd2b62857c2, 0x000000248ff787f4);
+  /* Zig/musl f32 midpoint control: a naive f64 intermediate double-rounds. */
+  fma_case(32, 0x3f800001, 0x3fc00000, 0xa1800000);
+  fma_case(32, 0x3f800001, 0x3f7ffffe, 0xbf800000);
+  const uint32_t edge32[] = {0,0x80000000,1,0x80000001,0x7fffff,0x800000,
+    0x3f800000,0x3f000000,0xbf800000,0x7f7fffff,0x7f800000,0xff800000,0x7fc00001};
+  for (unsigned i=0; i<sizeof edge32/sizeof *edge32; ++i)
+    for (unsigned j=0; j<sizeof edge32/sizeof *edge32; ++j)
+      for (unsigned k=0; k<sizeof edge32/sizeof *edge32; ++k)
+        fma_case(32, edge32[i], edge32[j], edge32[k]);
+  for (int i=0; i<4096; ++i) {
+    uint64_t x=next(), y=next(), z=next();
+    fma_case(64,x,y,z); fma_case(32,(uint32_t)x,(uint32_t)y,(uint32_t)z);
+  }
+  mpfr_clears(a,b,c,lo,hi,(mpfr_ptr)0);
+  mpfr_free_cache();
+  return ferror(stdout) ? 2 : 0;
+}
