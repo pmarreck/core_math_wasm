@@ -35,6 +35,15 @@ this Linux host and 5.7 ns on Apple M4 Max. Separate Wasm sine and cosine
 calls took 35.6 ns and 14.5 ns respectively. The results matched bit for bit.
 [Paired sine and cosine measurements](docs/scalar-contract.md#binary32-two-input-and-paired-kernels).
 
+## Direct math calls on game inputs
+
+On inputs recorded from three Quiet Depths patrols, direct Wasm `hypot`
+took **55.9 ns** per call versus **71.7 ns** for the game's compiled Elm
+helper. Wasm `exp` took **36.8 ns** versus **41.8 ns**. These are warmed
+single-CPU Linux medians. The optimized kernels preserved the previous
+Wasm replay digests across all three patrols. Switching from Elm to
+CORE-MATH can change exact replay digests. [Benchmark and M4 Max results](docs/boundary-benchmark.md#faster-binary64-hypot-and-exp)
+
 ## Scaling across Node workers
 
 In a separate sweep of 256 forecasts, twelve Node workers took **10.2 ms**
