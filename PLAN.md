@@ -5,15 +5,14 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## Batching runtime
 
-- [x] Implement exact `b16` and `bf16` stack types, bit patterns, arithmetic, CLI and worker templates (context: docs/batch-runtime.md#program-stack-types; done 2026-12-01 13:10 EST).
-- [x] Implement exact `b80` and `b128` stacks and precision-aware `sincos` dispatch for available kernels (context: docs/batch-runtime.md#program-stack-types; done 2026-12-01 13:25 EST).
 
 ## CORE-MATH coverage in priority order
 
 - [x] Port binary64 `acos`, `asin`, `atan`, `tan`, `hypot`, `cbrt`, and `rsqrt` and verify their pinned upstream hard cases (context: docs/scalar-contract.md#binary64-geometry-kernels; done 2026-12-01 13:43 EST).
 - [x] Port binary64 `exp`, `exp2`, `expm1`, `log`, `log2`, `log10`, and `log1p` and verify all declared upstream hard cases (context: docs/scalar-contract.md#binary64-exponential-and-logarithm-kernels; done 2026-12-01 13:58 EST; commit 3ac66f8).
 - [x] Port binary64 `pow` and verify the upstream hard cases and recoverable rounding guard (context: docs/scalar-contract.md#binary64-power; done 2026-12-01 14:12 EST; commit 74d531f).
-- [ ] Fill the remaining common binary32 functions, starting with `atan2`, `tan`, `hypot`, `cbrt`, `rsqrt`, `log10`, `pow`, and paired `sincos` (context: docs/scalar-contract.md#port-order).
+- [x] Port binary32 `tan`, `cbrt`, `rsqrt`, and `log10` and verify all signaling NaNs and sampled numerical cases (context: docs/scalar-contract.md#binary32-tangent-roots-and-base-10-logarithm; done 2026-12-01 14:19 EST; commit 7b277f0).
+- [ ] Port common binary32 `atan2`, `hypot`, `pow`, and paired `sincos` and replay the pinned hard cases (context: docs/scalar-contract.md#port-order).
 - [ ] Add common binary16 and bfloat16 kernels with exact bit encodings, starting with `sqrt`, basic and inverse trig, `hypot`, `exp`, `log`, and `pow` (context: docs/scalar-contract.md#port-order).
 - [ ] Add the remaining portable binary32 and binary64 kernels, including scientific, scaled-angle, and base-specific functions (context: docs/scalar-contract.md#port-order).
 - [ ] Finish portable binary16 and bfloat16 coverage, including paired results and less commonly used scientific kernels (context: docs/scalar-contract.md#port-order).
@@ -30,7 +29,7 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## Test feedback
 
-- [ ] Reduce fresh `./test` execution time under the existing five-second diagnostic budget while preserving every required check (context: docs/verification.md).
+- [x] Reduce fresh `./test` execution from a median of 8.48 s to 4.30 s with the same 22 checks (context: docs/verification.md#fresh-suite-timing; done 2026-12-01 14:28 EST).
 
 ## Rounding and replay
 

@@ -2,6 +2,7 @@ import {spawn, spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {availableParallelism} from 'node:os';
 
 const [fast,safe,broken,oracle,upstream,batch,lang,langSafe,langSimd,cli,nativeReference,atan2Vectors,unary64Vectors,roundingGuardControl,hypotVectors,rawBinary64,powVectors] = process.argv.slice(2);
 const start = process.hrtime.bigint();
@@ -35,38 +36,44 @@ const checks = [
   ['cli-contract','cli.mjs',[cli]],
 ];
 
-// The native/MPFR numeric sweeps use separate processes and artifacts. Finish
-// both before timing any of the benchmark paths later in this suite.
-const concurrent = new Set(['scalar-rounding-reference', 'binary64-kernels']);
-await Promise.all(checks.filter(([name]) => concurrent.has(name)).map(([name, script, args]) =>
-  new Promise(resolve => {
+function runCheck([name,script,args]) {
+  return new Promise(resolve => {
     const before = process.hrtime.bigint();
-    const child = spawn(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), ...args], {stdio:'inherit'});
-    child.on('error', error => console.error(`${name}:`, error));
-    child.on('close', code => {
-      const passed = code === 0;
-      if (!passed) failed = true;
+    const verify = script === 'verify.mjs';
+    // Fail the threaded case even if a worker never replies.
+    const timeout = name === 'template-workers' ? 15000 : undefined;
+    const child = spawn(process.execPath,[fileURLToPath(new URL(script, import.meta.url)),...args],{
+      stdio:[verify ? 'pipe' : 'inherit','inherit','inherit'],
+      timeout,
+    });
+    let childFailed = false;
+    function report(error) {
+      childFailed = true;
+      console.error(`${name}:`,error);
+    }
+    child.on('error',report);
+    if (verify && child.stdin) {
+      child.stdin.on('error',report);
+      child.stdin.end(vectors.stdout);
+    }
+    child.on('close',(code,signal) => {
+      if (signal) report(`terminated by ${signal}`);
+      const passed = code === 0 && !childFailed;
+      failed ||= !passed;
       spans.push({name,passed,milliseconds:Number(process.hrtime.bigint()-before)/1e6});
       resolve();
     });
-  })));
-
-for (const [name,script,args] of checks) {
-  if (concurrent.has(name)) continue;
-  const before = process.hrtime.bigint();
-  // A loop regression must fail the threaded case even if a worker never replies.
-  const timeout = name === 'template-workers' ? 15000 : undefined;
-  const checkScalar = script === 'verify.mjs';
-  const child = spawnSync(process.execPath,[fileURLToPath(new URL(script,import.meta.url)),...args],{
-    stdio:[checkScalar ? 'pipe' : 'inherit','inherit','inherit'],
-    input:checkScalar ? vectors.stdout : undefined,
-    timeout,
   });
-  if (child.error) console.error(`${name}:`, child.error);
-  const passed = child.status === 0 && !child.error;
-  if (!passed) failed = true;
-  spans.push({name,passed,milliseconds:Number(process.hrtime.bigint()-before)/1e6});
 }
+
+// Run measured paths after the other checks. Correctness cases have independent state.
+const correctness = checks.filter(([name]) => name !== 'benchmark-paths');
+let next = 0;
+async function runCorrectness() {
+  while (next < correctness.length) await runCheck(correctness[next++]);
+}
+await Promise.all(Array.from({length:Math.min(4, availableParallelism())},runCorrectness));
+await runCheck(checks.find(([name]) => name === 'benchmark-paths'));
 const milliseconds = Number(process.hrtime.bigint()-start)/1e6;
 console.log(JSON.stringify({fresh:true,passed:!failed,milliseconds,spans}));
 if (milliseconds > 5000) console.error('Test execution exceeded the 5s budget; timings require investigation.');

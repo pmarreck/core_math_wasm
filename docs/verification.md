@@ -51,3 +51,11 @@ upstream declarations, promise directed rounding/NaN payloads/C exceptions, or
 establish batching speedups. Follow [scalar-contract.md](scalar-contract.md) for
 the supported scalar surface and the [batching runtime reference](batch-runtime.md)
 for compiled programs, execution limits, and worker template behavior.
+
+## Fresh suite timing
+
+On Linux amd64 with Node 24.22.3, the median fresh execution time fell from
+8.48 s to 4.30 s over three alternating runs of the same 22 checks. The
+runner uses up to four independent processes for correctness checks and
+runs the benchmark checks afterward. The times exclude Nix preparation
+and include fresh numerical oracle and worker execution.
