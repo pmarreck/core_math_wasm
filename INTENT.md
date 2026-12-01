@@ -30,7 +30,8 @@ call. Reduced host-boundary overhead is a hypothesis to measure.
   Keep checked i64 and f64 as the defaults, with explicit conversions. A
   program can use a leading directive such as `u32 f32 stacktypes` to choose
   one integer cell type and one floating-point cell type for its entire run.
-  The supported set beyond the defaults and these two types remains open.
+  Include `b16`, `bf16`, `b80`, and `b128` as float choices to match upstream
+  precision. Additional integer widths and signedness remain open.
 - Every loop requires a reasonable finite counter that the guest itself
   decrements. Execution must remain bounded within Wasm rather than relying
   only on a cooperative host.

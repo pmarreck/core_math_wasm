@@ -172,15 +172,17 @@ from `/dev/urandom`. See [the RNG words and curves](docs/batch-runtime.md#seeded
 
 The import-free scalar module uses pinned upstream C sources and Zig 0.17.1.
 It exports binary32 `cr_sinf`, `cr_cosf`, `cr_expf`, and `cr_logf`, binary64
-`cr_atan2(y, x)`, and the `cm_fma32` and `cm_fma64` support primitives.
-The batch word `atan2` also uses binary64. With Node.js:
+`cr_sin`, `cr_cos`, and `cr_atan2(y, x)`, and the `cm_fma32` and `cm_fma64`
+support primitives. The batch words `sin`, `cos`, and `atan2` use binary64.
+With Node.js:
 
 ```js
 import { readFileSync } from 'node:fs';
 const bytes = readFileSync('.nix-out/wasm32-freestanding/ReleaseFast/lib/core-math.wasm');
 const { instance } = await WebAssembly.instantiate(bytes, {});
-const sine = instance.exports.cr_sinf(Math.PI / 4);
-console.log(sine); // 0.7071067690849304
+const { cr_sin, cr_cos, cr_atan2 } = instance.exports;
+const angle = cr_atan2(1, -1);
+console.log([cr_cos(angle), cr_sin(angle)]); // [-0.7071067811865475, 0.7071067811865476]
 ```
 
 The Wasm contract uses round-to-nearest, ties-to-even, with subnormals and signed

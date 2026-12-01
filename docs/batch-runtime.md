@@ -139,6 +139,7 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | `to_float` | Pops one i64 and pushes one f64 |
 | `to_int` | Pops one f64 and pushes one i64 |
 | `sin32 cos32 exp32 log32` | f64 `x → result` using the binary32 kernel |
+| `sin cos` | f64 `radians → result` using the binary64 kernels |
 | `atan2` | f64 `y x → radians`, using the binary64 CORE-MATH kernel |
 | `repeat … end` | Pops one i64 count and runs the body |
 | `dot` | Pops three i64 values and pushes one f64 |
@@ -230,10 +231,36 @@ including across loops and expanded word definitions. The compiler can bind
 numeric words to the declared widths once and include the types in each
 reusable template.
 
-The first new types are `u32` and `f32`. Other integer widths and signedness,
-binary16, bfloat16, binary80, and binary128 remain open for the program language.
+The first new types are `u32` and `f32`. The approved float choices also
+include `b16` (IEEE binary16), `bf16` (bfloat16), `b80` (extended binary80),
+and `b128` (IEEE binary128). Other integer widths and signedness remain open.
+`true` is all bits set in the selected integer type, and `false` is zero.
+Specializing a template for `f32` also makes four-lane `f32x4` arithmetic
+possible, alongside the existing two-lane `f64x2` path. The number of lanes
+helps when the program has independent operations to pack. Each lane still
+uses the declared type's IEEE rounding. Kernel calls and wider formats need
+their own qualification before packing.
 Exact standalone kernel access at the upstream precision is part of the
 [scalar coverage goal](scalar-contract.md#full-library-coverage).
+
+A `sincos` word can replace one angle with two values of the selected float
+type, sine below cosine. `sincos fswap f. f.` would emit sine followed by
+cosine. The program's float type selects the upstream kernel when one exists
+at that precision. Typed positional parameters and emitted results need exact
+bit transport for the new formats, including memory records for `b80` and
+`b128`.
+
+### Widened integer intermediates
+
+Forth's `*/` takes `( value multiplier divisor -- quotient )` and computes
+the product in twice the cell width. The related `*/mod` word leaves the
+remainder below the quotient. A proposed checked implementation would use
+the program's `integer_rounding` for the quotient and return `divide_zero`
+or `overflow` when appropriate. That would let
+`9223372036854775807 2 2 */ .` emit `9223372036854775807`. It is useful when
+rescaling fixed-point units without rounding an intermediate value.
+[Forth `*/`](https://forth-standard.org/standard/core/TimesDiv)
+and [Forth `*/MOD`](https://forth-standard.org/standard/core/TimesDivMOD).
 
 ### Automatic SIMD pairing
 
@@ -344,7 +371,7 @@ Existing programs using `integer_rounding MODE` remain accepted.
 | Emitted i64 and f64 values | 0–65,536 combined per execution |
 | Work budget | 1,000,000 units per execution |
 | Matrix input and output | 8,192 input and 4,096 output f64 values |
-| Wasm linear memory | 2 MiB per batch instance |
+| Wasm linear memory | Fixed 33 pages (2,112 KiB) per batch instance |
 
 Stack capacity is fixed in the shipped Wasm. Changing it requires changing
 `max_stack` in [the guest limits](../src/batch/program.zig) and rebuilding

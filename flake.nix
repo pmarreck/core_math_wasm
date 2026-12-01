@@ -197,6 +197,12 @@
       atan2Vectors = pkgs.runCommand "core-math-atan2-mpfr-vectors" {} ''
         '${oracle}/bin/oracle' --atan2 '${core-math}/src/binary64/atan2/atan2.wc' > "$out"
       '';
+      trigVectors = pkgs.runCommand "core-math-trig-mpfr-vectors" {} ''
+        mkdir -p "$out"
+        for kernel in sin cos; do
+          '${oracle}/bin/oracle' --unary64 "$kernel" "${core-math}/src/binary64/$kernel/$kernel.wc" > "$out/$kernel.txt"
+        done
+      '';
       nativeReference = pkgs.stdenv.mkDerivation {
         pname = "core-math-native-reference";
         inherit version;
@@ -206,7 +212,8 @@
         buildPhase = ''
           cp '${pkgs.writeText "kernels.h" (nixpkgs.lib.concatMapStringsSep "\n" (k:
             if k.precision == "binary32" && (k.arity or 1) == 1 then "KERNEL32(${k.symbol})"
-            else if k.precision == "binary64" && k.arity == 2 then "KERNEL64_BINARY(${k.symbol})"
+            else if k.precision == "binary64" && (k.arity or 1) == 1 then "KERNEL64_UNARY(${k.symbol})"
+            else if k.precision == "binary64" && (k.arity or 1) == 2 then "KERNEL64_BINARY(${k.symbol})"
             else throw "native reference signature missing for ${k.symbol}") kernels)}' kernels.h
           $CC -std=gnu11 -O2 -Wall -Wextra -fno-fast-math -frounding-math -ffp-contract=off -I. \
             '${./tests/native-rounding.c}' ${nixpkgs.lib.concatMapStringsSep " " (k: "'${core-math}/${k.source}'") kernels} \
@@ -227,7 +234,7 @@
           test -f '${typescriptCheck}' || exit 1
           node '${self}/tests/run.mjs' '${module}' '${safe}' '${broken}' '${oracle}/bin/oracle' '${core-math}' '${batch}/batch.wasm' \
             '${language}' '${languageSafe}' '${languageSimd}' '${cli}/bin/core-math-wasm' \
-            '${nativeReference}/bin/core-math-native-reference' '${atan2Vectors}' || exit "$?"
+            '${nativeReference}/bin/core-math-native-reference' '${atan2Vectors}' '${trigVectors}' || exit "$?"
         '';
       };
     in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd languageSimdGeneric languageSimdScalar cli nativeReference; };

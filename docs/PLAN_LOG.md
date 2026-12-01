@@ -13,3 +13,7 @@ Completed PLAN.md items retired by plan-retire, oldest retirement first.
 - [x] [Proposed extensions] Evaluate integer widths and tags: full i64 payload cannot carry an in-band two-bit tag without lost range; i128/u128 require limb/memory ABI and software costs; no extra types selected (context: docs/batching-proposal.md; done 2026-11-30 16:18 EST; commit 8089d9b).
 - [x] [Proposed extensions] Propose bounded row-major dot products and versioned xoshiro256++ seed/state behavior; matrix ownership, generator and seed semantics remain open (context: docs/batching-proposal.md; done 2026-11-30 16:18 EST; commit 8089d9b).
 - [x] [Proposed extensions] Measure scalar host calls against bounded in-Wasm batches with correctness/work controls and separate one-core/twelve-core CPU/wall samples; valid initial cohorts remain unbaselined (context: docs/boundary-benchmark.md; done 2026-11-30 16:33 EST; commit 2a3c8c1).
+
+## Retired 2026-12-01
+
+- [x] [Batching runtime] Select initial stack formats, execution ceilings and compiled handle contract. Answer: checked full-width i64 and f64, proposed guest limits, and runtime-only instance handles with typed positional parameters (context: docs/batch-runtime.md; done 2026-11-30 19:49 EST; commit cadf3d0).

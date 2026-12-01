@@ -18,6 +18,8 @@ entry point or initialization call. Exported scalar functions are:
 | `cr_cosf` | f32 | f32 | CORE-MATH binary32 cosine |
 | `cr_expf` | f32 | f32 | CORE-MATH binary32 exponential |
 | `cr_logf` | f32 | f32 | CORE-MATH binary32 logarithm |
+| `cr_sin` | f64 radians | f64 | CORE-MATH binary64 sine |
+| `cr_cos` | f64 radians | f64 | CORE-MATH binary64 cosine |
 | `cr_atan2` | f64 `y`, f64 `x` | f64 | CORE-MATH binary64 quadrant-aware angle in radians |
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
 | `cm_fma64` | f64, f64, f64 | f64 | Zig compiler-rt support primitive |
@@ -72,6 +74,17 @@ divergence at call 4. With `atan2` shared, the initial worker trace had 74 `sin`
 and 42 `cos` results that differed across engines for identical inputs. The
 probe used the shipped worker from Quiet Depths revision
 `a148d7c3589edcce7ebaccd9078fdb29c23fd7c8` with a temporary math override.
+With `atan2`, `sin`, and `cos` all supplied by the same Wasm artifact, Node
+and Chromium matched the comparison at each of the 1,962 calls and both
+produced final world digest `2crsisr3cld`. The probe did not modify the shipped
+game source. This result covers the recon recording on the two tested engines.
+
+With tracing and per-call hashing removed, the median of five warmed runs
+was 4.101 s native and 4.458 s with the three Wasm kernels in Node. Chromium
+took 4.018 s native and 4.165 s with Wasm. Each mode reused a worker after
+two warm-up replays. These local wall times include worker transport. The
+Node native run produced a different world digest, so its median is a timing
+baseline for the original behavior.
 
 ## Native C compatibility
 
@@ -98,8 +111,8 @@ The compatibility target is standalone Wasm. The `native-reference` Nix
 package builds the selected, unchanged C sources for Linux amd64 using the
 pinned toolchain and C library. It reads raw little-endian operands on stdin
 and emits the native result bits on stdout. `cr_atan2` reads consecutive
-binary64 `(y, x)` pairs and emits one binary64 result per pair. The binary32
-kernels read and write one binary32 value per record. The first argument
+binary64 `(y, x)` pairs and emits one binary64 result per pair. Unary kernels
+read and write one value per record at their declared precision. The first argument
 selects the hardware rounding direction with `fesetround`. Its second
 argument names the kernel. For example:
 
@@ -187,18 +200,25 @@ its rounding guard, covering 26 corpus rows. Every Wasm build must match MPFR
 on those inputs and the recorded bearing. The corpus includes signed zeros,
 subnormals, infinities and NaNs.
 
+The binary64 `sin` and `cos` checks cover 8,300 and 6,598 inputs respectively.
+The tests compare the native C and all six packaged Wasm builds to MPFR on
+sampled upstream hard cases and their sign mirrors, edge values and deterministic
+random bit patterns. The Wasm port uses `f64.nearest` for range reduction and
+keeps explicit FMA. The batch words use the same kernels.
+
 ## Full library coverage
 
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
-each function. Five declarations are selected in this increment.
+each function's input and output counts and whether it is selected. Seven
+declarations are selected in this increment.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
 | binary16 | 43 | 0 |
 | bfloat16 | 43 | 0 |
 | binary32 | 42 | 4 |
-| binary64 | 41 | 1 |
+| binary64 | 41 | 3 |
 | binary80 | 8 | 0 |
 | binary128 | 16 | 0 |
 

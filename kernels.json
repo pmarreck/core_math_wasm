@@ -3,5 +3,7 @@
   {"symbol":"cr_cosf","source":"src/binary32/cos/cosf.c","mpfr":"cos","precision":"binary32"},
   {"symbol":"cr_expf","source":"src/binary32/exp/expf.c","mpfr":"exp","precision":"binary32"},
   {"symbol":"cr_logf","source":"src/binary32/log/logf.c","mpfr":"log","precision":"binary32"},
-  {"symbol":"cr_atan2","source":"src/binary64/atan2/atan2.c","headers":["src/binary64/atan2/tint.h"],"wasmPatch":"src/wasm/atan2.patch","mpfr":"atan2","precision":"binary64","arity":2}
+  {"symbol":"cr_atan2","source":"src/binary64/atan2/atan2.c","headers":["src/binary64/atan2/tint.h"],"wasmPatch":"src/wasm/atan2.patch","mpfr":"atan2","precision":"binary64","arity":2},
+  {"symbol":"cr_sin","source":"src/binary64/sin/sin.c","wasmPatch":"src/wasm/sin.patch","mpfr":"sin","precision":"binary64"},
+  {"symbol":"cr_cos","source":"src/binary64/cos/cos.c","wasmPatch":"src/wasm/cos.patch","mpfr":"cos","precision":"binary64"}
 ]

@@ -5,20 +5,24 @@
 #include <string.h>
 
 #define KERNEL32(symbol) extern float symbol(float);
+#define KERNEL64_UNARY(symbol) extern double symbol(double);
 #define KERNEL64_BINARY(symbol) extern double symbol(double, double);
 #include "kernels.h"
 #undef KERNEL32
+#undef KERNEL64_UNARY
 #undef KERNEL64_BINARY
 
 static const struct {
   const char *name;
   size_t input_size;
-  union { float (*unary32)(float); double (*binary64)(double, double); } call;
+  union { float (*unary32)(float); double (*unary64)(double); double (*binary64)(double, double); } call;
 } kernels[] = {
 #define KERNEL32(symbol) {#symbol, 4, {.unary32 = symbol}},
+#define KERNEL64_UNARY(symbol) {#symbol, 8, {.unary64 = symbol}},
 #define KERNEL64_BINARY(symbol) {#symbol, 16, {.binary64 = symbol}},
 #include "kernels.h"
 #undef KERNEL32
+#undef KERNEL64_UNARY
 #undef KERNEL64_BINARY
 };
 
@@ -66,11 +70,17 @@ int main(int argc, char **argv) {
       memcpy(&bits, &value, sizeof(bits));
       result = bits;
     } else {
-      const uint64_t ybits = read_bits(bytes, 8), xbits = read_bits(bytes + 8, 8);
-      double y, x;
-      memcpy(&y, &ybits, sizeof(y));
-      memcpy(&x, &xbits, sizeof(x));
-      const double value = kernels[kernel].call.binary64(y, x);
+      const uint64_t first_bits = read_bits(bytes, 8);
+      double first, value;
+      memcpy(&first, &first_bits, sizeof(first));
+      if (input_size == 8) {
+        value = kernels[kernel].call.unary64(first);
+      } else {
+        const uint64_t second_bits = read_bits(bytes + 8, 8);
+        double second;
+        memcpy(&second, &second_bits, sizeof(second));
+        value = kernels[kernel].call.binary64(first, second);
+      }
       memcpy(&result, &value, sizeof(result));
     }
     for (size_t i = 0; i < output_size; ++i) bytes[i] = (unsigned char)(result >> (8 * i));

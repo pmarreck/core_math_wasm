@@ -44,6 +44,7 @@ success(['0 {0} repeat {1} add end .', '7', '-9'], '-63\n');
 success(['{1} {0} sub . 2.5 f.', '12', '31'], '19\n2.5\n');
 success(['nearest_even integer_rounding {0} {1} div .', '-7', '2'], '-4\n');
 success(['{0} {1} atan2 f.', '1.0', '-1.0'], '2.356194490192345\n');
+success(['0.0 sin f. 0.0 cos f.'], '0\n1\n');
 success(['{0} {1} > ?? {0} :: {1} ;; .', '3', '8'], '8\n');
 success(['5 1 do i 2* . 2 +loop'], '2\n6\n');
 success(['{} 8 expect .', '8'], '8\n');

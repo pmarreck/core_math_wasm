@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {loadProduct} from '../integration/product.mjs';
 
-const [vectors, native, upstream, fast, safe, broken, batch, batchSafe, simd] = process.argv.slice(2);
+const [vectors, trig, native, upstream, fast, safe, broken, batch, batchSafe, simd] = process.argv.slice(2);
 const corpus = join(upstream, 'src/binary64/atan2/atan2.wc');
 const cases = readFileSync(vectors, 'utf8').trimEnd().split('\n').map(line => {
   const words = line.split(' ');
@@ -17,13 +17,12 @@ assert.equal(cases.length, corpusCount + 4096, 'include every pinned hard-case r
 const recordedBearing = [0xc0877d9553fb9f75n, 0x4091290ee4d9cf7fn, 0xbfe334e681d829bbn];
 cases.push(recordedBearing);
 
-function nativeResult(pairs) {
-  const input = Buffer.alloc(pairs.length * 16);
-  for (const [i, [y, x]] of pairs.entries()) {
-    input.writeBigUInt64LE(y, i * 16);
-    input.writeBigUInt64LE(x, i * 16 + 8);
+function nativeResult(symbol, inputs, arity) {
+  const input = Buffer.alloc(inputs.length * arity * 8);
+  for (const [i, values] of inputs.entries()) {
+    for (let j = 0; j < arity; ++j) input.writeBigUInt64LE(values[j], (i * arity + j) * 8);
   }
-  const result = spawnSync(native, ['nearest_even', 'cr_atan2'], {input, maxBuffer:8 * 1024 * 1024});
+  const result = spawnSync(native, ['nearest_even', symbol], {input, maxBuffer:8 * 1024 * 1024});
   assert.ifError(result.error);
   return result;
 }
@@ -37,11 +36,11 @@ const nativeCases = cases.filter(pair => !guards.has(pairKey(pair)));
 const guardCases = new Map(cases.filter(pair => guards.has(pairKey(pair))).map(pair => [pairKey(pair), pair]));
 assert.equal(guardCases.size, guards.size);
 for (const [key, pair] of guardCases) {
-  const result = nativeResult([pair]);
+  const result = nativeResult('cr_atan2', [pair], 2);
   assert.equal(result.status, 1, key);
   assert.match(result.stdout.toString(), /Unexpected worst-case found/u, key);
 }
-const reference = nativeResult(nativeCases);
+const reference = nativeResult('cr_atan2', nativeCases, 2);
 assert.equal(reference.status, 0, `${reference.stderr}\n${reference.stdout.subarray(-160)}`);
 assert.equal(reference.stdout.length, nativeCases.length * 8);
 
@@ -62,19 +61,17 @@ function same(actual, expected, message) {
   assert.equal(actual, expected, message());
 }
 
-const scalarPaths = [fast, safe, broken, batch, batchSafe, simd].map(root => {
-  const {cr_atan2} = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(join(root, 'lib/core-math.wasm')))).exports;
-  assert.equal(typeof cr_atan2, 'function', root);
-  return {root, cr_atan2};
-});
+const scalarPaths = [fast, safe, broken, batch, batchSafe, simd].map(root => ({root,
+  wasm:new WebAssembly.Instance(new WebAssembly.Module(readFileSync(join(root, 'lib/core-math.wasm')))).exports,
+}));
 for (const [i, pair] of nativeCases.entries()) {
   same(reference.stdout.readBigUInt64LE(i * 8), pair[2], () => `native C atan2(${pairKey(pair)})`);
 }
 for (const pair of cases) {
   const [y, x, expected] = pair;
   const yValue = asNumber(y), xValue = asNumber(x);
-  for (const {root, cr_atan2} of scalarPaths) {
-    same(asBits(cr_atan2(yValue, xValue)), expected, () => `${root} atan2(${pairKey(pair)})`);
+  for (const {root, wasm} of scalarPaths) {
+    same(asBits(wasm.cr_atan2(yValue, xValue)), expected, () => `${root} atan2(${pairKey(pair)})`);
   }
 }
 
@@ -95,3 +92,36 @@ for (const root of [batch, batchSafe, simd]) {
   assert.throws(() => client.run(), {code:'underflow'});
 }
 console.log(`Binary64 atan2 matches MPFR on ${cases.length} rows across all six Wasm builds. Pinned native C matches on ${nativeCases.length} rows and hits its rounding guard on ${guards.size} distinct inputs.`);
+
+for (const [word, count] of [['sin', 8300], ['cos', 6598]]) {
+  const vectors = readFileSync(join(trig, `${word}.txt`), 'utf8').trimEnd().split('\n').map(line => {
+    const words = line.split(' ');
+    assert.equal(words.length, 2);
+    return words.map(bits => BigInt(`0x${bits}`));
+  });
+  assert.equal(vectors.length, count, `${word} checked vector count in the pinned corpus`);
+  const symbol = `cr_${word}`;
+  const native = nativeResult(symbol, vectors, 1);
+  assert.equal(native.status, 0, native.stderr.toString());
+  assert.equal(native.stdout.length, vectors.length * 8);
+  for (const [i,[input, expected]] of vectors.entries()) {
+    same(native.stdout.readBigUInt64LE(i * 8), expected, () => `native C ${word}(${input.toString(16)})`);
+    const value = asNumber(input);
+    for (const {root, wasm} of scalarPaths) {
+      same(asBits(wasm[symbol](value)), expected, () => `${root} ${word}(${input.toString(16)})`);
+    }
+  }
+  for (const root of [batch, batchSafe, simd]) {
+    const {Batch, module} = await loadProduct(root);
+    const client = new Batch(module);
+    const handle = client.compile(`$0 ${word} f.`, ['f64']);
+    for (const [input, expected] of [...vectors.slice(0, 78), ...vectors.filter((_, i) => i % 257 === 0)]) {
+      client.bind(handle, [asNumber(input)]);
+      const actual = client.run();
+      assert.equal(actual.length, 1);
+      same(asBits(actual[0]), expected, () => `${root} Forth ${word}(${input.toString(16)})`);
+    }
+    client.release(handle);
+  }
+  console.log(`Binary64 ${word} matches MPFR and pinned native C on ${vectors.length} rows across all six Wasm builds`);
+}

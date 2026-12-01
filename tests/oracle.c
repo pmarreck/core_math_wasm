@@ -22,23 +22,30 @@ static double float64(uint64_t u) { double x; memcpy(&x, &u, 8); return x; }
 static int nan32(uint32_t u) { return (u & 0x7fffffff) > 0x7f800000; }
 static int nan64(uint64_t u) { return (u & UINT64_C(0x7fffffffffffffff)) > UINT64_C(0x7ff0000000000000); }
 
-static void atan2_case(uint64_t y, uint64_t x) {
-  mpfr_set_d(a, float64(y), MPFR_RNDN);
-  mpfr_set_d(b, float64(x), MPFR_RNDN);
+static uint64_t certify_binary64(const char *name, unary f, uint64_t first, uint64_t second) {
+  mpfr_set_d(a, float64(first), MPFR_RNDN);
+  if (!f) mpfr_set_d(b, float64(second), MPFR_RNDN);
   for (mpfr_prec_t precision = 256; precision <= 4096; precision *= 2) {
     mpfr_set_prec(lo, precision);
     mpfr_set_prec(hi, precision);
-    mpfr_atan2(lo, a, b, MPFR_RNDD);
-    mpfr_atan2(hi, a, b, MPFR_RNDU);
+    if (f) {
+      f(lo, a, MPFR_RNDD);
+      f(hi, a, MPFR_RNDU);
+    } else {
+      mpfr_atan2(lo, a, b, MPFR_RNDD);
+      mpfr_atan2(hi, a, b, MPFR_RNDU);
+    }
     const uint64_t l = bits64(mpfr_get_d(lo, MPFR_RNDN));
     const uint64_t h = bits64(mpfr_get_d(hi, MPFR_RNDN));
-    if (l == h || (nan64(l) && nan64(h))) {
-      printf("%016" PRIx64 " %016" PRIx64 " %016" PRIx64 "\n", y, x, l);
-      return;
-    }
+    if (l == h || (nan64(l) && nan64(h))) return l;
   }
-  fprintf(stderr, "MPFR atan2 interval undecided: %016" PRIx64 " %016" PRIx64 "\n", y, x);
+  fprintf(stderr, "MPFR %s interval undecided: %016" PRIx64 " %016" PRIx64 "\n", name, first, second);
   exit(2);
+}
+
+static void atan2_case(uint64_t y, uint64_t x) {
+  const uint64_t result = certify_binary64("atan2", NULL, y, x);
+  printf("%016" PRIx64 " %016" PRIx64 " %016" PRIx64 "\n", y, x, result);
 }
 
 static uint64_t parse_binary64(char *text, char **rest) {
@@ -48,7 +55,7 @@ static uint64_t parse_binary64(char *text, char **rest) {
   }
   const double value = strtod(text, rest);
   if (*rest == text) {
-    fputs("Invalid binary64 atan2 operand\n", stderr);
+    fputs("Invalid binary64 operand\n", stderr);
     exit(2);
   }
   return bits64(value);
@@ -79,6 +86,50 @@ static int atan2_vectors(const char *path) {
     atan2_case(y, x);
   }
   mpfr_clears(a,b,lo,hi,(mpfr_ptr)0);
+  mpfr_free_cache();
+  return ferror(stdout) ? 2 : 0;
+}
+
+static void unary64_case(const char *name, unary f, uint64_t bits) {
+  const uint64_t result = certify_binary64(name, f, bits, 0);
+  printf("%016" PRIx64 " %016" PRIx64 "\n", bits, result);
+}
+
+static int unary64_vectors(const char *name, const char *path) {
+  unary f = !strcmp(name, "sin") ? mpfr_sin : !strcmp(name, "cos") ? mpfr_cos : NULL;
+  if (!f) return 2;
+  FILE *source = fopen(path, "r");
+  if (!source) { perror(path); return 2; }
+  mpfr_init2(a, 53);
+  mpfr_inits2(256, lo, hi, (mpfr_ptr)0);
+  const uint64_t edges[] = {0, 1, 0x000fffffffffffff, 0x0010000000000000, 0x3e40000000000000,
+    0x3e50000000000000, 0x3ff0000000000000, 0x400921fb54442d18, 0x41e0000000000000,
+    0x7fefffffffffffff, 0x7ff0000000000000, 0x7ff0000000000001, 0x7ff8000000000000};
+  const uint64_t sign = UINT64_C(0x8000000000000000);
+  for (unsigned i = 0; i < sizeof edges / sizeof *edges; ++i) {
+    for (int delta = -1; delta <= 1; ++delta) {
+      const uint64_t bits = edges[i] + delta;
+      unary64_case(name, f, bits);
+      unary64_case(name, f, bits ^ sign);
+    }
+  }
+  char line[256];
+  size_t rows = 0;
+  while (fgets(line, sizeof line, source)) {
+    char *start = line, *rest;
+    while (isspace((unsigned char)*start)) ++start;
+    if (!*start || *start == '#') continue;
+    const size_t index = rows++;
+    if (index >= 128 && index % 1021 != 0) continue;
+    const uint64_t bits = parse_binary64(start, &rest);
+    while (isspace((unsigned char)*rest)) ++rest;
+    if (*rest && *rest != '#') { fputs("Unexpected data after unary operand\n", stderr); return 2; }
+    unary64_case(name, f, bits);
+    unary64_case(name, f, bits ^ sign);
+  }
+  if (!rows || ferror(source) || fclose(source)) return 2;
+  for (int i = 0; i < 4096; ++i) unary64_case(name, f, next());
+  mpfr_clears(a,lo,hi,(mpfr_ptr)0);
   mpfr_free_cache();
   return ferror(stdout) ? 2 : 0;
 }
@@ -162,6 +213,7 @@ static void source_cases(const char *root, const char *path, const char *name, u
 }
 int main(int argc, char **argv) {
   if (argc == 3 && !strcmp(argv[1], "--atan2")) return atan2_vectors(argv[2]);
+  if (argc == 4 && !strcmp(argv[1], "--unary64")) return unary64_vectors(argv[2], argv[3]);
   const int scalar_only = argc > 2 && !strcmp(argv[1], "--round-scalar");
   if (scalar_only) {
     if (!strcmp(argv[2], "nearest_even")) scalar_rounding = MPFR_RNDN;

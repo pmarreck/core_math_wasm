@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {spawnSync} from 'node:child_process';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 
 const [product] = process.argv.slice(2);
 const modulePath = path.join(product,'lib/core-math.wasm');
@@ -10,6 +11,7 @@ const wat = fs.readFileSync(path.join(share,'module.wat'),'utf8');
 const llvm = fs.readFileSync(path.join(share,'root.ll'),'utf8');
 assert(!wat.includes('(import '), 'software FMA must not import a host implementation');
 assert(!wat.includes('relaxed_'), 'relaxed SIMD is not an acceptable FMA implementation');
+assert(wat.includes('f64.nearest'), 'binary64 trig range reduction must lower to Wasm nearest');
 assert(llvm.includes('@llvm.fma.f32') && llvm.includes('@llvm.fma.f64'), 'inspect actual LLVM FMA lowering');
 assert(!/\b(?:fadd|fmul) fast\b/.test(llvm), 'strict FP lowering');
 const memory = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(modulePath))).exports.memory;
@@ -20,21 +22,34 @@ assert.equal(provenance.zig,'0.17.1');
 assert.equal(provenance.target,'wasm32-freestanding');
 assert.match(provenance.upstreamRevision,/^[0-9a-f]{40}$/);
 const inventory = JSON.parse(fs.readFileSync(path.join(share,'upstream-inventory.json')));
-assert.equal(inventory.filter(k=>k.selected).length,5);
-assert(inventory.some(k=>k.symbol === 'cr_atan2' && k.selected && k.precision === 'binary64'));
-for (const file of ['CORE-MATH.txt','Zig.txt','musl.txt','cr_sinf.c','cr_cosf.c','cr_expf.c','cr_logf.c','cr_atan2.c','cr_atan2-tint.h','cr_atan2-wasm.patch']) {
+const kernels = JSON.parse(fs.readFileSync(new URL('../kernels.json', import.meta.url)));
+assert.deepEqual(inventory.filter(k=>k.selected).map(k=>k.symbol).sort(), kernels.map(k=>k.symbol).sort());
+assert.deepEqual(inventory.reduce((counts, row) => {
+  const shape = `${row.arity}→${row.results}`;
+  counts[shape] = (counts[shape] ?? 0) + 1;
+  return counts;
+}, {}), {'1→1':165,'2→1':24,'1→2':4}, 'pinned upstream signature coverage');
+for (const file of ['CORE-MATH.txt','Zig.txt','musl.txt', ...kernels.flatMap(k => [
+  `${k.symbol}.c`, ...(k.headers ?? []).map(header => `${k.symbol}-${path.basename(header)}`),
+  ...(k.wasmPatch ? [`${k.symbol}-wasm.patch`] : []),
+])]) {
   assert(fs.statSync(path.join(share,'licenses',file)).size > 100,`license/source ${file}`);
 }
-for (const [name,args,expected] of [
+const cases = [
   ['cr_sinf',['1'],'0.84147096'],
   ['cr_cosf',['0'],'1'],
   ['cr_expf',['0'],'1'],
   ['cr_logf',['1'],'0'],
   ['cr_atan2',['1','-1'],'2.356194490192345'],
+  ['cr_sin',['1'],'0.8414709848078965'],
+  ['cr_cos',['1'],'0.5403023058681398'],
   ['cm_fma64',['1.0000000000000002','0.9999999999999998','-1'],'-4.930380657631324e-32'],
-]) {
-  const r = spawnSync('wasmtime',['run','-C','cache=n','--invoke',name,modulePath,...args],{encoding:'utf8'});
-  assert.equal(r.status,0,r.stderr);
-  assert.equal(Number(r.stdout.trim()),Number(expected),`Wasmtime ${name}`);
+];
+const invoke = promisify(execFile);
+for (let start = 0; start < cases.length; start += 4) {
+  await Promise.all(cases.slice(start, start + 4).map(async ([name,args,expected]) => {
+    const {stdout} = await invoke('wasmtime',['run','-C','cache=n','--invoke',name,modulePath,...args]);
+    assert.equal(Number(stdout.trim()),Number(expected),`Wasmtime ${name}`);
+  }));
 }
 console.log('LLVM/Wasm structure, fixed memory, provenance, licenses, and Wasmtime smoke checks passed');
