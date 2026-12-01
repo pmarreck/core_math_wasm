@@ -1,0 +1,18 @@
+--- a/upstream/src/binaryb16/asinh/asinh_bf16.c
++++ b/upstream/src/binaryb16/asinh/asinh_bf16.c
+@@ -31 +30,0 @@
+-#include <math.h> // for sqrtf
+@@ -38 +36,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -62 +60,2 @@
+-static const float T2[] = {
++#define T2 cm_shared_binaryb16_acosh_T2
++__attribute__((weak)) const float T2[] = {
+@@ -105 +104 @@
+-    v.f = t + sqrtf (__builtin_fmaf (t, t, 1.0f));
++    v.f = t + __builtin_sqrtf (__builtin_fmaf (t, t, 1.0f));
+@@ -129,4 +127,0 @@
+-// dummy function since GNU libc does not provide it
+-__bf16 asinh_bf16 (__bf16 x) {
+-  return (__bf16) asinhf ((float) x);
+-}

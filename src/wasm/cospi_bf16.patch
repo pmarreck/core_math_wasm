@@ -1,0 +1,31 @@
+--- a/upstream/src/binaryb16/cospi/cospi_bf16.c
++++ b/upstream/src/binaryb16/cospi/cospi_bf16.c
+@@ -28 +27,0 @@
+-#include <math.h> // only used during performance tests
+@@ -35 +33,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -37 +35 @@
+-typedef union {__bf16 f; uint16_t u;} b16u16_u;
++typedef union {float f; uint32_t u;} cm_bfloat_carrier;
+@@ -42 +40,2 @@
+-static const float S1[] = {
++#define S1 cm_shared_binaryb16_sinpi_S1
++__attribute__((weak)) const float S1[] = {
+@@ -94 +93,2 @@
+-static const float C1[] = {
++#define C1 cm_shared_binaryb16_sinpi_C1
++__attribute__((weak)) const float C1[] = {
+@@ -180 +180,2 @@
+-static const float C2[] = {
++#define C2 cm_shared_binaryb16_sinpi_C2
++__attribute__((weak)) const float C2[] = {
+@@ -208,2 +209,2 @@
+-  b16u16_u v = {.f = x};
+-  uint16_t u = v.u & 0x7fff; // discard sign since cospi(-x) = cospi(x)
++  cm_bfloat_carrier v = {.f = x};
++  uint16_t u = v.u >> 16 & 0x7fff; // discard sign since cospi(-x) = cospi(x)
+@@ -233,4 +233,0 @@
+-// dummy function since GNU libc does not provide it
+-__bf16 cospi_bf16 (__bf16 x) {
+-  return (__bf16) cosf ((float) M_PI * (float) x);
+-}

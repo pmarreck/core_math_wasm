@@ -1,0 +1,11 @@
+--- a/upstream/src/binary16/asinh/asinhf16.c
++++ b/upstream/src/binary16/asinh/asinhf16.c
+@@ -31 +30,0 @@
+-#include <math.h> // for sqrtf
+@@ -38 +36,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -142,4 +139,0 @@
+-// dummy function since GNU libc does not provide it
+-_Float16 asinhf16 (_Float16 x) {
+-  return (_Float16) asinhf ((float) x);
+-}

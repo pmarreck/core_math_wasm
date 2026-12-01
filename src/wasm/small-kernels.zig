@@ -16,6 +16,15 @@ extern fn coremath_cr_expm1_bf16(f32) f32;
 extern fn coremath_cr_log1p_bf16(f32) f32;
 extern fn coremath_cr_log2_bf16(f32) f32;
 extern fn coremath_cr_log10_bf16(f32) f32;
+extern fn coremath_cr_acosh_bf16(f32) f32;
+extern fn coremath_cr_asinh_bf16(f32) f32;
+extern fn coremath_cr_atanh_bf16(f32) f32;
+extern fn coremath_cr_cosh_bf16(f32) f32;
+extern fn coremath_cr_sinh_bf16(f32) f32;
+extern fn coremath_cr_tanh_bf16(f32) f32;
+extern fn coremath_cr_sinpi_bf16(f32) f32;
+extern fn coremath_cr_cospi_bf16(f32) f32;
+extern fn coremath_cr_tanpi_bf16(f32) f32;
 extern fn coremath_cr_hypot_bf16(f32, f32) f64;
 extern fn coremath_cr_pow_bf16(f32, f32) f64;
 extern fn coremath_cr_atan2_bf16(f32, f32) f64;
@@ -111,4 +120,40 @@ export fn cr_log2_bf16(bits: u32) u32 {
 
 export fn cr_log10_bf16(bits: u32) u32 {
     return bfloat.fromF32(coremath_cr_log10_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_acosh_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_acosh_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_asinh_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_asinh_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_atanh_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_atanh_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_cosh_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_cosh_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_sinh_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_sinh_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_tanh_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_tanh_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_sinpi_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_sinpi_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_cospi_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_cospi_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_tanpi_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_tanpi_bf16(bfloat.toF32(@truncate(bits))));
 }

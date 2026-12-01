@@ -1,0 +1,11 @@
+--- a/upstream/src/binaryb16/atanh/atanh_bf16.c
++++ b/upstream/src/binaryb16/atanh/atanh_bf16.c
+@@ -31 +30,0 @@
+-#include <math.h> // only used to define atanh_bf16()
+@@ -38 +36,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -135,4 +132,0 @@
+-// dummy function since GNU libc does not provide it
+-__bf16 atanh_bf16 (__bf16 x) {
+-  return (__bf16) atanhf ((float) x);
+-}

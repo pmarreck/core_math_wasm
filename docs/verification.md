@@ -70,3 +70,9 @@ The binary64 oracle uses the same approach at 53 significant bits and
 with the binary64 exponent range. It produced identical bytes to the
 interval oracle across 433,010 sampled and boundary rows, including
 37 unary and paired-output files plus `atan2`, `hypot`, and `pow`.
+
+With the short-format geometry cases, the medians from three runs with
+four, six, and eight correctness processes were 5.71 s, 5.18 s, and
+5.15 s on Linux amd64. The runner now allows up to eight processes and
+checks binary16 and bfloat16 in separate processes. The benchmark checks
+still run after numerical and runtime correctness.

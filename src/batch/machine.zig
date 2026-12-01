@@ -249,12 +249,6 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     const value = &self.floats[self.nf - 1];
                     value.* = if (Float == u16) small_kernels.sqrt(self.short_format, value.*) else @sqrt(value.*);
                 },
-                .acosh,
-                .asinh,
-                .atanh,
-                .cosh,
-                .sinh,
-                .tanh,
                 .erf,
                 .exp10,
                 .erfc,
@@ -262,9 +256,6 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                 .exp10m1,
                 .log2p1,
                 .log10p1,
-                .sinpi,
-                .cospi,
-                .tanpi,
                 .asinpi,
                 .acospi,
                 .atanpi,
@@ -276,7 +267,10 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     const value = &self.floats[self.nf - 1];
                     value.* = kernels.unary(Float, op, value.*);
                 },
-                .sin, .cos, .tan, .exp, .log, .acos, .asin, .atan, .cbrt, .rsqrt, .exp2, .expm1, .log1p, .log2, .log10 => {
+                .sin, .cos, .tan, .exp, .log, .acos, .asin, .atan,
+                .cbrt, .rsqrt, .exp2, .expm1, .log1p, .log2, .log10,
+                .acosh, .asinh, .atanh, .cosh, .sinh, .tanh, .sinpi, .cospi, .tanpi,
+                => {
                     if (is_wide) return .arg_type;
                     if (self.nf == 0) return .underflow;
                     const value = &self.floats[self.nf - 1];

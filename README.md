@@ -216,7 +216,8 @@ Use `sinpi` and `cospi` for angles given as multiples of π.
 
 Binary16 and bfloat16 support `sqrt`, trig and inverse trig, `exp`,
 `log`, `hypot`, and `pow` on their typed float stacks. They also
-offer `cbrt`, `rsqrt`, `exp2`, `expm1`, `log1p`, `log2`, and `log10`.
+offer `cbrt`, `rsqrt`, `exp2`, `expm1`, `log1p`, `log2`, and `log10`,
+as well as the hyperbolic functions and `sinpi`, `cospi`, and `tanpi`.
 Both formats support paired `sincos`. Pass the binary16 encoding of 0.5
 radians and emit sine and cosine in that order.
 

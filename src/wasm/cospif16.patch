@@ -1,0 +1,19 @@
+--- a/upstream/src/binary16/cospi/cospif16.c
++++ b/upstream/src/binary16/cospi/cospif16.c
+@@ -28 +27,0 @@
+-#include <math.h> // only used during performance tests
+@@ -35 +33,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -475 +473,2 @@
+-static const b32u32_u C1[] = {
++#define C1 cm_shared_binary16_sinpi_C1
++__attribute__((weak)) const b32u32_u C1[] = {
+@@ -1363 +1362,2 @@
+-static const b32u32_u C2[] = {
++#define C2 cm_shared_binary16_sinpi_C2
++__attribute__((weak)) const b32u32_u C2[] = {
+@@ -1787,4 +1786,0 @@
+-// dummy function since GNU libc does not provide it
+-_Float16 cospif16 (_Float16 x) {
+-  return (_Float16) cosf ((float) M_PI * (float) x);
+-}

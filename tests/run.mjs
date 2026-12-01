@@ -20,7 +20,8 @@ const checks = [
   ['unfused-control','verify.mjs',[`${broken}/lib/core-math.wasm`,'broken']],
   ['scalar-rounding-reference','native-rounding.mjs',[`${fast}/lib/core-math.wasm`,nativeReference,oracle,upstream,productError]],
   ['binary32-shaped-kernels','binary32-shaped.mjs',[upstream,oracle,nativeReference,'sample',fast,safe,broken,lang,langSafe,langSimd]],
-  ['short-format-kernels','short-kernels.mjs',[oracle,nativeReference,upstream,fast,safe,broken,lang,langSafe,langSimd]],
+  ...['binary16','binaryb16'].map(precision =>
+    [`${precision}-kernels`,'short-kernels.mjs',[precision,oracle,nativeReference,upstream,fast,safe,broken,lang,langSafe,langSimd]]),
   ['binary64-kernels','binary64.mjs',[atan2Vectors,unary64Vectors,nativeReference,upstream,fast,safe,broken,lang,langSafe,langSimd,roundingGuardControl,hypotVectors,rawBinary64,powVectors,atan2piVectors]],
   ['structure-and-wasmtime','structure.mjs',[fast]],
   ['bounded-batch-fixture','batch.mjs',[`${fast}/lib/core-math.wasm`,batch]],
@@ -74,7 +75,7 @@ let next = 0;
 async function runCorrectness() {
   while (next < correctness.length) await runCheck(correctness[next++]);
 }
-await Promise.all(Array.from({length:Math.min(4, availableParallelism())},runCorrectness));
+await Promise.all(Array.from({length:Math.min(8, availableParallelism())},runCorrectness));
 await runCheck(checks.find(([name]) => name === 'benchmark-paths'));
 const milliseconds = Number(process.hrtime.bigint()-start)/1e6;
 console.log(JSON.stringify({fresh:true,passed:!failed,milliseconds,spans}));

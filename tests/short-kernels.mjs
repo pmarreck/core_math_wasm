@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {loadProduct} from '../integration/product.mjs';
 
-const [oracle,native,upstream,...roots] = process.argv.slice(2);
+const [targetPrecision,oracle,native,upstream,...roots] = process.argv.slice(2);
 const modules = roots.map(root => new WebAssembly.Module(readFileSync(join(root,'lib/core-math.wasm'))));
 const packages = modules.map(module => new WebAssembly.Instance(module).exports);
 const batches = await Promise.all(roots.slice(-3).map(async root => {
@@ -15,6 +15,7 @@ const formats = {
   binary16:{kind:'b16',one:0x3c00,infinity:0x7c00,quiet:0x7e00},
   binaryb16:{kind:'bf16',one:0x3f80,infinity:0x7f80,quiet:0x7fc0},
 };
+assert(Object.hasOwn(formats,targetPrecision), 'unsupported short float precision');
 const kernels = JSON.parse(readFileSync(new URL('../kernels.json',import.meta.url)));
 const unaryInput = Buffer.alloc(65536*2);
 for (let bits=0; bits<65536; ++bits) unaryInput.writeUInt16LE(bits,bits*2);
@@ -53,7 +54,7 @@ function binaryInputs(edges, reference, name, kind, infinity) {
 }
 
 for (const {symbol,mpfr,source,precision,arity=1,results=1} of kernels) {
-  if (!(precision in formats)) continue;
+  if (precision !== targetPrecision) continue;
   assert(arity === 1 || arity === 2,symbol);
   assert(results === 1 || (arity === 1 && results === 2 && mpfr === 'sincos'),symbol);
   const {kind,one,infinity,quiet} = formats[precision];

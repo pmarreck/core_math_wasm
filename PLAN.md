@@ -16,6 +16,7 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 - [x] Add the remaining portable binary32 and binary64 kernels, including scientific, scaled-angle, and base-specific functions (context: docs/scalar-contract.md#quadrant-angles-compound-growth-and-gamma; done 2026-12-01 16:24 EST).
 - [x] Port binary16 and bfloat16 cube root, reciprocal square root, and common exp and log variants and verify all input encodings (context: docs/scalar-contract.md#short-format-roots-and-scaling; done 2026-12-01 16:29 EST).
 - [x] Port paired sine and cosine and quadrant angles for both 16-bit formats (context: docs/scalar-contract.md#short-format-geometry; done 2026-12-01 16:40 EST).
+- [x] Port both 16-bit hyperbolic families and sinpi, cospi, and tanpi with exhaustive checks (context: docs/scalar-contract.md#short-format-hyperbolic-functions-and-angles-in-multiples-of-π; done 2026-12-01 16:45 EST).
 - [ ] Finish portable binary16 and bfloat16 coverage, including paired results and less commonly used scientific kernels (context: docs/scalar-contract.md#port-order).
 - [ ] Qualify exact binary128 and binary80 representations and port broadly useful kernels through portable source paths, starting with binary128 `sqrt` and `hypot` (context: docs/scalar-contract.md#port-order).
 - [ ] Finish kernels that require replacing architecture-specific assembly or floating-point status machinery, then verify complete coverage of the pinned inventory and its test assertions (context: docs/scalar-contract.md#port-order).
@@ -26,7 +27,6 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## Test feedback
 
-- [x] Reduce fresh `./test` execution from a median of 8.48 s to 4.30 s with the same 22 checks (context: docs/verification.md#fresh-suite-timing; done 2026-12-01 14:28 EST).
 
 ## Rounding and replay
 

@@ -45,7 +45,7 @@ entry point or initialization call. Exported scalar functions are:
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
 | `cm_fma64` | f64, f64, f64 | f64 | Zig compiler-rt support primitive |
 
-The `memory` export has a fixed twelve-page (768 KiB) ceiling. Scalar calls allocate
+The `memory` export has a fixed fifteen-page (960 KiB) ceiling. Scalar calls allocate
 no caller-owned buffers and need no deallocation; internal stack/scratch belongs
 to the instance. Use an instance serially. There are no arbitrary-byte APIs yet.
 JavaScript callers pass numbers; Wasm rounds f32 arguments to binary32 on entry.
@@ -575,12 +575,12 @@ native C on 9,010 and 301,887 inputs.
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
 each function's input and output counts and whether it is selected. This
-increment selects 125 declarations, including every binary32 and binary64 kernel.
+increment selects 143 declarations, including every binary32 and binary64 kernel.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
-| binary16 | 43 | 21 |
-| bfloat16 | 43 | 21 |
+| binary16 | 43 | 30 |
+| bfloat16 | 43 | 30 |
 | binary32 | 42 | 42 |
 | binary64 | 41 | 41 |
 | binary80 | 8 | 0 |
@@ -634,6 +634,15 @@ three paths agreed for these angles. Medians are nanoseconds per pair.
 Linux used Node 24.22.3 and Apple used Node 24.21.0. Each result is the
 median of three independent processes, each using twelve warmup rounds
 and sixteen measured rounds in rotating order.
+
+### Short-format hyperbolic functions and angles in multiples of π
+
+`acosh`, `asinh`, `atanh`, `cosh`, `sinh`, `tanh`, `sinpi`, `cospi`,
+and `tanpi` preserve the selected short format at the ABI boundary.
+Across the two formats, all 1,179,648 input encodings matched pinned native
+C and MPFR on six packaged Wasm builds. The Wasm linker shares coefficient
+tables whose upstream literals match. The source inventory verifies every
+shared table against the pinned revision.
 
 ### Port order
 

@@ -98,6 +98,15 @@ extern fn cr_expm1f16(u32) u32;
 extern fn cr_log1pf16(u32) u32;
 extern fn cr_log2f16(u32) u32;
 extern fn cr_log10f16(u32) u32;
+extern fn cr_acoshf16(u32) u32;
+extern fn cr_asinhf16(u32) u32;
+extern fn cr_atanhf16(u32) u32;
+extern fn cr_coshf16(u32) u32;
+extern fn cr_sinhf16(u32) u32;
+extern fn cr_tanhf16(u32) u32;
+extern fn cr_sinpif16(u32) u32;
+extern fn cr_cospif16(u32) u32;
+extern fn cr_tanpif16(u32) u32;
 extern fn cr_hypotf16(u32, u32) u32;
 extern fn cr_powf16(u32, u32) u32;
 extern fn cr_atan2f16(u32, u32) u32;
@@ -117,6 +126,15 @@ extern fn cr_expm1_bf16(u32) u32;
 extern fn cr_log1p_bf16(u32) u32;
 extern fn cr_log2_bf16(u32) u32;
 extern fn cr_log10_bf16(u32) u32;
+extern fn cr_acosh_bf16(u32) u32;
+extern fn cr_asinh_bf16(u32) u32;
+extern fn cr_atanh_bf16(u32) u32;
+extern fn cr_cosh_bf16(u32) u32;
+extern fn cr_sinh_bf16(u32) u32;
+extern fn cr_tanh_bf16(u32) u32;
+extern fn cr_sinpi_bf16(u32) u32;
+extern fn cr_cospi_bf16(u32) u32;
+extern fn cr_tanpi_bf16(u32) u32;
 extern fn cr_hypot_bf16(u32, u32) u32;
 extern fn cr_pow_bf16(u32, u32) u32;
 extern fn cr_atan2_bf16(u32, u32) u32;
@@ -143,6 +161,15 @@ pub inline fn unaryBfloat16(op: p.Word, bits: u16) u16 {
         .log1p => cr_log1p_bf16(bits),
         .log2 => cr_log2_bf16(bits),
         .log10 => cr_log10_bf16(bits),
+        .acosh => cr_acosh_bf16(bits),
+        .asinh => cr_asinh_bf16(bits),
+        .atanh => cr_atanh_bf16(bits),
+        .cosh => cr_cosh_bf16(bits),
+        .sinh => cr_sinh_bf16(bits),
+        .tanh => cr_tanh_bf16(bits),
+        .sinpi => cr_sinpi_bf16(bits),
+        .cospi => cr_cospi_bf16(bits),
+        .tanpi => cr_tanpi_bf16(bits),
         else => unreachable,
     });
 }
@@ -164,6 +191,15 @@ pub inline fn unaryBinary16(op: p.Word, bits: u16) u16 {
         .log1p => cr_log1pf16(bits),
         .log2 => cr_log2f16(bits),
         .log10 => cr_log10f16(bits),
+        .acosh => cr_acoshf16(bits),
+        .asinh => cr_asinhf16(bits),
+        .atanh => cr_atanhf16(bits),
+        .cosh => cr_coshf16(bits),
+        .sinh => cr_sinhf16(bits),
+        .tanh => cr_tanhf16(bits),
+        .sinpi => cr_sinpif16(bits),
+        .cospi => cr_cospif16(bits),
+        .tanpi => cr_tanpif16(bits),
         else => unreachable,
     });
 }

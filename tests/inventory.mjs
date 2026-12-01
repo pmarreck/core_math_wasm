@@ -25,6 +25,13 @@ function checkSharedTables(owner, consumers, type, names) {
 checkSharedTables('cr_sinf16',['cr_tanf16'],'b32u32_u',['C2']);
 checkSharedTables('cr_sinf16',['cr_sincosf16'],'b32u32_u',['S2','C2']);
 checkSharedTables('cr_sin_bf16',['cr_cos_bf16','cr_tan_bf16','cr_sincos_bf16'],'float',['S1','C1','S2','C2']);
+checkSharedTables('cr_sinhf16',['cr_tanhf16'],'b32u32_u',['C1','S2']);
+checkSharedTables('cr_sinhf16',['cr_coshf16','cr_tanhf16'],'b32u32_u',['C2']);
+checkSharedTables('cr_sinpif16',['cr_cospif16','cr_tanpif16'],'b32u32_u',['C1','C2']);
+checkSharedTables('cr_sinpif16',['cr_tanpif16'],'b32u32_u',['S2']);
+checkSharedTables('cr_acosh_bf16',['cr_asinh_bf16'],'float',['T2']);
+checkSharedTables('cr_sinh_bf16',['cr_cosh_bf16'],'float',['S1','C1','S2','C2']);
+checkSharedTables('cr_sinpi_bf16',['cr_cospi_bf16'],'float',['S1','C1','C2']);
 const rows = [];
 function walk(dir) {
   for (const entry of fs.readdirSync(dir, {withFileTypes:true})) {

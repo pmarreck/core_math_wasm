@@ -1,0 +1,23 @@
+--- a/upstream/src/binary16/sinh/sinhf16.c
++++ b/upstream/src/binary16/sinh/sinhf16.c
+@@ -31 +30,0 @@
+-#include <math.h> // only used during performance tests
+@@ -38 +36,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -593 +591,2 @@
+-static const b32u32_u C1[] = {
++#define C1 cm_shared_binary16_sinh_C1
++const b32u32_u C1[] = {
+@@ -1115 +1114,2 @@
+-static const b32u32_u S2[] = {
++#define S2 cm_shared_binary16_sinh_S2
++const b32u32_u S2[] = {
+@@ -1643 +1643,2 @@
+-static const b32u32_u C2[] = {
++#define C2 cm_shared_binary16_sinh_C2
++const b32u32_u C2[] = {
+@@ -2179,4 +2179,0 @@
+-// dummy function since GNU libc does not provide it
+-_Float16 sinhf16 (_Float16 x) {
+-  return (_Float16) sinhf ((float) x);
+-}
