@@ -208,8 +208,8 @@ available.
 
 For exact binary16 and bfloat16 inputs, `sqrt` returns a value of the same
 format. Binary16 also supports sine, cosine, tangent, inverse trig, `exp`,
-and `log` on the typed float stack. This program emits the square root of
-4 and cosine of 0 as binary16 encodings.
+`log`, `hypot`, and `pow` on the typed float stack. This program emits the
+square root of 4 and cosine of 0 as binary16 encodings.
 
 ```sh
 ./bin/linux-amd64/core-math-wasm 'b16 stacktypes {} sqrt f. 0x0000 cos f.' 0x4400

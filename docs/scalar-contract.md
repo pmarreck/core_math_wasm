@@ -31,6 +31,7 @@ entry point or initialization call. Exported scalar functions are:
 | `cm_sincos64_buffer` | none | i32 | Address of two aligned f64 result cells |
 | `cr_atan2` | f64 `y`, f64 `x` | f64 | CORE-MATH binary64 quadrant-aware angle in radians |
 | `cr_sinf16`, `cr_cosf16`, `cr_tanf16`, `cr_acosf16`, `cr_asinf16`, `cr_atanf16`, `cr_expf16`, `cr_logf16`, `cr_sqrtf16` | i32 with the binary16 encoding in the low 16 bits | i32 with an encoded binary16 | CORE-MATH binary16 kernels |
+| `cr_hypotf16`, `cr_powf16` | two i32 values with binary16 encodings in the low 16 bits | i32 with an encoded binary16 | CORE-MATH binary16 magnitude and power |
 | `cr_sqrt_bf16` | i32 with the bfloat16 encoding in the low 16 bits | i32 with an encoded bfloat16 | Equivalent Zig operations |
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
 | `cm_fma64` | f64, f64, f64 | f64 | Zig compiler-rt support primitive |
@@ -164,6 +165,18 @@ The scalar ReleaseFast module grew from 339,757 to 457,250 bytes. Across
 three warmed paired Linux sessions on the recorded Quiet Depths inputs,
 binary64 `hypot` took 57.1 ns before this expansion and 57.3 ns after.
 Binary64 `exp` took 38.5 ns before and 38.0 ns after. All result bits matched.
+
+## Binary16 magnitude and power
+
+`cr_hypotf16(xBits, yBits)` and `cr_powf16(baseBits, exponentBits)` take
+two binary16 encodings and return a binary16 encoding. A `b16` float stack
+uses these same kernels for `hypot` and `pow`. The Wasm ports retain the
+pinned numeric C paths and use the fixed nearest-even environment.
+
+All six Wasm builds matched the pinned native reference and MPFR on
+33,024 `hypot` pairs and 33,038 `pow` pairs. The suite covers signed zeros,
+subnormals, overflow, infinities, and NaNs, and includes the exact input
+pairs handled by the upstream `pow` exceptions.
 
 ## Binary32 tangent, roots, and base-10 logarithm
 
@@ -459,12 +472,12 @@ nix run .#check-upstream-binary64 -- \
 
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
-each function's input and output counts and whether it is selected. Fifty-three
+each function's input and output counts and whether it is selected. Fifty-five
 declarations are selected in this increment.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
-| binary16 | 43 | 9 |
+| binary16 | 43 | 11 |
 | bfloat16 | 43 | 1 |
 | binary32 | 42 | 24 |
 | binary64 | 41 | 19 |

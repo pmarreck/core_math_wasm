@@ -152,10 +152,10 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | `acos asin atan` | Float `x → radians` at the selected b16, f32, or f64 precision |
 | `cbrt rsqrt` | Float `x → result` using cube root or reciprocal square root at the selected f32 or f64 precision |
 | `sqrt` | Float `x → result` using b16, bf16, f32, or f64 precision |
-| `hypot` | Float `x y → magnitude` at the selected f32 or f64 precision |
+| `hypot` | Float `x y → magnitude` at the selected b16, f32, or f64 precision |
 | `exp log` | Float `x → result` at the selected b16, f32, or f64 precision. `log` is natural log |
 | `exp2 expm1 log2 log10 log1p` | Float `x → result` at the selected f32 or f64 precision |
-| `pow` | Float `base exponent → result` at the selected f32 or f64 precision. An uncertified f64 result on finite valid input returns `unresolved_rounding` |
+| `pow` | Float `base exponent → result` at the selected b16, f32, or f64 precision. An uncertified f64 result on finite valid input returns `unresolved_rounding` |
 | `sincos` | Float `( radians -- cosine sine )` at the selected precision |
 | `atan2` | Float `y x → radians` at the selected f32 or f64 precision |
 | `repeat … end` | Pops one integer count and runs the body |

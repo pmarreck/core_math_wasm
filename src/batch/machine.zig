@@ -204,14 +204,14 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     y.* = result;
                 },
                 .hypot => {
-                    if (Float != f64 and Float != f32) return .arg_type;
+                    if (is_wide or (Float == u16 and self.short_format != .b16)) return .arg_type;
                     if (self.nf < 2) return .underflow;
                     self.nf -= 1;
                     const x = &self.floats[self.nf - 1];
                     x.* = kernels.binary(Float, .hypot, x.*, self.floats[self.nf]);
                 },
                 .pow => {
-                    if (Float != f64 and Float != f32) return .arg_type;
+                    if (is_wide or (Float == u16 and self.short_format != .b16)) return .arg_type;
                     if (self.nf < 2) return .underflow;
                     self.nf -= 1;
                     const exponent = self.floats[self.nf];

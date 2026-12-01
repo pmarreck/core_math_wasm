@@ -19,3 +19,14 @@ CORE_MATH_BINARY16_UNARY(cr_acosf16)
 CORE_MATH_BINARY16_UNARY(cr_atanf16)
 CORE_MATH_BINARY16_UNARY(cr_expf16)
 CORE_MATH_BINARY16_UNARY(cr_logf16)
+
+#define CORE_MATH_BINARY16_BINARY(name) \
+  extern __fp16 coremath_##name(__fp16, __fp16); \
+  uint32_t name(uint32_t left, uint32_t right) { \
+    const Binary16 a = {.bits = (uint16_t)left}, b = {.bits = (uint16_t)right}; \
+    const Binary16 result = {.value = coremath_##name(a.value, b.value)}; \
+    return result.bits; \
+  }
+
+CORE_MATH_BINARY16_BINARY(cr_hypotf16)
+CORE_MATH_BINARY16_BINARY(cr_powf16)

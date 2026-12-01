@@ -1,0 +1,12 @@
+--- a/upstream/src/binary16/pow/powf16.c
++++ b/upstream/src/binary16/pow/powf16.c
+@@ -32 +31,0 @@
+-#include <math.h> // only used during performance tests
+@@ -40 +38,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -321,5 +318,0 @@
+-
+-// dummy function since GNU libc does not provide it
+-_Float16 powf16 (_Float16 x, _Float16 y) {
+-	return (_Float16) powf ((float) x, (float) y);
+-}

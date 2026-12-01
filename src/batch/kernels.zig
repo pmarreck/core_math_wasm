@@ -45,6 +45,8 @@ extern fn cr_acosf16(u32) u32;
 extern fn cr_atanf16(u32) u32;
 extern fn cr_expf16(u32) u32;
 extern fn cr_logf16(u32) u32;
+extern fn cr_hypotf16(u32, u32) u32;
+extern fn cr_powf16(u32, u32) u32;
 
 pub const log32 = cr_logf;
 pub const paired = sincos.evaluate;
@@ -64,6 +66,11 @@ pub inline fn unaryBinary16(op: p.Word, bits: u16) u16 {
 }
 
 pub inline fn binary(comptime Float: type, op: p.Word, a: Float, b: Float) Float {
+    if (Float == u16) return @intCast(switch (op) {
+        .hypot => cr_hypotf16(a, b),
+        .pow => cr_powf16(a, b),
+        else => unreachable,
+    });
     return switch (op) {
         .atan2, .atan2_nan => if (Float == f32) cr_atan2f(a, b) else cr_atan2(a, b),
         .hypot => if (Float == f32) cr_hypotf(a, b) else cr_hypot(a, b),

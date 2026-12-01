@@ -13,6 +13,7 @@ static mpfr_rnd_t scalar_rounding = MPFR_RNDN;
 typedef int (*unary)(mpfr_ptr, mpfr_srcptr, mpfr_rnd_t);
 typedef int (*binary)(mpfr_ptr, mpfr_srcptr, mpfr_srcptr, mpfr_rnd_t);
 int short_unary_vectors(const char *format, unary operation);
+int short_binary_vectors(const char *format, binary operation);
 static unary unary_function(const char *name);
 static uint64_t state = UINT64_C(0x63db128ea7819fc5);
 static uint64_t next(void) {
@@ -382,6 +383,11 @@ static unary unary_function(const char *name) {
 
 int main(int argc, char **argv) {
   if (argc == 4 && !strcmp(argv[1], "--short-unary")) return short_unary_vectors(argv[2], unary_function(argv[3]));
+  if (argc == 4 && !strcmp(argv[1], "--short-binary")) {
+    const binary operation = !strcmp(argv[3], "hypot") ? mpfr_hypot :
+      !strcmp(argv[3], "pow") ? mpfr_pow : NULL;
+    return short_binary_vectors(argv[2], operation);
+  }
   if (argc == 5 && !strcmp(argv[1], "--shaped32")) return shaped32(argv[2], argv[3], !strcmp(argv[4], "full"));
   if (argc == 3 && !strcmp(argv[1], "--atan2")) return binary64_vectors("atan2", mpfr_atan2, argv[2], 0);
   if (argc == 3 && !strcmp(argv[1], "--full-atan2")) return binary64_vectors("atan2", mpfr_atan2, argv[2], 1);
