@@ -65,6 +65,13 @@ accepts a JSON number array, and `-` reads from stdin in place of a filename
 or the program. Run `--help` for seeded random inputs and `--about` for the
 platform and build revision.
 
+Use `--show-program` to inspect the expanded program and inferred argument
+types on stderr. Result output stays on stdout.
+
+```sh
+./bin/linux-amd64/core-math-wasm --show-program '{0} {1} fdiv f.' 5.0 2.0
+```
+
 Rotate two points, `(2, 1)` and `(1, 3)`, 90° counterclockwise. The input
 contains a row-major rotation matrix followed by a matrix with one point
 per column. Read the rotated points down the columns of `output`.
@@ -98,7 +105,9 @@ head -c 32 /dev/zero | ./bin/linux-amd64/core-math-wasm --secure-seed - --stream
 ```
 
 Each invocation starts from the supplied seed and stream. State lives inside
-one Wasm run, where each draw advances it. The examples above use fixed seeds
+one Wasm run, where each draw advances it. An omitted `--seed` means zero,
+including when `--stream` is present. Use `f.` to emit a floating-point draw
+or `.` to emit one from `prng_bits` or `csprng_bits`. The examples above use fixed seeds
 for replay. For unpredictability, give the CSPRNG 32 secret bytes, for example
 from `/dev/urandom`. See [the RNG words and curves](docs/batch-runtime.md#seeded-random-words).
 

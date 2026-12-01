@@ -37,12 +37,24 @@ assert.deepEqual(JSON.parse(success(['--json', '0.0 0.0 fdiv f.'])),
   {values:[{kind:'f64', value:'NaN'}], output:[]});
 assert.equal(success(['{0} f.', '-0.0']), '-0\n');
 assert.equal(success(['--seed', '42', 'prng_bits .']), `${BigInt.asIntN(64, 0xd0764d4f4476689fn)}\n`);
+assert.equal(success(['--stream', '7', 'prng_triangular f.']), '0.8081521426890677\n');
 const seed = Buffer.alloc(32);
 seed[31] = 42;
 assert.equal(success(['csprng_bits .', '--secure-seed', '-'], seed), `${0x69dfe2e9b579cf6dn}\n`);
-failure(['{1}', '7'], 1, /: arity\n/);
-failure(['65537 repeat end 1'], 1, /: loop_limit\n/);
-failure(['1 . 2.0'], 1, /: final_shape\n/);
+const trace = launch(['--show-program', '{0} . {} to_float f.', '7']);
+assert.equal(trace.status, 0, trace.stderr);
+assert.equal(trace.stdout, '7\n7\n');
+assert.match(trace.stderr, /^core-math-wasm: program "\$0 \. \$0 to_float f\."\ncore-math-wasm: argument types \[i64\]\n$/);
+failure(['{1}', '7'], 2, /program needs argument \$1 \(position 2 after PROGRAM\), but received 1/);
+failure(['65537 repeat end 1'], 1, /loop_limit: repeat expects an i64 count from 0 to 65,536/);
+failure(['prng_triangular'], 1, /final_shape: both stacks must finish empty.*f\. to emit a float/);
+failure(['csprng f.'], 1, /missing_seed: a CSPRNG word needs --secure-seed FILE \(32 bytes\)/);
+for (const [option, expected] of [
+  ['--seed', /--seed expects an unsigned 64-bit integer/],
+  ['--stream', /--stream expects an unsigned 64-bit integer/],
+  ['--data', /--data expects a JSON file path or - for stdin/],
+  ['--secure-seed', /--secure-seed expects a path to a 32-byte seed file or - for stdin/],
+]) failure(['1 .', option, '--json'], 2, expected);
 failure(['1', '\u03c0'], 2, /argument 0 must be a signed i64 integer or finite f64/);
 failure(['-', '--data', '-'], 2, /stdin can supply only one input/);
 failure(['--data=-', '1'], 2, /requires an array of up to 8192 finite numbers/, '["one"]');

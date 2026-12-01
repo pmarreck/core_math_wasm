@@ -16,8 +16,9 @@ Use - as PROGRAM to read the program from stdin.
       --about               Show version, description, platform, and build
   -V, --version             Show the release version
       --json                Write emitted values and matrix output as JSON
+      --show-program        Print the expanded program and argument types to stderr
       --data FILE           Read a JSON array of f64 inputs, or - for stdin
-      --seed N              Set the unsigned 64-bit PRNG seed (default 0)
+      --seed N              Set the unsigned 64-bit PRNG seed (0 when omitted)
       --stream N            Set the unsigned 64-bit random stream (default 0)
       --secure-seed FILE    Read 32 seed bytes for CSPRNG words, or - for stdin
       --                    End option parsing
@@ -27,8 +28,13 @@ Example: core-math-wasm '0 {0} repeat {1} add end .' 7 9
 
 class UsageError extends Error {}
 
-const switches = new Set(['--help', '--about', '--version', '--json']);
-const namedValues = new Set(['--data', '--seed', '--stream', '--secure-seed']);
+const switches = new Set(['--help', '--about', '--version', '--json', '--show-program']);
+const namedValues = new Map([
+  ['--data', 'a JSON file path or - for stdin'],
+  ['--seed', 'an unsigned 64-bit integer'],
+  ['--stream', 'an unsigned 64-bit integer'],
+  ['--secure-seed', 'a path to a 32-byte seed file or - for stdin'],
+]);
 const aliases = new Map([['-h', '--help'], ['-V', '--version']]);
 
 function parseOptions(args) {
@@ -48,14 +54,19 @@ function parseOptions(args) {
     const spelling = equals < 0 ? arg : arg.slice(0, equals);
     const name = aliases.get(spelling) ?? spelling;
     if (options.has(name)) throw new UsageError(`duplicate option ${name}`);
-    if (switches.has(name) && equals < 0) {
+    if (switches.has(name)) {
+      if (equals >= 0) throw new UsageError(`${name} does not take a value`);
       options.set(name, true);
       continue;
     }
-    if (!namedValues.has(name)) throw new UsageError(`unknown option ${arg}`);
-    const value = equals < 0 ? args[++i] : arg.slice(equals + 1);
-    if (!value || value.startsWith('--')) throw new UsageError(`${name} requires a value`);
+    const expected = namedValues.get(name);
+    if (expected === undefined) throw new UsageError(`unknown option ${arg}`);
+    const value = equals < 0 ? args[i + 1] : arg.slice(equals + 1);
+    if (!value || (equals < 0 && (value.startsWith('--') || aliases.has(value)))) {
+      throw new UsageError(`${name} expects ${expected}`);
+    }
     options.set(name, value);
+    if (equals < 0) ++i;
   }
   return {options, positionals};
 }
@@ -80,7 +91,7 @@ function u64(token, option) {
     const value = BigInt(token);
     if (BigInt.asUintN(64, value) === value) return value;
   }
-  throw new UsageError(`${option} must be an unsigned 64-bit integer`);
+  throw new UsageError(`${option} expects an unsigned 64-bit integer, got ${JSON.stringify(token)}`);
 }
 
 function sourceFor(source) {
@@ -92,13 +103,28 @@ function sourceFor(source) {
   });
 }
 
-function readInput(file) {
-  return readFileSync(file === '-' ? 0 : file);
+function checkParameters(source, count) {
+  for (const [, parameter] of source.matchAll(/(?:^|[ \t\r\n])\$([0-9]+)(?=$|[ \t\r\n])/gu)) {
+    const index = Number(parameter);
+    if (index > 63) throw new UsageError(`parameter $${parameter} is outside the range $0–$63`);
+    if (index >= count) {
+      throw new UsageError(`program needs argument $${parameter} (position ${index + 1} after PROGRAM), but received ${count}`);
+    }
+  }
+}
+
+function readInput(file, option) {
+  try {
+    return readFileSync(file === '-' ? 0 : file);
+  } catch (error) {
+    const input = file === '-' ? 'stdin' : JSON.stringify(file);
+    throw new UsageError(`${option} could not read ${input}: ${error.code ?? error.message}`);
+  }
 }
 
 function dataFor(file) {
   if (file === undefined) return [];
-  const contents = readInput(file);
+  const contents = readInput(file, '--data');
   let data;
   try {
     data = JSON.parse(contents.toString('utf8'));
@@ -118,6 +144,22 @@ function scalarText(value) {
 function jsonCell(value) {
   return Number.isFinite(value) && !Object.is(value, -0) ? value : scalarText(value);
 }
+
+const guestHints = {
+  syntax:'check the program tokens and repeat/end pairs',
+  nesting:'a program can nest at most 16 repeat blocks',
+  instruction_limit:'a program can compile at most 4,096 instructions',
+  underflow:'a word needed more operands on its stack. Use i64 arguments such as 5 for integer words and f64 arguments such as 5.0 for float words',
+  overflow:'an integer operation or a 256-cell stack exceeded its capacity',
+  divide_zero:'an integer divisor was zero',
+  conversion:'to_int requires a finite value in the signed 64-bit range',
+  loop_limit:'repeat expects an i64 count from 0 to 65,536',
+  work_limit:'the program exhausted its 1,000,000-unit work budget',
+  final_shape:'both stacks must finish empty. Use . to emit an integer, f. to emit a float, or drop/fdrop to discard values',
+  matrix_bounds:'check the matrix dimensions, offsets and --data input length',
+  missing_seed:'a CSPRNG word needs --secure-seed FILE (32 bytes), or --secure-seed - to read from stdin',
+  result_limit:'the program tried to emit more than 65,536 values',
+};
 
 async function main(product, version, argv) {
   const {options, positionals} = parseOptions(argv);
@@ -145,22 +187,28 @@ async function main(product, version, argv) {
   }
   if (args.length > 64) throw new UsageError('expected at most 64 arguments');
   const values = args.map(cell);
+  const schema = values.map(value => typeof value === 'bigint' ? 'i64' : 'f64');
   const seed = u64(options.get('--seed'), '--seed');
   const stream = u64(options.get('--stream'), '--stream');
-  const source = programText === '-' ? readInput('-').toString('utf8') : programText;
+  const source = programText === '-' ? readInput('-', 'PROGRAM').toString('utf8') : programText;
   // Preserve the guest source limit even when brace substitution shrinks the input.
   if (Buffer.byteLength(source) > 65536) throw new UsageError('program exceeds 64 KiB');
   const sourceText = sourceFor(source);
+  if (options.has('--show-program')) {
+    console.error(`core-math-wasm: program ${JSON.stringify(sourceText)}`);
+    console.error(`core-math-wasm: argument types [${schema.join(', ')}]`);
+  }
+  checkParameters(sourceText, values.length);
   const data = dataFor(dataFile);
-  const secureSeed = secureFile === undefined ? undefined : readInput(secureFile);
+  const secureSeed = secureFile === undefined ? undefined : readInput(secureFile, '--secure-seed');
   if (secureSeed !== undefined && secureSeed.length !== 32) {
-    throw new UsageError('--secure-seed requires exactly 32 bytes');
+    throw new UsageError(`--secure-seed requires exactly 32 bytes, got ${secureSeed.length}`);
   }
 
   const {Batch} = await import(pathToFileURL(join(product, 'share/core-math/batch.mjs')));
   const module = new WebAssembly.Module(readFileSync(join(product, 'lib/core-math.wasm')));
   const batch = new Batch(module);
-  const program = batch.compile(sourceText, values.map(value => typeof value === 'bigint' ? 'i64' : 'f64'));
+  const program = batch.compile(sourceText, schema);
   batch.bind(program, values);
   const results = batch.run({dataLength:batch.setData(data), seed, stream, secureSeed});
   if (options.has('--json')) {
@@ -174,6 +222,7 @@ async function main(product, version, argv) {
 try {
   await main(process.argv[2], process.argv[3], process.argv.slice(4));
 } catch (error) {
-  console.error(`core-math-wasm: ${error.message}`);
+  const hint = guestHints[error.code];
+  console.error(`core-math-wasm: ${error.message}${hint === undefined ? '' : `: ${hint}`}`);
   process.exitCode = error instanceof UsageError ? 2 : 1;
 }
