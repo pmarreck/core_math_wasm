@@ -50,8 +50,10 @@ static void atan2_case(uint64_t y, uint64_t x) {
 }
 
 static uint64_t parse_binary64(char *text, char **rest) {
-  if (!strncmp(text, "+snan", 5) || !strncmp(text, "-snan", 5)) {
-    *rest = text + 5;
+  while (isspace((unsigned char)*text)) ++text;
+  char *kind = text + (*text == '+' || *text == '-');
+  if (!strncmp(kind, "snan", 4)) {
+    *rest = kind + 4;
     return UINT64_C(0x7ff0000000000001) | (text[0] == '-' ? UINT64_C(0x8000000000000000) : 0);
   }
   const double value = strtod(text, rest);
@@ -62,7 +64,7 @@ static uint64_t parse_binary64(char *text, char **rest) {
   return bits64(value);
 }
 
-static int atan2_vectors(const char *path) {
+static int atan2_vectors(const char *path, int full) {
   FILE *source = fopen(path, "r");
   if (!source) { perror(path); return 2; }
   mpfr_inits2(53, a, b, (mpfr_ptr)0);
@@ -78,7 +80,15 @@ static int atan2_vectors(const char *path) {
     const uint64_t x = parse_binary64(rest + 1, &rest);
     while (isspace((unsigned char)*rest)) ++rest;
     if (*rest && *rest != '#') { fputs("Unexpected data after atan2 pair\n", stderr); return 2; }
-    atan2_case(y, x);
+    if (full) {
+      // The pinned checker requests both independent sign mirrors and swap.
+      const uint64_t sign = UINT64_C(0x8000000000000000);
+      for (int swap = 0; swap < 2; ++swap)
+        for (int first_sign = 0; first_sign < 2; ++first_sign)
+          for (int second_sign = 0; second_sign < 2; ++second_sign)
+            atan2_case((swap ? x : y) ^ (sign * first_sign),
+                       (swap ? y : x) ^ (sign * second_sign));
+    } else atan2_case(y, x);
     ++cases;
   }
   if (!cases || ferror(source) || fclose(source)) return 2;
@@ -129,7 +139,13 @@ static int unary64_vectors(const char *name, const char *path, int full, int mir
     if (!pair && !full && index >= 128 && index % 1021 != 0) continue;
     const uint64_t bits = parse_binary64(start, &rest);
     while (isspace((unsigned char)*rest)) ++rest;
-    if (*rest && *rest != '#') { fputs("Unexpected data after unary operand\n", stderr); return 2; }
+    // Three pinned sine rows include a decimal difficulty annotation.
+    while (isdigit((unsigned char)*rest)) ++rest;
+    while (isspace((unsigned char)*rest)) ++rest;
+    if (*rest && *rest != '#') {
+      fprintf(stderr, "%s data row %zu has an unknown operand annotation: %s", path, rows, rest);
+      return 2;
+    }
     unary64_case(name, f, bits);
     if (mirror) unary64_case(name, f, bits ^ sign);
   }
@@ -234,7 +250,8 @@ static unary unary_function(const char *name) {
 }
 
 int main(int argc, char **argv) {
-  if (argc == 3 && !strcmp(argv[1], "--atan2")) return atan2_vectors(argv[2]);
+  if (argc == 3 && !strcmp(argv[1], "--atan2")) return atan2_vectors(argv[2], 0);
+  if (argc == 3 && !strcmp(argv[1], "--full-atan2")) return atan2_vectors(argv[2], 1);
   if (argc == 4 && !strcmp(argv[1], "--unary64")) return unary64_vectors(argv[2], argv[3], 0, 1);
   if ((argc == 4 || argc == 5) && !strcmp(argv[1], "--full-unary64")) {
     if (argc == 5 && strcmp(argv[4], "--mirror")) return 2;

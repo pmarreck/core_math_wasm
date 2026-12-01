@@ -204,11 +204,11 @@
           '${oracle}/bin/oracle' --unary64 "$kernel" "${core-math}/src/binary64/$kernel/$kernel.wc" > "$out/$kernel.txt"
         done
       '';
-      upstreamUnary64 = pkgs.writeShellApplication {
-        name = "check-upstream-unary64";
+      upstreamBinary64 = pkgs.writeShellApplication {
+        name = "check-upstream-binary64";
         runtimeInputs = [ pkgs.nodejs ];
         text = ''
-          exec node '${self}/tests/upstream-unary64.mjs' '${module}' '${core-math}' '${oracle}/bin/oracle' "$@"
+          exec node '${self}/tests/upstream-binary64.mjs' '${module}' '${core-math}' '${oracle}/bin/oracle' "$@"
         '';
       };
       nativeReference = pkgs.stdenv.mkDerivation {
@@ -246,7 +246,7 @@
             '${nativeReference}/bin/core-math-native-reference' '${atan2Vectors}' '${unary64Vectors}' || exit "$?"
         '';
       };
-    in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd languageSimdGeneric languageSimdScalar cli nativeReference upstreamUnary64; };
+    in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd languageSimdGeneric languageSimdScalar cli nativeReference upstreamBinary64; };
   in {
     packages = each (pkgs: let p = make pkgs; in {
       default = p.module;
@@ -261,7 +261,8 @@
       batch-simd-scalar-interpreter = p.languageSimdScalar;
       core-math-wasm = p.cli;
       native-reference = p.nativeReference;
-      check-upstream-unary64 = p.upstreamUnary64;
+      check-upstream-binary64 = p.upstreamBinary64;
+      check-upstream-unary64 = p.upstreamBinary64;
     });
     checks = each (pkgs: { complete = pkgs.runCommand "core-math-wasm-check" {} ''
       ${(make pkgs).suite}/bin/test-suite

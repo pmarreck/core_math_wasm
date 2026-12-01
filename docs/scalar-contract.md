@@ -39,9 +39,10 @@ JavaScript number return values represent the binary32 output exactly.
 Only round-to-nearest, ties-to-even is supported. There is no rounding-mode API,
 C fenv, observable exception flags or errno. Wasm floating arithmetic does not
 inherit a host `fesetround` setting. Preserve subnormals; no flush-to-zero or
-unsafe fast-math contract. Signed-zero behavior is tested by bits. NaN results
-are compared by classification: payload, sign and signaling state are not a
-portable contract. Domain and range results follow upstream paths under these
+unsafe fast-math contract. Signed-zero behavior is tested by bits. The public
+JavaScript ABI compares NaNs by classification. The raw binary32 unary
+checks also require quieting signaling inputs. NaN payload and sign remain
+unspecified. Domain and range results follow upstream paths under these
 Wasm constraints, e.g. log(negative) produces NaN and log(±0) produces -infinity.
 
 Sine/cosine small-input paths explicitly require FMA. The selected Zig toolchain
@@ -275,12 +276,14 @@ two-result word and its emission order.
 For `acos`, `asin`, and `atan`, the main suite checks sampled upstream rows,
 their sign mirrors, and boundary and random cases against MPFR and the pinned
 native C source. The full-corpus command reads every upstream row and applies
-its `WORST_SYMMETRIC` directive to the packaged ReleaseFast Wasm module. It
-checked 1,206,744 inputs for the three inverse-trig kernels, including the
-upstream rows, their sign mirrors, and boundary and random cases.
+its sign and operand-swap directives to the packaged ReleaseFast Wasm
+module. It includes boundary and deterministic random inputs. The seven
+binary64 exports passed 7,787,966 input cases in total, including 238,256
+`atan2` pairs and both results of each paired sine/cosine call.
 
 ```sh
-nix run .#check-upstream-unary64 -- cr_acos cr_asin cr_atan
+nix run .#check-upstream-binary64 -- \
+  cr_sin cr_cos cr_sincos cr_acos cr_asin cr_atan cr_atan2
 ```
 
 ## Full library coverage
