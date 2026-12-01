@@ -1,0 +1,306 @@
+--- a/upstream/src/binary80/exp/expl.c
++++ b/upstream/src/binary80/exp/expl.c
+@@ -54,4 +54,6 @@
+-typedef union {
+-	long double f;
+-	struct __attribute__((packed)) {uint64_t m;uint32_t e:16;uint32_t empty:16;};
+-} b96u96_u;
++typedef struct { uint64_t m; uint16_t e; } b80_bits;
++static const b80_bits zero80 = {0, 0};
++static const b80_bits one80 = {0x8000000000000000ull, 0x3fff};
++static const b80_bits min80 = {1, 0};
++static const b80_bits inf80 = {0x8000000000000000ull, 0x7fff};
++static const b80_bits nan80 = {0xc000000000000000ull, 0x7fff};
+@@ -107,2 +109,2 @@
+-static inline long double
+-fastpath(long double x, redinfo* ri, bool* need_accurate) {
++static inline b80_bits
++fastpath(b80_bits x, redinfo* ri, bool* need_accurate) {
+@@ -116 +118 @@
+-	b96u96_u cvt_x; cvt_x.f = x;
++	const b80_bits cvt_x = x;
+@@ -589,6 +591,4 @@
+-			ml = mh >> (shiftby-64);
+-			eps = 1;
+-			mh = 0;
+-			if(__builtin_expect(shiftby > 65, 0)) {	
+-					return 0x1p-16445L * .25L;
+-			}
++            if (shiftby > 65) return zero80;
++            ml = mh >> (shiftby - 64);
++            eps = 1;
++            mh = 0;
+@@ -605,7 +605,2 @@
+-	float op = 1.0f + 0x1p-25f, om = 1.0f - 0x1p-25f;
+-	if(op==om){ // round to nearest
+-		mh += (uint64_t)ml>>63;
+-		ml ^= (1ull << 63);
+-	} else if(op>1.0f) { // round to +inf
+-		mh += 1;
+-	}
++    mh += (uint64_t)ml >> 63;
++    ml ^= 1ull << 63;
+@@ -632 +627 @@
+-	b96u96_u v;	
++	b80_bits v;	
+@@ -659 +654 @@
+-          return 0x1p16383L + 0x1p16383L;
++          return inf80;
+@@ -661 +656 @@
+-	return v.f;
++	return v;
+@@ -728,2 +723 @@
+-load_ld(tint_t *t, long double x) {
+-	b96u96_u cvt = {.f = x};
++load_ld(tint_t *t, b80_bits cvt) {
+@@ -1019 +1013 @@
+-long double accurate_path(long double x, const redinfo* ri) {
++b80_bits accurate_path(b80_bits x, const redinfo* ri) {
+@@ -1087 +1081 @@
+-			return 0x1p-16445L * .75L;
++			return min80;
+@@ -1091 +1085 @@
+-				return 0x1p-16445L * .25L;
++				return zero80;
+@@ -1098,7 +1092,2 @@
+-	float op = 1.0f + 0x1p-25f, om = 1.0f - 0x1p-25f;
+-	if(op == om) {
+-		final->h += final->m >> 63;
+-		final->m ^= 1ull << 63;
+-	} else if(op > 1.0f) {
+-		final->h += 1;
+-	}
++    final->h += final->m >> 63;
++    final->m ^= 1ull << 63;
+@@ -1120 +1109 @@
+-		return 0x1p16383L + 0x1p16383L;
++		return inf80;
+@@ -1126 +1115 @@
+-	b96u96_u retval;
++	b80_bits retval;
+@@ -1130 +1119 @@
+-	return retval.f;
++	return retval;
+@@ -1135 +1124 @@
+-long double catch_exceptions(long double x, bool* caught) {
++b80_bits catch_exceptions(b80_bits x, bool* caught) {
+@@ -1146,22 +1135,22 @@
+-static const long double upper_except[UPPER_EXCEPT][2] = {
+-{-0x1.0000000000000002p-62L,0x1.fffffffffffffff8p-1L},
+-{-0x1.0000000000000004p-61L,0x1.fffffffffffffffp-1L},
+-{-0x1.8000000000000012p-60L,0x1.ffffffffffffffdp-1L},
+-{-0x1.0000000000000008p-60L,0x1.ffffffffffffffep-1L},
+-{-0x1.8000000000000024p-59L,0x1.ffffffffffffffap-1L},
+-{-0x1.000000000000001p-59L,0x1.ffffffffffffffcp-1L},
+-{-0x1.c000000000000062p-58L,0x1.ffffffffffffff2p-1L},
+-{-0x1.8000000000000048p-58L,0x1.ffffffffffffff4p-1L},
+-{-0x1.4000000000000032p-58L,0x1.ffffffffffffff6p-1L},
+-{-0x1.000000000000002p-58L,0x1.ffffffffffffff8p-1L},
+-{-0x1.c0000000000000c4p-57L,0x1.fffffffffffffe4p-1L},
+-{-0x1.800000000000009p-57L,0x1.fffffffffffffe8p-1L},
+-{-0x1.4000000000000064p-57L,0x1.fffffffffffffecp-1L},
+-{-0x1.000000000000004p-57L,0x1.ffffffffffffffp-1L},
+-{-0x1.c000000000000188p-56L,0x1.fffffffffffffc8p-1L},
+-{-0x1.a000000000000152p-56L,0x1.fffffffffffffccp-1L},
+-{-0x1.800000000000012p-56L,0x1.fffffffffffffdp-1L},
+-{-0x1.60000000000000f2p-56L,0x1.fffffffffffffd4p-1L},
+-{-0x1.40000000000000c8p-56L,0x1.fffffffffffffd8p-1L},
+-{-0x1.20000000000000a2p-56L,0x1.fffffffffffffdcp-1L},
+-{-0x1.000000000000008p-56L,0x1.fffffffffffffep-1L},
++static const b80_bits upper_except[UPPER_EXCEPT][2] = {
++{{0x8000000000000001ull,0xbfc1},{0xfffffffffffffffcull,0x3ffe}},
++{{0x8000000000000002ull,0xbfc2},{0xfffffffffffffff8ull,0x3ffe}},
++{{0xc000000000000009ull,0xbfc3},{0xffffffffffffffe8ull,0x3ffe}},
++{{0x8000000000000004ull,0xbfc3},{0xfffffffffffffff0ull,0x3ffe}},
++{{0xc000000000000012ull,0xbfc4},{0xffffffffffffffd0ull,0x3ffe}},
++{{0x8000000000000008ull,0xbfc4},{0xffffffffffffffe0ull,0x3ffe}},
++{{0xe000000000000031ull,0xbfc5},{0xffffffffffffff90ull,0x3ffe}},
++{{0xc000000000000024ull,0xbfc5},{0xffffffffffffffa0ull,0x3ffe}},
++{{0xa000000000000019ull,0xbfc5},{0xffffffffffffffb0ull,0x3ffe}},
++{{0x8000000000000010ull,0xbfc5},{0xffffffffffffffc0ull,0x3ffe}},
++{{0xe000000000000062ull,0xbfc6},{0xffffffffffffff20ull,0x3ffe}},
++{{0xc000000000000048ull,0xbfc6},{0xffffffffffffff40ull,0x3ffe}},
++{{0xa000000000000032ull,0xbfc6},{0xffffffffffffff60ull,0x3ffe}},
++{{0x8000000000000020ull,0xbfc6},{0xffffffffffffff80ull,0x3ffe}},
++{{0xe0000000000000c4ull,0xbfc7},{0xfffffffffffffe40ull,0x3ffe}},
++{{0xd0000000000000a9ull,0xbfc7},{0xfffffffffffffe60ull,0x3ffe}},
++{{0xc000000000000090ull,0xbfc7},{0xfffffffffffffe80ull,0x3ffe}},
++{{0xb000000000000079ull,0xbfc7},{0xfffffffffffffea0ull,0x3ffe}},
++{{0xa000000000000064ull,0xbfc7},{0xfffffffffffffec0ull,0x3ffe}},
++{{0x9000000000000051ull,0xbfc7},{0xfffffffffffffee0ull,0x3ffe}},
++{{0x8000000000000040ull,0xbfc7},{0xffffffffffffff00ull,0x3ffe}},
+@@ -1170,23 +1159,23 @@
+-static const long double lower_except[LOWER_EXCEPT][2] = {
+-{0x1.1fffffffffffff5ep-56L,0x1.000000000000012p+0L},
+-{0x1.3fffffffffffff38p-56L,0x1.000000000000014p+0L},
+-{0x1.5fffffffffffff0ep-56L,0x1.000000000000016p+0L},
+-{0x1.7ffffffffffffeep-56L,0x1.000000000000018p+0L},
+-{0x1.9ffffffffffffeaep-56L,0x1.00000000000001ap+0L},
+-{0x1.bffffffffffffe78p-56L,0x1.00000000000001cp+0L},
+-{0x1.3fffffffffffff9cp-57L,0x1.00000000000000ap+0L},
+-{0x1.7fffffffffffff7p-57L,0x1.00000000000000cp+0L},
+-{0x1.bfffffffffffff3cp-57L,0x1.00000000000000ep+0L},
+-{0x1.ffffffffffffffp-57L,0x1.00000000000001p+0L},
+-{0x1.ffffffffffffff8p-58L,0x1.000000000000008p+0L},
+-{0x1.bfffffffffffff9ep-58L,0x1.000000000000007p+0L},
+-{0x1.fffffffffffffffep-64L,0x1.0000000000000002p+0L},
+-{0x1.3fffffffffffffcep-58L,0x1.000000000000005p+0L},
+-{0x1.7fffffffffffffb8p-58L,0x1.000000000000006p+0L},
+-{0x1.7fffffffffffffdcp-59L,0x1.000000000000003p+0L},
+-{0x1.ffffffffffffffcp-59L,0x1.000000000000004p+0L},
+-{0x1.7fffffffffffffeep-60L,0x1.0000000000000018p+0L},
+-{0x1.ffffffffffffffep-60L,0x1.000000000000002p+0L},
+-{0x1.fffffffffffffffp-61L,0x1.000000000000001p+0L},
+-{0x1.fffffffffffffff8p-62L,0x1.0000000000000008p+0L},
+-{0x1.fffffffffffffffcp-63L,0x1.0000000000000004p+0L},
++static const b80_bits lower_except[LOWER_EXCEPT][2] = {
++{{0x8fffffffffffffafull,0x3fc7},{0x8000000000000090ull,0x3fff}},
++{{0x9fffffffffffff9cull,0x3fc7},{0x80000000000000a0ull,0x3fff}},
++{{0xafffffffffffff87ull,0x3fc7},{0x80000000000000b0ull,0x3fff}},
++{{0xbfffffffffffff70ull,0x3fc7},{0x80000000000000c0ull,0x3fff}},
++{{0xcfffffffffffff57ull,0x3fc7},{0x80000000000000d0ull,0x3fff}},
++{{0xdfffffffffffff3cull,0x3fc7},{0x80000000000000e0ull,0x3fff}},
++{{0x9fffffffffffffceull,0x3fc6},{0x8000000000000050ull,0x3fff}},
++{{0xbfffffffffffffb8ull,0x3fc6},{0x8000000000000060ull,0x3fff}},
++{{0xdfffffffffffff9eull,0x3fc6},{0x8000000000000070ull,0x3fff}},
++{{0xffffffffffffff80ull,0x3fc6},{0x8000000000000080ull,0x3fff}},
++{{0xffffffffffffffc0ull,0x3fc5},{0x8000000000000040ull,0x3fff}},
++{{0xdfffffffffffffcfull,0x3fc5},{0x8000000000000038ull,0x3fff}},
++{{0xffffffffffffffffull,0x3fbf},{0x8000000000000001ull,0x3fff}},
++{{0x9fffffffffffffe7ull,0x3fc5},{0x8000000000000028ull,0x3fff}},
++{{0xbfffffffffffffdcull,0x3fc5},{0x8000000000000030ull,0x3fff}},
++{{0xbfffffffffffffeeull,0x3fc4},{0x8000000000000018ull,0x3fff}},
++{{0xffffffffffffffe0ull,0x3fc4},{0x8000000000000020ull,0x3fff}},
++{{0xbffffffffffffff7ull,0x3fc3},{0x800000000000000cull,0x3fff}},
++{{0xfffffffffffffff0ull,0x3fc3},{0x8000000000000010ull,0x3fff}},
++{{0xfffffffffffffff8ull,0x3fc2},{0x8000000000000008ull,0x3fff}},
++{{0xfffffffffffffffcull,0x3fc1},{0x8000000000000004ull,0x3fff}},
++{{0xfffffffffffffffeull,0x3fc0},{0x8000000000000002ull,0x3fff}},
+@@ -1196,2 +1185,2 @@
+-		if(__builtin_expect(x == upper_except[i][0], 0)) {
+-			long double y = upper_except[i][1];
++		if(__builtin_expect(x.m == upper_except[i][0].m && x.e == upper_except[i][0].e, 0)) {
++			b80_bits y = upper_except[i][1];
+@@ -1199 +1188 @@
+-			return y + 0x1.p-16445L;
++			return y;
+@@ -1203,2 +1192,2 @@
+-		if(__builtin_expect(x == lower_except[i][0], 0)) {
+-			long double y = lower_except[i][1];
++		if(__builtin_expect(x.m == lower_except[i][0].m && x.e == lower_except[i][0].e, 0)) {
++			b80_bits y = lower_except[i][1];
+@@ -1206 +1195 @@
+-			return y -  0x1.p-16445L;
++			return y;
+@@ -1213,14 +1202,13 @@
+-long double cr_expl(long double x) {
+-	b96u96_u cvt_x = {.f = x};
+-	int e = cvt_x.e & 0x7fff;
+-
+-
+-	if (__builtin_expect(e >= 14 + 16383, 0)) { // |x| >= 2^14
+-		if(__builtin_expect(e == 0x7fff, 0)) {
+-			if (cvt_x.e == 0xffff && cvt_x.m == 0x8000000000000000ull) // -Inf
+-				return 0x0p0L;
+-			return x+x; // Nan or +Inf.
+-			/* Makes signalling NaNs raise the invalid exception
+-			   Note that qNaN+qNaN does not raise it, and +Inf + (+Inf) does not
+-			   raise overflow. */
+-		}
++static b80_bits cm_expl_bits(b80_bits x) {
++    const int e = x.e & 0x7fff;
++    const int negative = x.e >> 15;
++    if (e == 0x7fff) {
++        if (x.m << 1) { x.m |= 1ull << 62; return x; }
++        return negative ? zero80 : inf80;
++    }
++    if (e >= 16383 + 14) return negative ? zero80 : inf80;
++    if (e <= 16383 - 65) {
++        if (negative && e == 16383 - 65 && x.m > (1ull << 63))
++            return (b80_bits){UINT64_MAX, 0x3ffe};
++        return one80;
++    }
+@@ -1228,40 +1216 @@
+-		// Note that exp(2^14) > 2^16384 and that exp(-2^14) < 2^-16446.
+-	  if(cvt_x.e&0x8000) {
+-#ifdef CORE_MATH_SUPPORT_ERRNO
+-            errno = ERANGE; // underflow
+-#endif
+-	      return 0x1p-16445L * 0.25L;
+-	  } else {
+-#ifdef CORE_MATH_SUPPORT_ERRNO
+-            errno = ERANGE; // overflow
+-#endif
+-            return 0x1p16383L + 0x1p16383L;
+-	  }
+-	}
+-
+-	if(__builtin_expect(e <= -65 + 16383, 0)) { // |x| < 2^-64
+-	  if(__builtin_expect(!cvt_x.m && !e, 0)) return 1.L;
+-		return 1.L + x;
+-		/* If x = 0, we have 1 = 1 + x = exp(x) so we get a correct result.
+-		   Assume 0 < x < 2^-64. Let u = ulp(1) = 2^-63. Then we have
+-		   1 < 1 + x < exp(x) < 1 + u. If the rounding mode is directed
+-		   this ensures that 1 + x and exp(x) round to the same value.
+-		   If the rounding mode is to nearest, 1 + x rounds to 1 and we
+-		   need to show that exp(x) <= 1 + u/2.
+-		   Since x < 2^-64, in fact x <= x0 := 2^-64 - 2^-128. We check with
+-		   Sage that exp(x0) <= 1 + u/2, which ensures returning 1 + x
+-		   is correct.
+-		   Assume -2^-64 < x < 0. By the alternating series, we have
+-		   1 - u/2 < 1 + x < exp(x) < 1. Again, if the rounding mode is
+-		   directed, 1 + x and exp(x) round to the same value.
+-		   If x >= -u/4, then 1 + x and exp(x) also round to the same value
+-		   (namely 1) when rounding to nearest.
+-		   We therefore only have to check that when -u/2 < x < -u/4,
+-		     exp(x) < 1 - u/4.
+-		   If x < -2^-65, then x <= x1 := -2^-65 - 2^-128. With Sage we
+-		   again check that exp(x1) < 1 - u/4.
+-		*/
+-	}
+-	
+-
+-	// now |x| < 2^14
++    // now |x| < 2^14
+@@ -1270 +1219 @@
+-	long double fp_expx = fastpath(x, &ri, &do_accurate);
++	b80_bits fp_expx = fastpath(x, &ri, &do_accurate);
+@@ -1278,0 +1228,34 @@
++}
++
++extern void cr_expq(uint64_t low, uint64_t high, uint64_t out[2]);
++
++void cr_expl(uint64_t mantissa, uint64_t sign_exponent, uint64_t out[2]) {
++    const uint64_t exponent = sign_exponent & 0x7fff;
++    if (sign_exponent > 0xffff || (exponent != 0) != (mantissa >> 63)) {
++        out[0] = nan80.m;
++        out[1] = nan80.e;
++        return;
++    }
++
++    // |x| < 1024 keeps exp(x) in the normal ranges of both formats.
++    if (exponent < 16383 + 10) {
++        const uint64_t fraction = mantissa & 0x7fffffffffffffffull;
++        const uint64_t half = 1ull << 48;
++        cr_expq(fraction << 49, (sign_exponent << 48) | (fraction >> 15), out);
++        const uint64_t tail = out[0] & ((half << 1) - 1);
++        // The rounding boundary is representable in binary128. A rounded
++        // result on either side of it certifies the same side for exp(x).
++        if (tail != half) {
++            const uint64_t leading = 1ull << 63;
++            uint64_t m = leading | ((out[1] & 0xffffffffffffull) << 15) | (out[0] >> 49);
++            const uint64_t e = out[1] >> 48;
++            m += tail > half;
++            out[0] = m ? m : leading;
++            out[1] = e + (m == 0);
++            return;
++        }
++    }
++
++    const b80_bits result = cm_expl_bits((b80_bits){mantissa, sign_exponent});
++    out[0] = result.m;
++    out[1] = result.e;
+--- a/upstream/src/binary80/exp/tint.h
++++ b/upstream/src/binary80/exp/tint.h
+@@ -28 +27,0 @@
+-#include <stdio.h>

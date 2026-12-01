@@ -80,6 +80,7 @@ int main(int argc,char **argv) {
   if (argc!=4 || (strcmp(argv[2],"sample") && strcmp(argv[2],"full"))) return 2;
   if (!strcmp(argv[1],"rsqrt")) unary=mpfr_rec_sqrt;
   else if (!strcmp(argv[1],"cbrt")) unary=mpfr_cbrt;
+  else if (!strcmp(argv[1],"exp")) unary=mpfr_exp;
   else if (!strcmp(argv[1],"hypot")) binary=mpfr_hypot;
   else if (!strcmp(argv[1],"atan2")) binary=mpfr_atan2;
   else return 2;
@@ -106,6 +107,8 @@ int main(int argc,char **argv) {
   if (binary == mpfr_atan2)
     emit((Binary80){.bits={0xbffffffffffffffdull,0x3fc1}},
          (Binary80){.bits={0xfffffffffffffffaull,0x3ffe}});
+  if (unary == mpfr_exp)
+    emit((Binary80){.bits={0x817b5a2b7f375a7eull,0x3ffe}},zero);
   for (size_t i=0;i<sizeof edges/sizeof *edges;++i) {
     if (unary) emit(edges[i],zero);
     else for (size_t j=0;j<sizeof edges/sizeof *edges;++j) emit(edges[i],edges[j]);
@@ -151,6 +154,10 @@ int main(int argc,char **argv) {
     const uint16_t gap=53+i%12, field=0x3fff+i%1024;
     const Binary80 y=random_value((field-gap) | (i%24<12 ? 0x8000 : 0));
     emit(y,random_value(field));
+  }
+  if (unary == mpfr_exp) for (int i=0;i<random_count/4;++i) {
+    const uint16_t field=(16383-65+i%80) | (i%160<80 ? 0x8000 : 0);
+    emit(random_value(field),zero);
   }
   mpfr_clears(left,right,output,(mpfr_ptr)0);
   mpfr_free_cache();

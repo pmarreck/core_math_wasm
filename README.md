@@ -239,8 +239,8 @@ and trigonometry. The CLI emits full IEEE encodings for exact transport.
 ```
 
 The binary80 stack exposes cube root, reciprocal square root, Euclidean
-magnitude, and quadrant angles. The input below encodes 16 and the output
-encodes 0.25.
+magnitude, quadrant angles, and the natural exponential. The input below
+encodes 16 and the output encodes 0.25.
 
 ```sh
 ./bin/linux-amd64/core-math-wasm 'b80 stacktypes {} rsqrt f.' 0x40038000000000000000

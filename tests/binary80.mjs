@@ -45,6 +45,7 @@ const operations=[
   {name:'cbrt',arity:1,sample:2940,full:888086},
   {name:'hypot',arity:2,sample:2510,full:141742},
   {name:'atan2',arity:2,sample:3126,full:280257},
+  {name:'exp',arity:1,sample:2862,full:322534},
 ];
 const operands=values=>values.flatMap(value=>[value&mask,value>>64n]);
 const hex=bits=>bits.toString(16).padStart(20,'0');

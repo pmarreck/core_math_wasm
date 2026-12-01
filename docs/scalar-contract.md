@@ -53,6 +53,7 @@ entry point or initialization call. Exported scalar functions are:
 | `cr_cbrtl` | i64 significand, i64 sign and exponent, i32 result address | Writes one binary80 encoding | CORE-MATH binary80 cube root |
 | `cr_hypotl` | Two binary80 operands as significand and sign/exponent i64 limbs, i32 result address | Writes one binary80 encoding | CORE-MATH binary80 Euclidean magnitude |
 | `cr_atan2l` | Binary80 `y` and `x` as significand and sign/exponent i64 limbs, i32 result address | Writes one binary80 encoding | CORE-MATH binary80 quadrant angle |
+| `cr_expl` | i64 significand, i64 sign and exponent, i32 result address | Writes one binary80 encoding | CORE-MATH binary80 natural exponential |
 | `cm_binary80_buffer` | none | i32 | Address of an aligned 16-byte binary80 result cell |
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
 | `cm_fma64` | f64, f64, f64 | f64 | Zig compiler-rt support primitive |
@@ -587,8 +588,8 @@ native C on 9,010 and 301,887 inputs.
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
 each function's input and output counts and whether it is selected. This
-increment selects 189 declarations, covering every binary16, bfloat16,
-binary32, binary64, and binary128 kernel plus four binary80 kernels.
+increment selects 190 declarations, covering every binary16, bfloat16,
+binary32, binary64, and binary128 kernel plus five binary80 kernels.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
@@ -596,7 +597,7 @@ binary32, binary64, and binary128 kernel plus four binary80 kernels.
 | bfloat16 | 43 | 43 |
 | binary32 | 42 | 42 |
 | binary64 | 41 | 41 |
-| binary80 | 8 | 4 |
+| binary80 | 8 | 5 |
 | binary128 | 16 | 16 |
 
 Use scalar WebAssembly parameters where they preserve the upstream type and
@@ -807,6 +808,28 @@ inputs already encoded, warmed single-thread medians were 349.7 vs. 535.5 ns
 on Linux x86-64 and 164.2 vs. 256.5 ns on the M4 Max. The direct binary80
 port includes the additional small-angle rounding check for cases where
 rounding a binary128 result can lose the rounding decision.
+
+### Binary80 natural exponential
+
+`cr_expl` uses the binary80 scalar layout. Reusable programs use
+`b80 stacktypes` with `exp`. For `|x| < 1024` the port tries the
+pinned binary128 kernel. A binary80 midpoint is representable in
+binary128, so a binary128 result strictly on one side certifies the same
+side for the exact value. At an exact midpoint, and outside that input
+range, the port uses the pinned binary80 algorithm with its original
+wide-integer refinement. The scalar package links `cr_expq` as an
+implementation dependency of `cr_expl`.
+
+All 322,534 full replay inputs matched pinned native C and MPFR across
+six Wasm builds. The regular suite includes an input whose binary128
+result is exactly at a binary80 midpoint where rounding twice gives a
+different answer.
+
+On 4,096 inputs with magnitudes in `[0.5, 1)`, the guarded scalar port
+reduced warmed single-thread median time from 592.3 to 258.8 ns on
+Linux x86-64 and from 297.4 to 120.3 ns on the M4 Max. Separate scalar
+binary128 calls with JavaScript narrowing took 450.3 and 179.4 ns on
+the same workloads. The timed inputs produced the same binary80 bits.
 
 ### Selective scalar packaging
 
