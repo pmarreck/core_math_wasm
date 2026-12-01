@@ -79,7 +79,7 @@ fn publish(index: usize) u32 {
     const slot = &slots[index];
     if (comptime p.pack_expressions) {
         slot.program.has_pairings = false;
-        if (!slot.program.types.single_float) packing.analyze(&slot.program);
+        if (slot.program.types.precision == .f64) packing.analyze(&slot.program);
     }
     slot.generation += 1;
     slot.live = true;
@@ -124,6 +124,7 @@ export fn batch_bind(handle: u32, argc: u32) u32 {
             .float => .{ .float = @bitCast(bits) },
             .u32 => .{ .int = std.math.cast(u32, bits) orelse return setStatus(.arg_type) },
             .f32 => .{ .float = @as(f32, @bitCast(std.math.cast(u32, bits) orelse return setStatus(.arg_type))) },
+            .b16, .bf16 => .{ .short = std.math.cast(u16, bits) orelse return setStatus(.arg_type) },
         };
     }
     bound = handle;

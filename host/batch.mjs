@@ -16,7 +16,7 @@ export class BatchError extends Error {
 
 const encoder = new TextEncoder();
 const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
-const cellTags = Object.freeze({i64:1, f64:2, u32:3, f32:4});
+const cellTags = Object.freeze({i64:1, f64:2, u32:3, f32:4, b16:5, bf16:6});
 
 function check(status) {
   if (status !== 0) throw new BatchError(status);
@@ -25,7 +25,9 @@ function check(status) {
 function kindOf(value) {
   if (typeof value === 'number') return 2;
   if (typeof value === 'bigint' && BigInt.asIntN(64, value) === value) return 1;
-  throw new TypeError('expected a signed 64-bit bigint or a binary64 number');
+  if (value && typeof value === 'object' && (value.kind === 'b16' || value.kind === 'bf16') &&
+      typeof value.bits === 'bigint' && BigInt.asUintN(16, value.bits) === value.bits) return cellTags[value.kind];
+  throw new TypeError('expected a signed 64-bit bigint, binary64 number, or typed 16-bit float bits');
 }
 
 function u64(value) {
@@ -116,7 +118,8 @@ export class Batch {
       else if (kind === 4) {
         this.#view.setFloat32(at, value, true);
         this.#view.setUint32(at + 4, 0, true);
-      } else this.#view.setFloat64(at, value, true);
+      } else if (kind >= 5) this.#view.setBigUint64(at, value.bits, true);
+      else this.#view.setFloat64(at, value, true);
     }
     check(this.#wasm.batch_bind(handle, args.length));
   }
@@ -151,7 +154,9 @@ export class Batch {
       const at = this.#offsets[6] + 16 * i;
       const kind = this.#bytes[at + 8];
       values[i] = kind === 1 || kind === 3 ? this.#view.getBigInt64(at, true)
-        : kind === 4 ? this.#view.getFloat32(at, true) : this.#view.getFloat64(at, true);
+        : kind === 4 ? this.#view.getFloat32(at, true)
+        : kind === 2 ? this.#view.getFloat64(at, true)
+        : {kind:kind === 5 ? 'b16' : 'bf16', bits:this.#view.getBigUint64(at, true)};
     }
     return values;
   }

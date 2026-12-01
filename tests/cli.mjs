@@ -51,6 +51,9 @@ success(['--json', '( widths ) f32 u32 stacktypes {} 1 + . {} 1.0 fadd f.', '429
   '{"values":[{"kind":"u32","value":"4294967295"},{"kind":"f32","value":16777216}],"output":[]}\n');
 success(['--json', 'NaN Atan2_failure NEAREST_EVEN INTEGER_ROUNDING U32 F32 Stacktypes {} 2 Div . {} Sin f.', '7', '0.0'],
   {values:[{kind:'u32', value:'4'}, {kind:'f32', value:0}], output:[]});
+success(['--json', 'Bf16 Stacktypes {} 1.0 Fadd f. 0x8000 f.', '0x3f80'],
+  {values:[{kind:'bf16', value:'0x4000'}, {kind:'bf16', value:'0x8000'}], output:[]});
+success(['b16 stacktypes 1.0 3.0 fdiv f. {} f.', '0x7d42'], '0x3555\n0x7d42\n');
 success(['1.0 acos f. -0.0 asin f. 1.0 atan f.'], '0\n-0\n0.7853981633974483\n');
 success(['{0} {1} > ?? {0} :: {1} ;; .', '3', '8'], '8\n');
 success(['5 1 do i 2* . 2 +loop'], '2\n6\n');

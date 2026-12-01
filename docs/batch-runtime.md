@@ -126,7 +126,8 @@ and parameter schema, so a worker can run them with its own arguments.
 
 Each `$0` through `$63` reads one position from the schema passed to `compile`
 or `TemplatePool.create` and pushes it on that type's stack. Supply integer
-arguments as JavaScript `bigint`s and float arguments as JavaScript `number`s.
+arguments as JavaScript `bigint`s and f32/f64 arguments as JavaScript `number`s.
+For b16 and bf16, supply `{kind, bits}` with `bits` as a 16-bit `bigint`.
 Every binding must match the schema's arity and selected types, including
 positions the program never reads. Each run starts and must finish with both
 stacks empty. A leftover value on either stack returns `final_shape`.
@@ -260,9 +261,33 @@ low 32 bits. The current automatic SIMD pairing pass applies to `f64`.
 `sincos` leaves cosine below sine, so `f. f.` emits sine first. It uses the
 paired upstream kernel for `f64` and the individual upstream sine and cosine
 kernels for `f32`. `atan2` currently requires `f64` and returns `arg_type`
-in an `f32` program. The planned float types are `b16` (IEEE binary16),
-`bf16` (bfloat16), `b80` (extended binary80), and `b128` (IEEE binary128).
-Other integer types remain open.
+in other formats.
+
+Use `b16 stacktypes` for IEEE binary16 or `bf16 stacktypes` for bfloat16.
+The stack stores the exact encoding. Arithmetic rounds to the selected
+format after each operation. Decimal literals round directly to the selected
+type. Four-digit hexadecimal literals like `0x8000` enter the 16-bit encoding
+directly, including signed zeros, infinities, and NaN payloads. The CLI uses
+that hexadecimal form for b16 and bf16 positional arguments and emitted
+results. JavaScript and worker calls use objects such as
+`{kind: 'b16', bits: 0x3c00n}` for both arguments and results. The other
+numeric types retain their JavaScript number or bigint interface.
+
+```sh
+./bin/linux-amd64/core-math-wasm --json 'b16 stacktypes {0} 3.0 fdiv f. 0x8000 f.' 0x3c00
+# {"values":[{"kind":"b16","value":"0x3555"},{"kind":"b16","value":"0x8000"}],"output":[]}
+```
+
+All 65,536 bit patterns for each format round-tripped through packaged Wasm.
+We also checked 32,768 arithmetic results per format against independent
+packing routines, alongside decimal rounding and worker tests in `./test`.
+
+Uniform draws use 11 bits in b16 and 8 bits in bf16. The associated curves
+combine those draws in binary64 before rounding the result to the stack type.
+The `32`-suffixed words use their named binary32 kernels. The precision-selected
+trig words, including `sincos`, return `arg_type` for b16 and bf16 until kernels
+at those precisions are available. The planned float types are `b80` (extended
+binary80) and `b128` (IEEE binary128). Other integer types remain open.
 
 ### `atan2` failure policy
 
@@ -349,8 +374,8 @@ the entire emitted array and matrix output.
 # 7
 ```
 
-`Batch.run()` returns the emitted array as JavaScript `bigint` and `number`
-values. The CLI prints one value per line. With `--json`, it returns typed
+`Batch.run()` returns the emitted array as JavaScript `bigint`, `number`, and
+typed float-bit objects. The CLI prints one value per line. With `--json`, it returns typed
 entries in `values` and the last matrix in `output`.
 
 ### Division in the CLI and ABI
@@ -531,9 +556,9 @@ Regions 0 through 6 contain source bytes (65536), schema or argument kind
 bytes (64), little-endian argument payloads (64 × u64), input data
 (8192 × f64), seed bytes (32), matrix output (4096 × f64), and emitted results
 (65536 × 16 bytes), respectively.
-Kind 1 is i64, 2 is f64, 3 is u32, and 4 is f32. For kinds 3 and 4, the
-payload contains the 32-bit representation in its low half and zero in its
-high half. Use only designated staging ranges.
+Kind 1 is i64, 2 is f64, 3 is u32, 4 is f32, 5 is b16, and 6 is bf16.
+Kinds 3 through 6 store their bits at the low end of the payload and require
+the unused high bits to be zero. Use only designated staging ranges.
 The raw memory export is for a cooperating host. Treat the compiled program
 source, argument values and dimensions as untrusted at the guest boundary.
 

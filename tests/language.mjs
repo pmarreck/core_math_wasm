@@ -219,6 +219,35 @@ assert.deepEqual(batch.run(), [4294967295n, wasm.cr_sinf(0.25), wasm.cr_cosf(0.2
 batch.release(installed);
 batch.release(typed);
 
+const bits = (kind, value) => ({kind, bits:BigInt(value)});
+assert.deepEqual(run('b16 stacktypes 1.000488281250000000000000001 f. 1.00048828125 f. 1.0 3.0 fdiv f. 0x8001 2.0 fdiv f.'),
+  [bits('b16',0x3c01), bits('b16',0x3c00), bits('b16',0x3555), bits('b16',0x8000)]);
+assert.deepEqual(run('bf16 stacktypes 1.00390625000000000000000000001 f. 1.00390625 f. 1.0 3.0 fdiv f.'),
+  [bits('bf16',0x3f81), bits('bf16',0x3f80), bits('bf16',0x3eab)]);
+const aboveTie = (1n << 62n) + (1n << 54n) + 1n;
+assert.deepEqual(run(`bf16 stacktypes ${aboveTie} to_float f. -${aboveTie} to_float f. 4.5 to_int .`),
+  [bits('bf16',0x5e81), bits('bf16',0xde81), 4n]);
+assert.deepEqual(run('b16 stacktypes 0x7d42 0x8000 true fselect fdup f. f.'),
+  [bits('b16',0x7d42), bits('b16',0x7d42)]);
+assert.deepEqual(run('bf16 stacktypes 0.0 sin32 f. 0.0 cos32 f.'), [bits('bf16',0), bits('bf16',0x3f80)]);
+run('b16 stacktypes 0.0 sincos f. f.', [], {}, 'arg_type');
+assert.throws(() => batch.compile('b16 stacktypes 65520.0 f.'), err('syntax'));
+assert.throws(() => batch.compile('bf16 stacktypes 0x3f_0 f.'), err('syntax'));
+for (const kind of ['b16','bf16']) {
+  const handle = batch.compile(`${kind} stacktypes $0 f.`, [kind]);
+  const template = batch.exportTemplate(handle);
+  const workerHandle = batch.installTemplate(template);
+  for (const n of [0x0001,0x8000,0x7fd3,0xffff]) {
+    const argument = bits(kind,n);
+    batch.bind(workerHandle, [argument]);
+    assert.deepEqual(batch.run(), [argument]);
+  }
+  assert.throws(() => batch.bind(workerHandle, [1]), err('arg_type'));
+  assert.throws(() => batch.bind(workerHandle, [bits(kind,0x10000)]), TypeError);
+  batch.release(workerHandle);
+  batch.release(handle);
+}
+
 for (const [source, status] of [
   ['', 'syntax'], ['end', 'syntax'], ['1 repeat', 'syntax'], ['blah', 'syntax'],
   ['2.1.1', 'syntax'], ['1e999', 'syntax'], ['0x10', 'syntax'], ['1\0', 'syntax'],

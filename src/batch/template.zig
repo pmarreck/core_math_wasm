@@ -5,7 +5,7 @@ const flow = @import("flow.zig");
 const magic = "CMB\x02";
 const header_len = 8;
 const instruction_len = 9;
-const Opcode = enum(u8) { word = 0, int = 1, float = 2, param = 3, repeat = 4, end = 5, control = 6 };
+const Opcode = enum(u8) { word = 0, int = 1, float = 2, param = 3, repeat = 4, end = 5, control = 6, short = 7 };
 pub const max_len = header_len + p.max_params + p.max_instructions * instruction_len;
 
 comptime {
@@ -26,6 +26,7 @@ pub fn encode(program: *const p.Program, buffer: *[p.max_source]u8) usize {
             .word => |value| .{ Opcode.word, @as(u64, @backingInt(value)) },
             .int => |value| .{ Opcode.int, @as(u64, @bitCast(value)) },
             .float => |value| .{ Opcode.float, @as(u64, @bitCast(value)) },
+            .short => |bits| .{ Opcode.short, @as(u64, bits) },
             .param => |value| .{ Opcode.param, @as(u64, value) },
             .control => |operation| switch (operation.word) {
                 .times => .{ Opcode.repeat, @as(u64, 0) },
@@ -45,7 +46,7 @@ pub fn decode(program: *p.Program, bytes: []const u8) p.Status {
         return .invalid_template;
     }
     const types: p.StackTypes = @bitCast(bytes[7]);
-    if (types.reserved != 0) return .invalid_template;
+    if (!types.valid()) return .invalid_template;
     const count = std.mem.readInt(u16, bytes[4..6], .little);
     const arity = bytes[6];
     const first = header_len + @as(usize, arity);
@@ -71,6 +72,10 @@ pub fn decode(program: *p.Program, bytes: []const u8) p.Status {
                 const value: f64 = @bitCast(bits);
                 if (!types.containsFloat(value)) return .invalid_template;
                 break :blk .{ .float = value };
+            },
+            @backingInt(Opcode.short) => blk: {
+                if (types.precision.short() == null) return .invalid_template;
+                break :blk .{ .short = std.math.cast(u16, bits) orelse return .invalid_template };
             },
             @backingInt(Opcode.param) => blk: {
                 if (bits >= arity) return .invalid_template;

@@ -23,7 +23,7 @@ for (const {Batch, module} of [baseline, safe, simd]) {
     copy[at] = value;
     return copy;
   };
-  for (const malformed of [encoded.subarray(0,-1), edit(3,1), edit(4,0), edit(6,65), edit(7,4),
+  for (const malformed of [encoded.subarray(0,-1), edit(3,1), edit(4,0), edit(6,65), edit(7,16),
     edit(8,9), edit(9,255), edit(19,1), edit(27,5), edit(28,1)]) {
     assert.throws(() => client.installTemplate(malformed), {code:'invalid_template'});
   }
@@ -99,6 +99,15 @@ try {
 }
 
 const rngSource = 'csprng prng fadd f. prng f.';
+const halfPool = await TemplatePool.create(simd.module, 'bf16 stacktypes $0 1.0 fadd f. $0 f.', ['bf16'], {workers:2});
+try {
+  const value = bits => ({kind:'bf16', bits});
+  const jobs = [{args:[value(0x3f80n)]}, {args:[value(0x4000n)]}];
+  assert.deepEqual((await halfPool.run(jobs)).map(result => result.values),
+    [[value(0x4000n),value(0x3f80n)], [value(0x4040n),value(0x4000n)]]);
+} finally {
+  await halfPool.close();
+}
 const typedPool = await TemplatePool.create(simd.module, 'u32 f32 stacktypes $0 1 + . $1 1.0 fadd f.',
   ['u32', 'f32'], {workers:2});
 try {

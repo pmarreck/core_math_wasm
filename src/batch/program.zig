@@ -4,6 +4,7 @@ const builtin = @import("builtin");
 const text = @import("source.zig");
 const flow = @import("flow.zig");
 const stacks = @import("stack-types.zig");
+const short_float = @import("short-float.zig");
 
 pub const packing = @import("options").packing;
 pub const pack_expressions = packing != .none and builtin.cpu.arch == .wasm32 and
@@ -172,6 +173,7 @@ pub const Instruction = union(enum) {
     word: Word,
     int: i64,
     float: f64,
+    short: u16,
     param: u8,
     control: flow.Operation,
 };
@@ -417,8 +419,16 @@ noinline fn parseLiteral(token: []const u8, types: StackTypes) error{Syntax}!Ins
         if (!types.containsInt(value)) return error.Syntax;
         return .{ .int = value };
     }
+    if (types.precision.short()) |format| {
+        if (token.len == 6 and token[0] == '0' and (token[1] == 'x' or token[1] == 'X')) {
+            for (token[2..]) |char| if (!std.ascii.isHex(char)) return error.Syntax;
+            return .{ .short = std.fmt.parseInt(u16, token[2..], 16) catch return error.Syntax };
+        }
+        if (!decimalFloat(token)) return error.Syntax;
+        return .{ .short = short_float.parseDecimal(format, token) catch return error.Syntax };
+    }
     if (!decimalFloat(token)) return error.Syntax;
-    const value: f64 = if (types.single_float)
+    const value: f64 = if (types.precision == .f32)
         std.fmt.parseFloat(f32, token) catch return error.Syntax
     else
         std.fmt.parseFloat(f64, token) catch return error.Syntax;

@@ -235,6 +235,12 @@ instructions took 65.34 ms before aliases, 69.09 ms with one alias-aware pass,
 and 65.59 ms with the shipped lowercase path. The retained compiler was
 0.4–1.0% above the baseline across the four program sizes in this paired run.
 
+Adding the binary16 and bfloat16 stacks grew the SIMD artifact from 239,054 to
+278,131 bytes. In a single-process, paired Linux run with 16 warmups per size,
+the order-8 f64 SIMD forecast went from 0.462 to 0.486 ms per 128 forecasts.
+The order-16, -24, and -32 medians moved by less than 1%. The scalar f64
+forecast also stayed within 1% at all four sizes.
+
 ## Shared template across Node workers
 
 `./bm --case template_pool_1 --seed 42` and `./bm --case template_pool_12 --seed 42`
