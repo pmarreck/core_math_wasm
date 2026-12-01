@@ -11,7 +11,7 @@ const batching = mode === 'batch';
 const scalarNames = kernels.map(k => k.symbol);
 const support = batching
   ? JSON.parse(fs.readFileSync(new URL('../batch-exports.json', import.meta.url)))
-  : ['cm_fma32', 'cm_fma64', 'cm_sincos64_buffer', 'cm_sincos32_buffer', 'cm_sincos16_buffer'];
+  : ['cm_fma32', 'cm_fma64', 'cm_sincos64_buffer', 'cm_sincos32_buffer', 'cm_sincos16_buffer', 'cm_binary128_buffer'];
 const expected = [...scalarNames, ...support, 'memory'];
 // Binary64 kernels are exercised across these same packages in binary64.mjs.
 const unary32 = kernels.filter(k => k.precision === 'binary32' && (k.arity ?? 1) === 1 && (k.results ?? 1) === 1);

@@ -16,6 +16,8 @@
 #define KERNEL64_UNARY(symbol) extern double symbol(double);
 #define KERNEL64_BINARY(symbol) extern double symbol(double, double);
 #define KERNEL64_PAIR(symbol) extern void symbol(double, double *, double *);
+#define KERNEL128_UNARY(symbol) extern __float128 symbol(__float128);
+#define KERNEL128_BINARY(symbol) extern __float128 symbol(__float128, __float128);
 #include "kernels.h"
 #undef KERNEL16
 #undef KERNEL16_BINARY
@@ -29,8 +31,10 @@
 #undef KERNEL64_UNARY
 #undef KERNEL64_BINARY
 #undef KERNEL64_PAIR
+#undef KERNEL128_UNARY
+#undef KERNEL128_BINARY
 
-enum FloatFormat { binary16, bfloat16, binary32, binary64 };
+enum FloatFormat { binary16, bfloat16, binary32, binary64, binary128 };
 
 static const struct {
   const char *name;
@@ -50,6 +54,8 @@ static const struct {
     double (*unary64)(double);
     double (*binary64)(double, double);
     void (*pair64)(double, double *, double *);
+    __float128 (*unary128)(__float128);
+    __float128 (*binary128)(__float128, __float128);
   } call;
 } kernels[] = {
 #define KERNEL16(symbol) {#symbol, binary16, 2, 2, {.unary16 = symbol}},
@@ -64,6 +70,8 @@ static const struct {
 #define KERNEL64_UNARY(symbol) {#symbol, binary64, 8, 8, {.unary64 = symbol}},
 #define KERNEL64_BINARY(symbol) {#symbol, binary64, 16, 8, {.binary64 = symbol}},
 #define KERNEL64_PAIR(symbol) {#symbol, binary64, 8, 16, {.pair64 = symbol}},
+#define KERNEL128_UNARY(symbol) {#symbol, binary128, 16, 16, {.unary128 = symbol}},
+#define KERNEL128_BINARY(symbol) {#symbol, binary128, 32, 16, {.binary128 = symbol}},
 #include "kernels.h"
 #undef KERNEL16
 #undef KERNEL16_BINARY
@@ -77,6 +85,8 @@ static const struct {
 #undef KERNEL64_UNARY
 #undef KERNEL64_BINARY
 #undef KERNEL64_PAIR
+#undef KERNEL128_UNARY
+#undef KERNEL128_BINARY
 };
 
 static const struct { const char *name; int direction; } modes[] = {
@@ -109,12 +119,14 @@ int main(int argc, char **argv) {
 
   _Static_assert(sizeof(float) == sizeof(uint32_t), "requires binary32 float");
   _Static_assert(sizeof(double) == sizeof(uint64_t), "requires binary64 double");
+  _Static_assert(sizeof(__float128) == 16 && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__,
+                 "requires little-endian binary128");
   _Static_assert(sizeof(_Float16) == sizeof(uint16_t) && sizeof(__bf16) == sizeof(uint16_t),
                  "requires both binary16 encodings");
   const size_t input_size = kernels[kernel].input_size;
   const size_t output_size = kernels[kernel].output_size;
   const enum FloatFormat format = kernels[kernel].format;
-  unsigned char bytes[16];
+  unsigned char bytes[32];
   size_t count;
   while ((count = fread(bytes, 1, input_size, stdin)) == input_size) {
     uint64_t result[2];
@@ -155,7 +167,7 @@ int main(int argc, char **argv) {
       } else value = kernels[kernel].call.unary32(value);
       memcpy(&bits, &value, sizeof(bits));
       result[0] = bits | ((uint64_t)second_bits << 32);
-    } else {
+    } else if (format == binary64) {
       const uint64_t first_bits = read_bits(bytes, 8);
       double first, value;
       memcpy(&first, &first_bits, sizeof(first));
@@ -172,6 +184,16 @@ int main(int argc, char **argv) {
         value = kernels[kernel].call.binary64(first, second);
       }
       memcpy(&result[0], &value, sizeof(value));
+    } else {
+      typedef union { __float128 value; uint64_t bits[2]; } Cell;
+      const Cell left = {.bits = {read_bits(bytes, 8), read_bits(bytes + 8, 8)}};
+      Cell out;
+      if (input_size == 32) {
+        const Cell right = {.bits = {read_bits(bytes + 16, 8), read_bits(bytes + 24, 8)}};
+        out.value = kernels[kernel].call.binary128(left.value, right.value);
+      } else out.value = kernels[kernel].call.unary128(left.value);
+      result[0] = out.bits[0];
+      result[1] = out.bits[1];
     }
     for (size_t i = 0; i < output_size; ++i) bytes[i] = (unsigned char)(result[i / 8] >> (8 * (i % 8)));
     if (fwrite(bytes, 1, output_size, stdout) != output_size) return 1;

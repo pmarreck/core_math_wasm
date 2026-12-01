@@ -8,7 +8,6 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## CORE-MATH coverage in priority order
 
-- [x] Expose binary16 and bfloat16 square roots and verify every input encoding against pinned native C and MPFR (context: docs/scalar-contract.md#binary16-and-bfloat16-square-root; done 2026-12-01 14:42 EST).
 - [x] Add common binary16 trig, `hypot`, `exp`, `log`, and `pow` with exact bit encodings (context: docs/scalar-contract.md#binary16-trig-exponential-and-logarithm; done 2026-12-01 15:20 EST).
 - [x] Add common bfloat16 trig, `hypot`, `exp`, `log`, and `pow` with exact bit encodings (context: docs/scalar-contract.md#bfloat16-trig-exponential-logarithm-magnitude-and-power; done 2026-12-01 15:47 EST).
 - [x] Port the portable binary32 and binary64 hyperbolic, error, and base-specific functions in the first scientific batch (context: docs/scalar-contract.md#binary32-and-binary64-hyperbolic-error-and-base-specific-functions; done 2026-12-01 15:55 EST).
@@ -17,6 +16,7 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 - [x] Port paired sine and cosine and quadrant angles for both 16-bit formats (context: docs/scalar-contract.md#short-format-geometry; done 2026-12-01 16:40 EST).
 - [x] Port both 16-bit hyperbolic families and sinpi, cospi, and tanpi with exhaustive checks (context: docs/scalar-contract.md#short-format-hyperbolic-functions-and-angles-in-multiples-of-π; done 2026-12-01 16:45 EST).
 - [x] Finish portable binary16 and bfloat16 coverage, including paired results and less commonly used scientific kernels (context: docs/scalar-contract.md#complete-short-format-coverage; done 2026-12-01 16:56 EST).
+- [x] Port binary128 square root and magnitude with a two-limb scalar ABI and verify the full corpora (context: docs/scalar-contract.md#binary128-square-root-and-magnitude; done 2026-12-01 17:06 EST).
 - [ ] Qualify exact binary128 and binary80 representations and port broadly useful kernels through portable source paths, starting with binary128 `sqrt` and `hypot` (context: docs/scalar-contract.md#port-order).
 - [ ] Finish kernels that require replacing architecture-specific assembly or floating-point status machinery, then verify complete coverage of the pinned inventory and its test assertions (context: docs/scalar-contract.md#port-order).
 

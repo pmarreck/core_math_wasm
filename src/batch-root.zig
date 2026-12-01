@@ -9,6 +9,7 @@ comptime {
     _ = @import("atan2-fallback.zig");
     _ = @import("sincos.zig");
     _ = @import("wasm/small-kernels.zig");
+    _ = @import("wasm/wide-kernels.zig");
 }
 
 const Slot = struct {

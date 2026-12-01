@@ -42,6 +42,9 @@ entry point or initialization call. Exported scalar functions are:
 | `cr_asin_bf16`, `cr_acos_bf16`, `cr_atan_bf16` | i32 with the bfloat16 encoding in the low 16 bits | i32 with an encoded bfloat16 | CORE-MATH bfloat16 inverse trig |
 | `cr_sin_bf16`, `cr_cos_bf16`, `cr_tan_bf16`, `cr_exp_bf16`, `cr_log_bf16` | i32 with the bfloat16 encoding in the low 16 bits | i32 with an encoded bfloat16 | CORE-MATH bfloat16 trig, exponential, and logarithm |
 | `cr_hypot_bf16`, `cr_pow_bf16` | two i32 values with bfloat16 encodings in the low 16 bits | i32 with an encoded bfloat16 | CORE-MATH bfloat16 magnitude and power |
+| `cr_sqrtq` | i64 low limb, i64 high limb, i32 result address | Writes one binary128 encoding | CORE-MATH binary128 square root |
+| `cr_hypotq` | Two binary128 operands as low and high i64 limbs, i32 result address | Writes one binary128 encoding | CORE-MATH binary128 Euclidean norm |
+| `cm_binary128_buffer` | none | i32 | Address of a binary128-sized result cell |
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
 | `cm_fma64` | f64, f64, f64 | f64 | Zig compiler-rt support primitive |
 
@@ -575,8 +578,8 @@ native C on 9,010 and 301,887 inputs.
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
 each function's input and output counts and whether it is selected. This
-increment selects 169 declarations, covering every binary16, bfloat16,
-binary32, and binary64 kernel.
+increment selects 171 declarations, covering every binary16, bfloat16,
+binary32, and binary64 kernel plus two binary128 kernels.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
@@ -585,14 +588,13 @@ binary32, and binary64 kernel.
 | binary32 | 42 | 42 |
 | binary64 | 41 | 41 |
 | binary80 | 8 | 0 |
-| binary128 | 16 | 0 |
+| binary128 | 16 | 2 |
 
 Use scalar WebAssembly parameters where they preserve the upstream type and
-signature. Both 16-bit formats use exact bit transport. The remaining ABI work
-includes extended-precision value layout and the binary128 paired `sincos` kernel.
-Upstream's test harness classifies the other functions as 165 unary and 24
-binary kernels. Each function needs a source pin, an independent numerical
-oracle, and a packaged invocation at its declared precision.
+signature. Both 16-bit formats use exact bit transport. All four paired
+`sincos` kernels are covered. Upstream's test harness classifies the other
+functions as 165 unary and 24 binary kernels. Each function needs a source pin,
+an independent numerical oracle, and a packaged invocation at its declared precision.
 
 ### Short-format roots and scaling
 
@@ -658,6 +660,25 @@ This preserves the NaN result for large negative inputs.
 The last 24 unary ports matched pinned native C and MPFR on all
 1,572,864 input encodings. The two compound kernels matched on another
 66,048 input pairs. Each check exercises six packaged Wasm builds.
+
+### Binary128 square root and magnitude
+
+`cr_sqrtq(xLow, xHigh, result)` and
+`cr_hypotq(xLow, xHigh, yLow, yHigh, result)` take each input as two
+Wasm i64 values, low 64 bits first. The result address must be eight-byte
+aligned and have 16 writable bytes in the module's linear memory. Use the
+instance's `cm_binary128_buffer()` address or supply your own. Read both
+little-endian limbs with `DataView.getBigUint64` and combine them as a BigInt.
+JavaScript's i64 boundary accepts BigInt arguments directly. Batch programs
+select these kernels with `b128 stacktypes`.
+
+These ports keep the pinned integer algorithms. The Wasm adaptation uses
+explicit 64-bit carries, shifts an unsigned low limb during square-root
+refinement, and avoids a zero argument to the leading-zero intrinsic during
+hypot normalization. The full replay matched the pinned native C and MPFR
+on 197,181 square-root cases and 16,062 magnitude cases across six Wasm
+builds. Run it against the default scalar package with
+`nix run .#check-upstream-binary128`.
 
 ### Port order
 

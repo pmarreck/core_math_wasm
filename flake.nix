@@ -195,10 +195,11 @@
         dontConfigure = true;
         buildPhase = ''
           $CC -std=c11 -O2 -Wall -Wextra ${./tests/oracle.c} ${./tests/short-vectors.c} -lmpfr -lgmp -lm -o oracle
+          $CC -std=gnu11 -O2 -Wall -Wextra ${./tests/binary128-vectors.c} -lmpfr -lgmp -lquadmath -o binary128-vectors
           $CC -std=gnu11 -O2 -fno-fast-math -ffp-contract=off -iquote ${./src/wasm/nearest-env} \
             '-DCORE_MATH_EXP_SOURCE="${core-math}/src/binary64/exp/exp.c"' ${./tests/product-error.c} -lm -o product-error
         '';
-        installPhase = "mkdir -p $out/bin; cp oracle product-error $out/bin/";
+        installPhase = "mkdir -p $out/bin; cp oracle product-error binary128-vectors $out/bin/";
       };
       atan2Vectors = pkgs.runCommand "core-math-atan2-mpfr-vectors" {} ''
         '${oracle}/bin/oracle' --atan2 '${core-math}/src/binary64/atan2/atan2.wc' > "$out"
@@ -238,6 +239,14 @@
             '${nativeReference}/bin/core-math-native-reference' full '${module}' "$@"
         '';
       };
+      upstreamBinary128 = pkgs.writeShellApplication {
+        name = "check-upstream-binary128";
+        runtimeInputs = [ pkgs.nodejs ];
+        text = ''
+          exec node '${self}/tests/binary128.mjs' full '${core-math}' '${oracle}/bin/binary128-vectors' \
+            '${nativeReference}/bin/core-math-native-reference' '${module}'
+        '';
+      };
       nativeKernelSource = k:
         # The two upstream compound translation units use the same helper name.
         if k.symbol == "cr_compound_bf16" then pkgs.writeText "compound-bfloat-reference.c" ''
@@ -264,6 +273,8 @@
             else if k.precision == "binary64" && (k.arity or 1) == 1 && (k.results or 1) == 2 then "KERNEL64_PAIR(${k.symbol})"
             else if k.precision == "binary64" && (k.arity or 1) == 1 then "KERNEL64_UNARY(${k.symbol})"
             else if k.precision == "binary64" && (k.arity or 1) == 2 then "KERNEL64_BINARY(${k.symbol})"
+            else if k.precision == "binary128" && (k.arity or 1) == 1 && (k.results or 1) == 1 then "KERNEL128_UNARY(${k.symbol})"
+            else if k.precision == "binary128" && (k.arity or 1) == 2 && (k.results or 1) == 1 then "KERNEL128_BINARY(${k.symbol})"
             else throw "native reference signature missing for ${k.symbol}") kernels)}' kernels.h
           $CC -std=gnu11 -O2 -Wall -Wextra -fno-fast-math -frounding-math -ffp-contract=off -I. \
             '${./tests/native-rounding.c}' ${nixpkgs.lib.concatMapStringsSep " " (k: "'${nativeKernelSource k}'") kernels} \
@@ -285,10 +296,10 @@
           node '${self}/tests/run.mjs' '${module}' '${safe}' '${broken}' '${oracle}/bin/oracle' '${core-math}' '${batch}/batch.wasm' \
             '${language}' '${languageSafe}' '${languageSimd}' '${cli}/bin/core-math-wasm' \
             '${nativeReference}/bin/core-math-native-reference' '${atan2Vectors}' '${unary64Vectors}' '${roundingGuardControl}' '${hypotVectors}' '${rawBinary64}' '${powVectors}' \
-            '${oracle}/bin/product-error' '${atan2piVectors}' || exit "$?"
+            '${oracle}/bin/product-error' '${atan2piVectors}' '${oracle}/bin/binary128-vectors' || exit "$?"
         '';
       };
-    in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd languageSimdGeneric languageSimdScalar cli nativeReference upstreamBinary64 upstreamBinary32; };
+    in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd languageSimdGeneric languageSimdScalar cli nativeReference upstreamBinary64 upstreamBinary32 upstreamBinary128; };
   in {
     packages = each (pkgs: let p = make pkgs; in {
       default = p.module;
@@ -305,6 +316,7 @@
       native-reference = p.nativeReference;
       check-upstream-binary32 = p.upstreamBinary32;
       check-upstream-binary64 = p.upstreamBinary64;
+      check-upstream-binary128 = p.upstreamBinary128;
       check-upstream-unary64 = p.upstreamBinary64;
     });
     checks = each (pkgs: { complete = pkgs.runCommand "core-math-wasm-check" {} ''

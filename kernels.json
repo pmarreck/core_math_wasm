@@ -167,5 +167,7 @@
   {"symbol":"cr_lgamma_bf16","source":"src/binaryb16/lgamma/lgamma_bf16.c","mpfr":"lgamma","precision":"binaryb16","wasmPatch":"src/wasm/lgamma_bf16.patch"},
   {"symbol":"cr_tgamma_bf16","source":"src/binaryb16/tgamma/tgamma_bf16.c","mpfr":"tgamma","precision":"binaryb16","wasmPatch":"src/wasm/tgamma_bf16.patch"},
   {"symbol":"cr_compoundf16","source":"src/binary16/compound/compoundf16.c","mpfr":"compound","precision":"binary16","wasmPatch":"src/wasm/compoundf16.patch","nearestFenv":true,"arity":2},
-  {"symbol":"cr_compound_bf16","source":"src/binaryb16/compound/compound_bf16.c","mpfr":"compound","precision":"binaryb16","wasmPatch":"src/wasm/compound_bf16.patch","nearestFenv":true,"arity":2}
+  {"symbol":"cr_compound_bf16","source":"src/binaryb16/compound/compound_bf16.c","mpfr":"compound","precision":"binaryb16","wasmPatch":"src/wasm/compound_bf16.patch","nearestFenv":true,"arity":2},
+  {"symbol":"cr_sqrtq","source":"src/binary128/sqrt/sqrtq.c","mpfr":"sqrt","precision":"binary128","wasmPatch":"src/wasm/sqrtq.patch"},
+  {"symbol":"cr_hypotq","source":"src/binary128/hypot/hypotq.c","mpfr":"hypot","precision":"binary128","wasmPatch":"src/wasm/hypotq.patch","arity":2}
 ]

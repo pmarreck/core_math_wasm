@@ -10,6 +10,7 @@ const small_kernels = @import("../wasm/small-kernels.zig");
 const storage = @import("storage.zig");
 const short_float = @import("short-float.zig");
 const wide_float = @import("wide-float.zig");
+const wide_kernels = @import("../wasm/wide-kernels.zig");
 const wide_arithmetic = @import("wide-arithmetic.zig");
 
 pub fn Machine(comptime Int: type, comptime Float: type) type {
@@ -223,12 +224,17 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     }
                 },
                 .hypot => {
-                    if (is_wide) return .arg_type;
+                    if (Float == f80) return .arg_type;
                     if (self.nf < 2) return .underflow;
                     self.nf -= 1;
                     const x = &self.floats[self.nf - 1];
                     const y = self.floats[self.nf];
-                    x.* = if (Float == u16) kernels.binaryShort(self.short_format, .hypot, x.*, y) else kernels.binary(Float, .hypot, x.*, y);
+                    x.* = if (Float == f128)
+                        wide_kernels.hypot(x.*, y)
+                    else if (Float == u16)
+                        kernels.binaryShort(self.short_format, .hypot, x.*, y)
+                    else
+                        kernels.binary(Float, .hypot, x.*, y);
                 },
                 .pow => {
                     if (is_wide) return .arg_type;
@@ -248,10 +254,15 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     base.* = result;
                 },
                 .sqrt => {
-                    if (is_wide) return .arg_type;
+                    if (Float == f80) return .arg_type;
                     if (self.nf == 0) return .underflow;
                     const value = &self.floats[self.nf - 1];
-                    value.* = if (Float == u16) small_kernels.sqrt(self.short_format, value.*) else @sqrt(value.*);
+                    value.* = if (Float == f128)
+                        wide_kernels.sqrt(value.*)
+                    else if (Float == u16)
+                        small_kernels.sqrt(self.short_format, value.*)
+                    else
+                        @sqrt(value.*);
                 },
                 .sin, .cos, .tan, .exp, .log, .acos, .asin, .atan,
                 .cbrt, .rsqrt, .exp2, .expm1, .log1p, .log2, .log10,
