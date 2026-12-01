@@ -316,7 +316,20 @@ at one CPU and 1.064 at twelve CPUs. Individual pairs ranged from 0.809 to
 An earlier shared-trig build, `ef6544c`, matched the results, errors, and world
 digests for all 25,080 recorded simulation calls in 17 patrols across Node,
 Chromium, and Firefox. Native trig produced divergences from Node on 13
-recordings in both browsers.
+recordings in both browsers. The updated Elm worker reproduced the same
+cross-engine result.
+
+In headless Chromium, the prototype started the Worker and completed the
+real handshake 15.6 ms later at one-CPU affinity and 11.9 ms later at
+twelve-CPU affinity, as measured by 15 alternating pairs per setting. The
+prototype embeds the 119,614-byte scalar module as base64. The measurement
+includes localhost transfer, parsing, decoding and Wasm setup in a running
+browser.
+
+Across three instrumented patrols, 712,859 disjoint, adjacent sine and cosine
+pairs took the exact same angle, accounting for 1,425,718 of 4,978,063
+sine and cosine calls. Those sites can use the paired export where the
+caller already has both operations together.
 
 Quiet Depths also compared `cr_exp` at `3ac66f8` against its Elm expression
 for `e^x`, with shared trig held fixed. The three patrols called the Elm
@@ -326,6 +339,40 @@ in 11,460 encodings. Elm raises a binary64 approximation of `e` to a power.
 `cr_exp` rounds the exponential directly. The substitution changed the Recon
 world digest at simulation call 1,746. The other two replays kept their exact
 digests, and the sampled boat coordinates, depth, and hull matched in all three.
+
+#### Two loop-carried coordinates
+
+The program below advances two coordinates by independent increments. Each
+coordinate keeps the original addition order and rounds once per iteration.
+It also works with matching subtraction, multiplication, or division in the
+two lanes.
+
+```sh
+core-math-wasm '{1} {0} {4} repeat {2} fadd fswap {3} fadd fswap end f. f.' \
+  100.0 50.0 0.125 -0.5 128
+# 116
+# -14
+```
+
+On 6,140 recorded operand rows, the SIMD loop matched the native result for
+every update count and both output coordinates. The table shows warmed
+medians at 128 steps, in nanoseconds per job with changing arguments.
+Sixteen warmups preceded ten samples, with rotating path order. The Wasm
+paths include binding, execution and reading both results. The native path
+uses an unrolled loop with the same per-coordinate arithmetic order.
+
+| Host | Native JS, unrolled | Wasm interpreter | Wasm fused scalar loop | Wasm fused SIMD loop |
+| --- | ---: | ---: | ---: | ---: |
+| Linux amd64, Node 24.22.3 | 87.9 | 4,181 | 198.9 | 198.3 |
+| Apple M4 Max, Node 24.21.0 | 35.5 | 2,277 | 103.4 | 103.2 |
+
+The two fused Wasm loops had similar end-to-end time. Standard SIMD keeps
+both live values in one vector. With fixed, pre-bound arguments, that
+path took 166.4 ns on Linux and 92.9 ns on Apple Silicon.
+The final build with binary64 `pow` repeated the Linux comparison at
+4,192 ns before loop packing and 211 ns after it. The native control took
+87.2 ns. In the covariance benchmark, all four paired median changes stayed
+within 0.5% for SIMD.
 
 ## Shared template across Node workers
 

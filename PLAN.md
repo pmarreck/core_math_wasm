@@ -5,17 +5,14 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## Batching runtime
 
-- [x] Add `stacktypes` with fixed `i64` or `u32` and `f64` or `f32` stacks, including typed CLI, raw ABI and worker templates (context: docs/batch-runtime.md#program-stack-types; done 2026-12-01 12:27 EST).
-- [x] Make binary64 `atan2` report uncertified rounding without trapping and let batch callers set the handling policy in the prelude (context: docs/scalar-contract.md#binary64-atan2; done 2026-12-01 12:37 EST).
 - [x] Implement exact `b16` and `bf16` stack types, bit patterns, arithmetic, CLI and worker templates (context: docs/batch-runtime.md#program-stack-types; done 2026-12-01 13:10 EST).
 - [x] Implement exact `b80` and `b128` stacks and precision-aware `sincos` dispatch for available kernels (context: docs/batch-runtime.md#program-stack-types; done 2026-12-01 13:25 EST).
-- [x] Implement checked widened-intermediate `*/` and `*/mod` and verify fixed-point results for all four integer rounding modes (context: docs/batch-runtime.md#widened-integer-intermediates; done 2026-12-01 13:02 EST).
 
 ## CORE-MATH coverage in priority order
 
 - [x] Port binary64 `acos`, `asin`, `atan`, `tan`, `hypot`, `cbrt`, and `rsqrt` and verify their pinned upstream hard cases (context: docs/scalar-contract.md#binary64-geometry-kernels; done 2026-12-01 13:43 EST).
 - [x] Port binary64 `exp`, `exp2`, `expm1`, `log`, `log2`, `log10`, and `log1p` and verify all declared upstream hard cases (context: docs/scalar-contract.md#binary64-exponential-and-logarithm-kernels; done 2026-12-01 13:58 EST; commit 3ac66f8).
-- [ ] Port binary64 `pow` and verify the upstream hard cases and recoverable rounding guard (context: docs/scalar-contract.md#port-order).
+- [x] Port binary64 `pow` and verify the upstream hard cases and recoverable rounding guard (context: docs/scalar-contract.md#binary64-power; done 2026-12-01 14:12 EST; commit 74d531f).
 - [ ] Fill the remaining common binary32 functions, starting with `atan2`, `tan`, `hypot`, `cbrt`, `rsqrt`, `log10`, `pow`, and paired `sincos` (context: docs/scalar-contract.md#port-order).
 - [ ] Add common binary16 and bfloat16 kernels with exact bit encodings, starting with `sqrt`, basic and inverse trig, `hypot`, `exp`, `log`, and `pow` (context: docs/scalar-contract.md#port-order).
 - [ ] Add the remaining portable binary32 and binary64 kernels, including scientific, scaled-angle, and base-specific functions (context: docs/scalar-contract.md#port-order).
@@ -25,10 +22,15 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## Game workload performance
 
+- [x] Record Quiet Depths Worker startup and the number of same-angle sine and cosine calls (context: docs/boundary-benchmark.md#quiet-depths-patrol-operands; done 2026-12-01 14:18 EST).
 - [x] Record Quiet Depths performance and replay results for exact binary64 `exp` on recorded operands (context: docs/boundary-benchmark.md#quiet-depths-patrol-operands; done 2026-12-01 14:07 EST).
 - [x] Compare the Quiet Depths pre-bound template, complete patrol timings, and binary64 geometry on real operands (context: docs/boundary-benchmark.md#quiet-depths-patrol-operands; done 2026-12-01 13:52 EST).
 - [x] Record the uninstrumented Quiet Depths `hypot` timing, grouped 64-result benchmark, and Chromium Worker replay, with the determinism comparison counted in simulation calls (context: docs/boundary-benchmark.md#quiet-depths-patrol-operands; done 2026-12-01 14:00 EST; commit a4f7ffb).
-- [ ] Profile the Quiet Depths 128-step movement loop for dispatch and SIMD opportunities after the pre-bound control ruled out binding as the main cost (context: docs/boundary-benchmark.md#quiet-depths-patrol-operands).
+- [x] Fuse two independent loop-carried float updates and measure the Quiet Depths 128-step recurrence on Linux and Apple Silicon (context: docs/boundary-benchmark.md#two-loop-carried-coordinates; done 2026-12-01 14:18 EST).
+
+## Test feedback
+
+- [ ] Reduce fresh `./test` execution time under the existing five-second diagnostic budget while preserving every required check (context: docs/verification.md).
 
 ## Rounding and replay
 

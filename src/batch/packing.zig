@@ -4,6 +4,8 @@ const p = @import("program.zig");
 const max_length = std.math.maxInt(u5);
 const max_peak = std.math.maxInt(u3);
 const Lanes = @Vector(2, f64);
+pub const recurrence_cost = 7;
+const recurrence_marker: p.Pairing = .{ .peak = 1 };
 
 const Step = enum { load, add, sub, mul, div, dup, emit, barrier };
 
@@ -51,6 +53,12 @@ pub fn analyze(program: *p.Program) void {
     var arithmetic = false;
 
     for (program.instructions[0..program.count], 0..) |instruction, index| {
+        if (instruction == .control and instruction.control.word == .times and
+            matchesRecurrence(program, index + 1, instruction.control.target))
+        {
+            program.pairings[index] = recurrence_marker;
+            program.has_pairings = true;
+        }
         const length = index - start + 1;
         const step = classify(program, instruction);
         if (step == .emit and depth == 1 and arithmetic and length <= max_length) {
@@ -92,6 +100,26 @@ pub fn analyze(program: *p.Program) void {
     }
 }
 
+fn matchesRecurrence(program: *const p.Program, start: usize, end: usize) bool {
+    if (end != start + recurrence_cost) return false;
+    const body = program.instructions[start..end];
+    const op = classify(program, body[1]);
+    return switch (op) {
+        .add, .sub, .mul, .div => classify(program, body[0]) == .load and
+            classify(program, body[3]) == .load and classify(program, body[4]) == op and
+            isSwap(body[2]) and isSwap(body[5]),
+        else => false,
+    };
+}
+
+fn isSwap(instruction: p.Instruction) bool {
+    return instruction == .word and instruction.word == .fswap;
+}
+
+pub fn isRecurrence(pairing: p.Pairing) bool {
+    return pairing.length == 0 and pairing.peak == recurrence_marker.peak;
+}
+
 fn binary(word: p.Word, x: Lanes, y: Lanes) Lanes {
     @setFloatMode(.strict);
     return switch (word) {
@@ -109,6 +137,20 @@ fn operand(instruction: p.Instruction, args: []const p.Value) f64 {
         .param => |index| args[index].float,
         else => unreachable,
     };
+}
+
+/// A stack swap after each update restores the original order after both.
+pub fn runRecurrence(body: []const p.Instruction, args: []const p.Value, top: *[2]f64, count: u32) void {
+    @setFloatMode(.strict);
+    const deltas: Lanes = .{ operand(body[3], args), operand(body[0], args) };
+    var lanes: Lanes = top.*;
+    switch (body[1].word) {
+        inline .fadd, .fsub, .fmul, .fdiv => |op| {
+            for (0..count) |_| lanes = binary(op, lanes, deltas);
+        },
+        else => unreachable,
+    }
+    top.* = lanes;
 }
 
 pub noinline fn evaluate(a: []const p.Instruction, b: []const p.Instruction, args: []const p.Value) Lanes {

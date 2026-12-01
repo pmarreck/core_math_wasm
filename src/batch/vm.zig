@@ -123,6 +123,17 @@ fn execute(comptime Int: type, comptime Float: type, comptime use_packing: bool,
                         ip = op.target;
                         continue :forLoop;
                     }
+                    if (comptime use_packing) {
+                        if (packing.isRecurrence(program.pairings[ip - 1]) and
+                            vm.nf >= 2 and vm.nf < p.max_stack and
+                            vm.charge(@as(u32, @intCast(n)) * packing.recurrence_cost))
+                        {
+                            packing.runRecurrence(program.instructions[ip..op.target], &args.values,
+                                vm.floats[vm.nf - 2 ..][0..2], @intCast(n));
+                            ip = op.target;
+                            continue :forLoop;
+                        }
+                    }
                     frames[depth] = .{ .remaining = @intCast(n) };
                     depth += 1;
                 },

@@ -371,6 +371,15 @@ scalar work charges intact, and uses scalar execution when a group would
 cross a stack, result, or work limit. The runtime rebuilds its private pairing
 plan when it installs a template. [Benchmark results](boundary-benchmark.md#automatic-simd-pairing).
 
+In a counted `repeat … end`, the SIMD build also recognizes two independent
+updates to the top two f64 cells. The body loads a literal or f64 parameter,
+performs `fadd`, `fsub`, `fmul`, or `fdiv`, and uses `fswap` to expose the
+other cell. It repeats that sequence with the same arithmetic word and
+ends with a second `fswap`. The two cells keep their order and each lane
+rounds at every iteration. The loop charges the original guest work budget.
+When a stack or work limit could be hit, the interpreter reports the original
+error. See the [movement example](boundary-benchmark.md#two-loop-carried-coordinates).
+
 ### Emitting results
 
 `.` and `f.` append values to the same array in execution order. They take
