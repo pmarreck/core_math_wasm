@@ -16,6 +16,8 @@ typedef union {
 _Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "requires little-endian binary128");
 _Static_assert(sizeof(Binary128) == 16, "requires the IEEE binary128 representation");
 
+typedef int (*Unary)(mpfr_ptr, mpfr_srcptr, mpfr_rnd_t);
+static Unary unary;
 static mpfr_t left, right, result;
 static uint64_t state = UINT64_C(0x1cd78caef69395ad);
 
@@ -61,7 +63,10 @@ static void run_case(Binary128 x, Binary128 y, int binary) {
       mpfr_set_float128(right, y.value, MPFR_RNDN);
       inexact = mpfr_hypot(result, left, right, MPFR_RNDN);
     }
-  } else inexact = mpfr_sqrt(result, left, MPFR_RNDN);
+  } else if (unary == mpfr_rec_sqrt && x.bits.low == 0 && x.bits.high == UINT64_C(0x8000000000000000)) {
+    mpfr_set_inf(result, -1);
+    inexact = 0;
+  } else inexact = unary(result, left, MPFR_RNDN);
   if (mpfr_number_p(result) && !mpfr_zero_p(result)) mpfr_subnormalize(result, inexact, MPFR_RNDN);
   Binary128 out = {.value = mpfr_get_float128(result, MPFR_RNDN)};
   printf("%016" PRIx64 "%016" PRIx64, x.bits.high, x.bits.low);
@@ -92,9 +97,12 @@ static void boundaries(int binary) {
 }
 
 int main(int argc, char **argv) {
-  if (argc != 4 || (strcmp(argv[1], "sqrt") && strcmp(argv[1], "hypot")) ||
+  if (argc != 4 ||
       (strcmp(argv[2], "sample") && strcmp(argv[2], "full"))) return 2;
   const int binary = !strcmp(argv[1], "hypot"), full = !strcmp(argv[2], "full");
+  unary = !strcmp(argv[1], "sqrt") ? mpfr_sqrt : !strcmp(argv[1], "cbrt") ? mpfr_cbrt :
+    !strcmp(argv[1], "rsqrt") ? mpfr_rec_sqrt : NULL;
+  if (!binary && !unary) return 2;
   FILE *input = fopen(argv[3], "r");
   if (!input) { perror(argv[3]); return 2; }
   if (mpfr_set_emin(-16493) || mpfr_set_emax(16384)) return 2;

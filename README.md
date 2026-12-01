@@ -228,8 +228,8 @@ radians and emit sine and cosine in that order.
 # 0x3b05
 ```
 
-The binary128 stack supports square root and Euclidean norm. The CLI emits
-their full IEEE encodings for exact transport.
+The binary128 stack supports square root, cube root, reciprocal square root,
+and Euclidean norm. The CLI emits their full IEEE encodings for exact transport.
 
 ```sh
 ./bin/linux-amd64/core-math-wasm 'b128 stacktypes 3.0 4.0 hypot f. 9.0 sqrt f.'

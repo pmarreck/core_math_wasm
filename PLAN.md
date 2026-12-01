@@ -17,12 +17,12 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 - [x] Port both 16-bit hyperbolic families and sinpi, cospi, and tanpi with exhaustive checks (context: docs/scalar-contract.md#short-format-hyperbolic-functions-and-angles-in-multiples-of-π; done 2026-12-01 16:45 EST).
 - [x] Finish portable binary16 and bfloat16 coverage, including paired results and less commonly used scientific kernels (context: docs/scalar-contract.md#complete-short-format-coverage; done 2026-12-01 16:56 EST).
 - [x] Port binary128 square root and magnitude with a two-limb scalar ABI and verify the full corpora (context: docs/scalar-contract.md#binary128-square-root-and-magnitude; done 2026-12-01 17:06 EST).
+- [x] Port binary128 cube root and reciprocal square root and verify the full corpora (context: docs/scalar-contract.md#binary128-square-root-and-magnitude; done 2026-12-01 17:16 EST).
 - [ ] Qualify exact binary128 and binary80 representations and port broadly useful kernels through portable source paths, starting with binary128 `sqrt` and `hypot` (context: docs/scalar-contract.md#port-order).
 - [ ] Finish kernels that require replacing architecture-specific assembly or floating-point status machinery, then verify complete coverage of the pinned inventory and its test assertions (context: docs/scalar-contract.md#port-order).
 
 ## Game workload performance
 
-- [x] Make binary64 `hypot` and `exp` faster than the uninstrumented Elm helpers on the recorded Linux workload and verify the previous Wasm replay digests (context: docs/boundary-benchmark.md#faster-binary64-hypot-and-exp; done 2026-12-01 14:56 EST).
 
 ## Test feedback
 

@@ -265,7 +265,7 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                         @sqrt(value.*);
                 },
                 .sin, .cos, .tan, .exp, .log, .acos, .asin, .atan,
-                .cbrt, .rsqrt, .exp2, .expm1, .log1p, .log2, .log10,
+                .exp2, .expm1, .log1p, .log2, .log10,
                 .acosh, .asinh, .atanh, .cosh, .sinh, .tanh, .sinpi, .cospi, .tanpi,
                 .asinpi, .acospi, .atanpi, .exp10, .exp2m1, .exp10m1, .log2p1, .log10p1,
                 .erf, .erfc, .lgamma, .tgamma,
@@ -274,6 +274,17 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     if (self.nf == 0) return .underflow;
                     const value = &self.floats[self.nf - 1];
                     value.* = if (Float == u16)
+                        (if (self.short_format == .b16) kernels.unaryBinary16(op, value.*) else kernels.unaryBfloat16(op, value.*))
+                    else
+                        kernels.unary(Float, op, value.*);
+                },
+                .cbrt, .rsqrt => {
+                    if (Float == f80) return .arg_type;
+                    if (self.nf == 0) return .underflow;
+                    const value = &self.floats[self.nf - 1];
+                    value.* = if (Float == f128)
+                        (if (op == .cbrt) wide_kernels.cbrt(value.*) else wide_kernels.rsqrt(value.*))
+                    else if (Float == u16)
                         (if (self.short_format == .b16) kernels.unaryBinary16(op, value.*) else kernels.unaryBfloat16(op, value.*))
                     else
                         kernels.unary(Float, op, value.*);

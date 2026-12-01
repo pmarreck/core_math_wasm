@@ -43,6 +43,7 @@ entry point or initialization call. Exported scalar functions are:
 | `cr_sin_bf16`, `cr_cos_bf16`, `cr_tan_bf16`, `cr_exp_bf16`, `cr_log_bf16` | i32 with the bfloat16 encoding in the low 16 bits | i32 with an encoded bfloat16 | CORE-MATH bfloat16 trig, exponential, and logarithm |
 | `cr_hypot_bf16`, `cr_pow_bf16` | two i32 values with bfloat16 encodings in the low 16 bits | i32 with an encoded bfloat16 | CORE-MATH bfloat16 magnitude and power |
 | `cr_sqrtq` | i64 low limb, i64 high limb, i32 result address | Writes one binary128 encoding | CORE-MATH binary128 square root |
+| `cr_cbrtq`, `cr_rsqrtq` | i64 low limb, i64 high limb, i32 result address | Writes one binary128 encoding | CORE-MATH binary128 cube root and reciprocal square root |
 | `cr_hypotq` | Two binary128 operands as low and high i64 limbs, i32 result address | Writes one binary128 encoding | CORE-MATH binary128 Euclidean norm |
 | `cm_binary128_buffer` | none | i32 | Address of a binary128-sized result cell |
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
@@ -578,8 +579,8 @@ native C on 9,010 and 301,887 inputs.
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
 each function's input and output counts and whether it is selected. This
-increment selects 171 declarations, covering every binary16, bfloat16,
-binary32, and binary64 kernel plus two binary128 kernels.
+increment selects 173 declarations, covering every binary16, bfloat16,
+binary32, and binary64 kernel plus four binary128 kernels.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
@@ -588,7 +589,7 @@ binary32, and binary64 kernel plus two binary128 kernels.
 | binary32 | 42 | 42 |
 | binary64 | 41 | 41 |
 | binary80 | 8 | 0 |
-| binary128 | 16 | 2 |
+| binary128 | 16 | 4 |
 
 Use scalar WebAssembly parameters where they preserve the upstream type and
 signature. Both 16-bit formats use exact bit transport. All four paired
@@ -679,6 +680,12 @@ hypot normalization. The full replay matched the pinned native C and MPFR
 on 197,181 square-root cases and 16,062 magnitude cases across six Wasm
 builds. Run it against the default scalar package with
 `nix run .#check-upstream-binary128`.
+
+`cr_cbrtq` and `cr_rsqrtq` use the same scalar layout as `cr_sqrtq`.
+`cbrt` preserves the sign of zero. `rsqrt` returns negative infinity for
+negative zero. The full corpora matched pinned native C and MPFR on
+63,088 cube-root cases and 96,574 reciprocal-square-root cases across six
+Wasm builds. Both ports select the upstream 64-bit carry path on Wasm.
 
 ### Port order
 

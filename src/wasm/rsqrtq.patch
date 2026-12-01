@@ -1,0 +1,127 @@
+--- a/upstream/src/binary128/rsqrt/rsqrtq.c
++++ b/upstream/src/binary128/rsqrt/rsqrtq.c
+@@ -32 +31,0 @@
+-#include <fenv.h> // for feraiseexcept, FE_INVALID, FE_INEXACT
+@@ -34,4 +32,0 @@
+-#include <math.h>
+-#ifdef __x86_64__
+-#include <x86intrin.h>
+-#endif
+@@ -57 +51,0 @@
+-  __float128 f;
+@@ -87 +81 @@
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__wasm__)
+@@ -118,46 +111,0 @@
+-static inline __float128 reinterpret_u128_as_f128(u128 t){
+-  // put u128 into xmm register
+-#if defined(__SSE4_1__)
+-  u64 h = t>>64, l = t;
+-  __float128 r;
+-# if !defined(__clang__)
+-  __m128i m = {0, 0};
+-  m = _mm_insert_epi64 (m, l, 0);
+-  m = _mm_insert_epi64 (m, h, 1);
+-  asm("": "=x"(r): "0"(m));
+-# else
+-#  if defined(__AVX__)
+-  asm("vmovq %2, %0\nvpinsrq $1, %1, %0, %0\n" : "=x"(r) : "r"(h), "r"(l));
+-#  else
+-  asm("movq %2, %0\npinsrq $1, %1, %0\n" : "=x"(r) : "r"(h), "r"(l));
+-#  endif
+-# endif
+-  return r;
+-#else
+-  b128u128_u u = {.a = t};
+-  return u.f;
+-#endif
+-}
+-
+-static inline u128 reinterpret_f128_as_u128(__float128 z){
+-#if defined(__SSE4_1__)
+-  u64 h, l;
+-# if !defined(__clang__)
+-  __m128i t;
+-  asm("" : "=x" (t) :"0" (z));
+-  h = _mm_extract_epi64(t, 1);
+-  l = _mm_extract_epi64(t, 0);
+-# else
+-#  if defined(__AVX__)
+-  asm("vpextrq $1, %2, %0\nvmovq  %2, %1\n" : "=r"(h), "=r"(l) : "x"(z));
+-#  else
+-  asm("pextrq $1, %2, %0\nmovq  %2, %1\n" : "=r"(h), "=r"(l) : "x"(z));
+-#  endif
+-# endif
+-  return ((u128)h<<64)|l;
+-#else
+-  b128u128_u u = {.f = z};
+-  return u.a;
+-#endif
+-}
+-
+@@ -227,3 +175,2 @@
+-__float128 cr_rsqrtq(__float128 x){
+-  unsigned flagp = _mm_getcsr(), oflagp = flagp;
+-  b128u128_u u = {.a = reinterpret_f128_as_u128(x)};
++static u128 cm_rsqrtq_bits(u128 x){
++  b128u128_u u = {.a = x};
+@@ -242 +189 @@
+-	return 1.0q/0.0q; // x = +0
++	return (u128)0x7fff << 112; // x = +0
+@@ -254 +201 @@
+-      return -1.0q/0.0q;
++      return (u128)0xffff << 112;
+@@ -262,6 +209 @@
+-      feraiseexcept (FE_INVALID);
+-#if (defined(_WIN32) || defined(__APPLE__))
+-      return 0.0q / 0.0q;
+-#else
+-      return __builtin_nanf128("<0");
+-#endif
++      return (u128)0x7fff8 << 108;
+@@ -270 +212 @@
+-      return u.f; // NaN
++      return u.a; // NaN
+@@ -280 +222 @@
+-      return u.f;
++      return u.a;
+@@ -294,2 +236 @@
+-  b128u128_u v; v.a = ((u128)r<<64) - ((i128)ds<<3);
+-  unsigned rm = flagp&_MM_ROUND_MASK, nrst = rm == _MM_ROUND_NEAREST;
++  b128u128_u v; v.a = ((u128)r<<64) - ((u128)ds<<3);
+@@ -310,8 +251 @@
+-  u64 rnd = 0;
+-  if(__builtin_expect(nrst, 1)){
+-    rnd = frac>>14;  // round to nearest tie to even
+-  } else if(rm==_MM_ROUND_UP){
+-    rnd = 1; // round up
+-  } else {
+-    // round down and to zero
+-  }
++  u64 rnd = frac >> 14;
+@@ -320,3 +253,0 @@
+-  flagp |= FE_INEXACT;
+-  // set inexact flag only if it is not already set
+-  if(__builtin_expect(oflagp != flagp, 0)) _mm_setcsr(flagp);
+@@ -325 +256 @@
+-  return reinterpret_u128_as_f128(v.a); // put into xmm register
++  return v.a;
+@@ -328,11 +259,5 @@
+-#ifndef __APPLE__
+-// somewhat we need to include that for icx and the Intel math library
+-extern __float128 __rsqrtq (__float128);
+-
+-// rsqrtq is called rsqrtf128 in GNU libc, and __rsqrtq in the Intel math library
+-__float128 rsqrtq(__float128 x) {
+-#ifdef __INTEL_CLANG_COMPILER
+-  return __rsqrtq (x);
+-#else
+-  return rsqrtf128 (x);
+-#endif
++void cr_rsqrtq(u64 x_low, u64 x_high, u64 out[2]) {
++  u128 x = ((u128)x_high << 64) | x_low;
++  u128 result = cm_rsqrtq_bits(x);
++  out[0] = (u64)result;
++  out[1] = (u64)(result >> 64);
+@@ -340 +264,0 @@
+-#endif

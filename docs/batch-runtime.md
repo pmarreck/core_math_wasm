@@ -152,7 +152,7 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | `acos asin atan` | Float `x → radians` at the selected b16, bf16, f32, or f64 precision |
 | `sinpi cospi tanpi` | Float `angle → result`, with the input in multiples of π, at b16, bf16, f32, or f64 precision |
 | `asinpi acospi atanpi` | Float `x → angle`, with the result in multiples of π, at b16, bf16, f32, or f64 precision |
-| `cbrt rsqrt` | Float `x → result` using cube root or reciprocal square root at the selected b16, bf16, f32, or f64 precision |
+| `cbrt rsqrt` | Float `x → result` using cube root or reciprocal square root at b16, bf16, f32, f64, or b128 precision |
 | `sqrt` | Float `x → result` using b16, bf16, f32, f64, or b128 precision |
 | `hypot` | Float `x y → magnitude` at the selected b16, bf16, f32, f64, or b128 precision |
 | `exp log` | Float `x → result` at the selected b16, bf16, f32, or f64 precision. `log` is natural log |
