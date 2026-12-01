@@ -238,8 +238,8 @@ and trigonometry. The CLI emits full IEEE encodings for exact transport.
 # 0x40008000000000000000000000000000
 ```
 
-The binary80 stack also exposes the pinned reciprocal square root. The
-input below encodes 16 and the output encodes 0.25.
+The binary80 stack exposes cube root, reciprocal square root, and Euclidean
+magnitude. The input below encodes 16 and the output encodes 0.25.
 
 ```sh
 ./bin/linux-amd64/core-math-wasm 'b80 stacktypes {} rsqrt f.' 0x40038000000000000000

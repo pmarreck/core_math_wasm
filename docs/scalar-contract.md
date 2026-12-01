@@ -50,6 +50,8 @@ entry point or initialization call. Exported scalar functions are:
 | `cr_hypotq` | Two binary128 operands as low and high i64 limbs, i32 result address | Writes one binary128 encoding | CORE-MATH binary128 Euclidean norm |
 | `cm_binary128_buffer` | none | i32 | Address of a binary128-sized result cell |
 | `cr_rsqrtl` | i64 significand, i64 sign and exponent, i32 result address | Writes one binary80 encoding | CORE-MATH binary80 reciprocal square root |
+| `cr_cbrtl` | i64 significand, i64 sign and exponent, i32 result address | Writes one binary80 encoding | CORE-MATH binary80 cube root |
+| `cr_hypotl` | Two binary80 operands as significand and sign/exponent i64 limbs, i32 result address | Writes one binary80 encoding | CORE-MATH binary80 Euclidean magnitude |
 | `cm_binary80_buffer` | none | i32 | Address of an aligned 16-byte binary80 result cell |
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
 | `cm_fma64` | f64, f64, f64 | f64 | Zig compiler-rt support primitive |
@@ -584,8 +586,8 @@ native C on 9,010 and 301,887 inputs.
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
 each function's input and output counts and whether it is selected. This
-increment selects 186 declarations, covering every binary16, bfloat16,
-binary32, binary64, and binary128 kernel plus binary80 reciprocal square root.
+increment selects 188 declarations, covering every binary16, bfloat16,
+binary32, binary64, and binary128 kernel plus three binary80 kernels.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
@@ -593,7 +595,7 @@ binary32, binary64, and binary128 kernel plus binary80 reciprocal square root.
 | bfloat16 | 43 | 43 |
 | binary32 | 42 | 42 |
 | binary64 | 41 | 41 |
-| binary80 | 8 | 1 |
+| binary80 | 8 | 3 |
 | binary128 | 16 | 16 |
 
 Use scalar WebAssembly parameters where they preserve the upstream type and
@@ -755,6 +757,27 @@ On 4,096 inputs in `[1, 2)`, Wasm and an exact JS BigInt implementation
 returned identical encodings. Warmed single-thread medians were 80.5 ns
 for Wasm and 982.3 ns for JS on Linux x86-64. The M4 Max measured 36.9 ns
 and 323.4 ns, respectively.
+
+### Binary80 cube root and magnitude
+
+`cr_cbrtl` and `cr_hypotl` use the same operand and result layout as
+`cr_rsqrtl`. Reusable programs select them with `b80 stacktypes` and
+call `cbrt` or `hypot`.
+
+Cube root retains the upstream fused binary64 approximation and checks
+rounding near the boundary with an exact integer comparison. Magnitude
+retains the upstream integer remainder test and gets its initial root
+from WebAssembly's binary64 square root followed by one correction.
+Magnitude emits the canonical minimum normal when rounding crosses the
+subnormal boundary. The native x87 representation can express that same
+value with the integer bit set and the exponent field clear.
+
+All 888,086 cube-root and 141,742 magnitude cases matched MPFR and the
+pinned native result across six packaged builds. On 4,096 inputs in
+`[1, 2)`, warmed single-thread scalar medians compared with exact JS BigInt
+were 310.9 vs. 2,112.7 ns for cube root and 146.3 vs. 1,415.2 ns for magnitude
+on Linux x86-64. The M4 Max measured 153.1 vs. 842.2 ns and 78.8 vs. 616.3 ns,
+respectively. The benchmark compared complete binary80 encodings.
 
 ### Selective scalar packaging
 

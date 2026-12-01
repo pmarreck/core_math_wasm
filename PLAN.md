@@ -8,7 +8,6 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## CORE-MATH coverage in priority order
 
-- [x] Add the remaining portable binary32 and binary64 kernels, including scientific, scaled-angle, and base-specific functions (context: docs/scalar-contract.md#quadrant-angles-compound-growth-and-gamma; done 2026-12-01 16:24 EST).
 - [x] Port binary16 and bfloat16 cube root, reciprocal square root, and common exp and log variants and verify all input encodings (context: docs/scalar-contract.md#short-format-roots-and-scaling; done 2026-12-01 16:29 EST).
 - [x] Port paired sine and cosine and quadrant angles for both 16-bit formats (context: docs/scalar-contract.md#short-format-geometry; done 2026-12-01 16:40 EST).
 - [x] Port both 16-bit hyperbolic families and sinpi, cospi, and tanpi with exhaustive checks (context: docs/scalar-contract.md#short-format-hyperbolic-functions-and-angles-in-multiples-of-π; done 2026-12-01 16:45 EST).
@@ -18,7 +17,8 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 - [x] Port binary128 exponential and logarithmic kernels with full pinned corpus replay (context: docs/scalar-contract.md#binary128-exponential-and-logarithmic-functions; done 2026-12-01 17:27 EST).
 - [x] Complete binary128 coverage with direct and inverse trigonometry and full pinned corpus replay (context: docs/scalar-contract.md#binary128-trigonometry; done 2026-12-01 17:47 EST).
 - [x] Qualify the exact binary80 scalar representation and port reciprocal square root with full pinned corpus replay (context: docs/scalar-contract.md#binary80-reciprocal-square-root; done 2026-12-01 17:51 EST).
-- [ ] Port the seven remaining binary80 kernels through portable source paths, starting with Euclidean magnitude and cube root (context: docs/scalar-contract.md#port-order).
+- [x] Port binary80 Euclidean magnitude and cube root and replay the full pinned corpora (context: docs/scalar-contract.md#binary80-cube-root-and-magnitude; done 2026-12-01 18:02 EST).
+- [ ] Port binary80 quadrant angle, exponentials, logarithm, and power through portable source paths (context: docs/scalar-contract.md#port-order).
 - [ ] Finish kernels that require replacing architecture-specific assembly or floating-point status machinery, then verify complete coverage of the pinned inventory and its test assertions (context: docs/scalar-contract.md#port-order).
 
 ## Game workload performance

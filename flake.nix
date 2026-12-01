@@ -283,6 +283,7 @@
             else if k.precision == "binary64" && (k.arity or 1) == 1 then "KERNEL64_UNARY(${k.symbol})"
             else if k.precision == "binary64" && (k.arity or 1) == 2 then "KERNEL64_BINARY(${k.symbol})"
             else if k.precision == "binary80" && (k.arity or 1) == 1 && (k.results or 1) == 1 then "KERNEL80_UNARY(${k.symbol})"
+            else if k.precision == "binary80" && (k.arity or 1) == 2 && (k.results or 1) == 1 then "KERNEL80_BINARY(${k.symbol})"
             else if k.precision == "binary128" && (k.arity or 1) == 1 && (k.results or 1) == 1 then "KERNEL128_UNARY(${k.symbol})"
             else if k.precision == "binary128" && (k.arity or 1) == 2 && (k.results or 1) == 1 then "KERNEL128_BINARY(${k.symbol})"
             else throw "native reference signature missing for ${k.symbol}") kernels)}' kernels.h

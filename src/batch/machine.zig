@@ -227,12 +227,13 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     }
                 },
                 .hypot => {
-                    if (Float == f80) return .arg_type;
                     if (self.nf < 2) return .underflow;
                     self.nf -= 1;
                     const x = &self.floats[self.nf - 1];
                     const y = self.floats[self.nf];
-                    x.* = if (Float == f128)
+                    x.* = if (Float == f80)
+                        extended_kernels.hypot(x.*, y)
+                    else if (Float == f128)
                         wide_kernels.hypot(x.*, y)
                     else if (Float == u16)
                         kernels.binaryShort(self.short_format, .hypot, x.*, y)
@@ -273,7 +274,7 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                 .asinpi, .acospi, .atanpi, .exp10, .exp2m1, .exp10m1, .log2p1, .log10p1,
                 .erf, .erfc, .lgamma, .tgamma,
                 => {
-                    if (Float == f80 and op != .rsqrt) return .arg_type;
+                    if (Float == f80 and op != .rsqrt and op != .cbrt) return .arg_type;
                     if (Float == f128) switch (op) {
                         .cbrt, .rsqrt, .exp, .exp2, .exp10, .expm1, .log, .sin, .cos, .tan, .asin, .acos, .atan => {},
                         else => return .arg_type,
@@ -281,7 +282,7 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     if (self.nf == 0) return .underflow;
                     const value = &self.floats[self.nf - 1];
                     const result = if (Float == f80)
-                        extended_kernels.rsqrt(value.*)
+                        (if (op == .rsqrt) extended_kernels.rsqrt(value.*) else extended_kernels.cbrt(value.*))
                     else if (Float == f128)
                         switch (op) {
                             .cbrt => wide_kernels.cbrt(value.*),

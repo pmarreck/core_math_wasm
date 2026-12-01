@@ -184,5 +184,7 @@
   {"symbol":"cr_cosq","source":"src/binary128/cos/cosq.c","mpfr":"cos","precision":"binary128","nearestFenv":true,"wasmPatch":"src/wasm/cosq.patch"},
   {"symbol":"cr_tanq","source":"src/binary128/tan/tanq.c","mpfr":"tan","precision":"binary128","nearestFenv":true,"wasmPatch":"src/wasm/tanq.patch"},
   {"symbol":"cr_atan2q","source":"src/binary128/atan2/atan2q.c","mpfr":"atan2","precision":"binary128","nearestFenv":true,"wasmPatch":"src/wasm/atan2q.patch","arity":2},
-  {"symbol":"cr_rsqrtl","source":"src/binary80/rsqrt/rsqrtl.c","mpfr":"rec_sqrt","precision":"binary80","wasmPatch":"src/wasm/rsqrtl.patch"}
+  {"symbol":"cr_rsqrtl","source":"src/binary80/rsqrt/rsqrtl.c","mpfr":"rec_sqrt","precision":"binary80","wasmPatch":"src/wasm/rsqrtl.patch"},
+  {"symbol":"cr_cbrtl","source":"src/binary80/cbrt/cbrtl.c","mpfr":"cbrt","precision":"binary80","wasmPatch":"src/wasm/cbrtl.patch"},
+  {"symbol":"cr_hypotl","source":"src/binary80/hypot/hypotl.c","mpfr":"hypot","precision":"binary80","arity":2,"wasmPatch":"src/wasm/hypotl.patch"}
 ]

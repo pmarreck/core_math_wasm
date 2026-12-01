@@ -1,0 +1,330 @@
+--- a/upstream/src/binary80/cbrt/cbrtl.c
++++ b/upstream/src/binary80/cbrt/cbrtl.c
+@@ -41,53 +41 @@
+-#include <fenv.h> // for fexcept_t, fegetexceptflag, FE_INEXACT
+-
+-#ifdef __x86_64__
+-#include <x86intrin.h>
+-#endif
+-
+-#if defined(__x86_64__)
+-#define FLAG_T uint32_t
+-#else
+-#define FLAG_T fexcept_t
+-#endif
+-
+-/* Note that on x86, the x87 FPU has its own set of flags, which would need
+-to be backed up and restored separately if we touched them. However, the
+-code below preserves them, except when we know we won't need to restore them
+-in such that a way that only saving the SSE status register is enough.
+-*/
+-static FLAG_T
+-get_flag_quick (void)
+-{
+-#if defined(__x86_64__)
+-  return _mm_getcsr ();
+-#else
+-  fexcept_t flag;
+-  fegetexceptflag (&flag, FE_ALL_EXCEPT);
+-  return flag;
+-#endif
+-}
+-
+-static void
+-set_flag_quick (FLAG_T flag)
+-{
+-#if defined(__x86_64__)
+-  _mm_setcsr (flag);
+-#else
+-  fesetexceptflag (&flag, FE_ALL_EXCEPT);
+-#endif
+-}
+-
+-// Warning: clang also defines __GNUC__
+-#if defined(__GNUC__) && !defined(__clang__)
+-#pragma GCC diagnostic ignored "-Wunknown-pragmas"
+-#endif
+-
+-#pragma STDC FENV_ACCESS ON
+-
+-// anonymous structs, see https://port70.net/~nsz/c/c11/n1570.html#6.7.2.1p19
+-typedef union {
+-  long double f;
+-  struct __attribute__((__packed__))
+-  {uint64_t m; uint32_t e:16; uint32_t empty:16;};
+-} b96u96_u;
+-
++typedef struct { uint64_t m; uint16_t e; } b80_bits;
+@@ -95,43 +43 @@
+-typedef union {float f; uint32_t u;} b32u32_u;
+-
+-/* s + t <- a + b, assuming |a| >= |b| */
+-static inline void
+-fast_two_sum (long double *s, long double *t, long double a, long double b)
+-{
+-  *s = a + b;
+-  long double e = *s - a;
+-  *t = b - e;
+-}
+-
+-// Veltkamp's splitting: split x into xh + xl such that
+-// x = xh + xl exactly
+-// xh fits in 32 bits and |xh| <= 2^e if 2^(e-1) <= |x| < 2^e
+-// xl fits in 32 bits and |xl| < 2^(e-32)
+-// See reference [1].
+-static inline void
+-split (long double *xh, long double *xl, long double x)
+-{
+-  static const long double C = 0x1.00000001p+32L;
+-  long double gamma = C * x;
+-  long double delta = x - gamma;
+-  *xh = gamma + delta;
+-  *xl = x - *xh;
+-}
+-
+-/* Dekker's algorithm: rh + rl = u * v
+-   Reference: Algorithm Mul12 from reference [2], pages 21-22.
+-   See also reference [3], Veltkamp splitting (Algorithm 4.9) and
+-   Dekker's product (Algorithm 4.10).
+-   The Handbook only mentions rounding to nearest, but Veltkamp's and
+-   Dekker's algorithms also work for directed roundings.
+-   See reference [1].
+-*/
+-static inline void
+-a_mul (long double *rh, long double *rl, long double u, long double v)
+-{
+-  long double u1, u2, v1, v2;
+-  split (&u1, &u2, u);
+-  split (&v1, &v2, v);
+-  *rh = u * v;
+-  *rl = (((u1 * v1 - *rh) + u1 * v2) + u2 * v1) + u2 * v2;
+-}
++typedef unsigned __int128 u128;
+@@ -145,9 +50,0 @@
+-// Return in hi+lo a 128-bit approximation of (ah + al) * (bh + bl)
+-static inline void
+-d_mul (long double *hi, long double *lo, long double ah, long double al,
+-       long double bh, long double bl) {
+-  a_mul (hi, lo, ah, bh); // exact
+-  *lo += ah * bl;
+-  *lo += al * bh;
+-}
+-
+@@ -175 +72 @@
+-fast_path (double *h, double *l, int *exp, long double x)
++fast_path (double *h, double *l, int *exp, b80_bits v)
+@@ -177 +73,0 @@
+-  b96u96_u v = {.f = x};
+@@ -187 +82,0 @@
+-  v.e = 16383; // reduce v.f in [1,2)
+@@ -305,80 +200,8 @@
+-// round h to nearest to precision 22 bits
+-static long double
+-round22 (long double h)
+-{
+-  b96u96_u v = {.f = h};
+-  uint64_t m = v.m;
+-  m = (m + 0x20000000000ull) & 0xfffffc0000000000ull;
+-  if (m == 0)
+-  {
+-    m = (uint64_t)1 << 63;
+-    v.e ++;
+-  }
+-  v.m = m;
+-  return v.f;
+-}
+-
+-// (h+l)*2^e is the approximation from the fast path
+-__attribute__((cold))
+-static long double
+-accurate_path (long double h, long double l, int e, long double x, fexcept_t flagp)
+-{
+-  /* Since the fast path delivers an approximation with about 75-bit accuracy,
+-     it suffices to perform one step of Newton's iteration:
+-     (1) letting x2 = h + l, first compute the error e2 = (x2^3 - x) / x
+-     (2) then compute x3 = x2 - x2*e2/3
+-  */
+-
+-  /* Rescale x so that 1 <= x < 8. With x' = 2^(-3e)*x, we have 1 <= x' < 8
+-     and h+l is an approximation of cbrt(x'), thus 1 <= h+l <= 2. */
+-  x = __builtin_ldexpl (x, -3 * e);
+-
+-  // detect exact cases
+-  long double t = round22 (h);
+-  if (t * t * t == x){
+-    // restore inexact flag
+-    fesetexceptflag (&flagp, FE_INEXACT);
+-    return __builtin_ldexpl (t, e);
+-  }
+-
+-  // normalize h+l
+-  fast_two_sum (&h, &l, h, l);
+-
+-  long double yh, yl;
+-  // compute yh+yl = (h+l)^3
+-  d_mul (&yh, &yl, h, l, h, l);
+-  d_mul (&yh, &yl, yh, yl, h, l);
+-  // subtract x and normalize
+-  yh = yh - x;
+-  yh = yh + yl;
+-  /* since we had a 75-bit accurate approximation, |yh| should be bounded
+-     by 2^-75 thus working with a single long double is enough */
+-  yh = yh / x; // approximates ((h+l)^3 - x) / x
+-
+-  // multiply yh by h
+-  yh = yh * h;
+-  // divide by -3
+-#define MINUS_ONE_THIRD_L -0x1.5555555555555556p-2L
+-  yh = yh * MINUS_ONE_THIRD_L;
+-  // add to lower term
+-  l += yh;
+-
+-#define EXCEPTIONS 10
+-  static const long double exceptions[EXCEPTIONS][3] = {
+-    { 0x1.0dbd07c3a0effc3cp+0L, 0x1.047ff9c4763635f4p+0L, -0x1.0d01be7c7ddff78p-125L },
+-    { 0x1.345f2e864d24dc48p+0L, 0x1.1062d441bcb66ac6p+0L, -0x1.25760941fbabef0ap-126L },
+-    { 0x1.39bccadcdf06cf52p+0L, 0x1.11f4f1c51a59cf1cp+0L, -0x1.127fbd1eec03180cp-127L },
+-    { 0x1.5ab3b8cd6331f996p+0L, 0x1.1b3be9d3a867aed2p+0L, -0x1.b9f3f168683e9cp-126L },
+-    { 0x1.49aeac6ab7339f56p+1L, 0x1.5eea399f6210bb34p+0L, -0x1.241533845f3ac4b2p-128L },
+-    { 0x1.edf2b3c243a75f86p+1L, 0x1.918a9da0f7d771fcp+0L, 0x1.34ebc81a251fb1b4p-128L },
+-    { 0x1.fb9eff906fae397ep+1L, 0x1.95367c64ec46dc9ap+0L, 0x1.fffffffffffffffep-65L },
+-    { 0x1.338421a3be1fd548p+2L, 0x1.affc50cd58267d3ep+0L, -0x1.2d4a23684179c0b2p-127L },
+-    { 0x1.6557399d292630dcp+2L, 0x1.c62895951870d52p+0L, -0x1.8f30a09c6585d70cp-126L },
+-    { 0x1.fffffffffffffffap+2L, 0x1.fffffffffffffffep+0L, -0x1.0000000000000002p-127L },
+-  };
+-  for (int i = 0; i < EXCEPTIONS; i++)
+-    if (x == exceptions[i][0])
+-    {
+-      h = exceptions[i][1];
+-      l = exceptions[i][2];
+-      return __builtin_ldexpl (h + l, e);
++/* Compare the input magnitude with the cube of the midpoint above lower.
++   The midpoint significand is 2*m+1 at one less exponent than lower. */
++static int midpoint_side(b80_bits x, b80_bits lower) {
++    int exponent = x.e & 0x7fff;
++    if (!exponent) {
++        int n = __builtin_clzll(x.m);
++        x.m <<= n;
++        exponent = 1 - n;
+@@ -386,3 +209,30 @@
+-
+-  // multiply by 2^e, there can be no overflow/underflow
+-  return __builtin_ldexpl (h + l, e);
++    const int shift = exponent + 2 * 16383 - 3 * lower.e + 129;
++    // A midpoint significand has the form 2^64 + low.
++    const uint64_t low = lower.m << 1 | 1;
++    const u128 square = (u128)low * low;
++    const u128 low_product = (u128)(uint64_t)square * low;
++    const u128 high_product = (square >> 64) * low;
++    const u128 middle = (low_product >> 64) + (uint64_t)high_product + 3 * (u128)(uint64_t)square;
++    const u128 top = (high_product >> 64) + (middle >> 64) + 3 * (square >> 64) + 3 * (u128)low;
++    const uint64_t cube[4] = {low_product, middle, top, 1 + (top >> 64)};
++    uint64_t scaled[4] = {0};
++    const int word = shift / 64, tail = shift % 64;
++    scaled[word] = x.m << tail;
++    if (tail) scaled[word + 1] = x.m >> (64 - tail);
++    for (int i = 3; i >= 0; --i)
++        if (scaled[i] != cube[i]) return scaled[i] > cube[i] ? 1 : -1;
++    return 0;
++}
++
++static b80_bits refine_midpoint(b80_bits x, b80_bits guess) {
++    const uint64_t leading = 1ull << 63;
++    const b80_bits lower = guess.m == leading
++        ? (b80_bits){UINT64_MAX, guess.e - 1}
++        : (b80_bits){guess.m - 1, guess.e};
++    const int low = midpoint_side(x, lower);
++    if (low < 0 || (low == 0 && !(lower.m & 1))) return lower;
++    const int high = midpoint_side(x, guess);
++    if (high < 0 || (high == 0 && !(guess.m & 1))) return guess;
++    return guess.m == UINT64_MAX
++        ? (b80_bits){leading, guess.e + 1}
++        : (b80_bits){guess.m + 1, guess.e};
+@@ -391,2 +241 @@
+-long double
+-cr_cbrtl (long double x)
++static b80_bits cm_cbrtl_bits(uint64_t mantissa, uint64_t sign_exponent)
+@@ -394,13 +243,9 @@
+-  b96u96_u v = {.f = x};
+-  int e = v.e & 0x7fff;
+-
+-  // check NaN, Inf, 0: cbrtl(x) = x
+-  if (__builtin_expect (e == 32767 || (e == 0 && v.m == 0), 0))
+-    return x+x;
+-
+-  // save inexact flag. We do not save the x87 status flag here, we won't
+-	// touch it now.
+-  FLAG_T flagp = get_flag_quick();
+-
+-  double h, l;
+-  fast_path (&h, &l, &e, x);
++    b80_bits v = {mantissa, sign_exponent};
++    int e = v.e & 0x7fff;
++    if (sign_exponent > 0xffff || (e != 0) != (mantissa >> 63))
++        return (b80_bits){0xc000000000000000ull, 0x7fff};
++    if (e == 0x7fff) {
++        if (v.m << 1) v.m |= 1ull << 62;
++        return v;
++    }
++    if (!v.m) return v;
+@@ -408 +253,2 @@
+-	int olde = e;
++    double h, l;
++    fast_path(&h, &l, &e, v);
+@@ -458,10 +304,2 @@
+-	b32u32_u sgn = {.f = 1.0f};
+-	sgn.u |= (v.e & 0x8000) << (32 - 16);
+-	float sign = sgn.f;
+-	float op = sign + sign*0x1p-25f, om = sign - sign*0x1p-25f;
+-	if(op==om){ // round to nearest
+-		mh += (uint64_t)ml>>63;
+-		ml ^= (1ull << 63);
+-	} else if(sign*op>1.0f) { // round away from zero for numbers with sign sign. 
+-		mh += 1;
+-	}
++    mh += (uint64_t)ml >> 63;
++    ml ^= 1ull << 63;
+@@ -469 +307 @@
+-	/* Notice that having modified the high bit of ml suitably (which is the 
++    /* Notice that having modified the high bit of ml suitably (which is the 
+@@ -482,22 +320,7 @@
+-	// Given the signedness, this test expresses that ml < -eps or that
+-	// ml > eps.	This holds true because eps fits in 128-74 < 63 bits.
+-  if (__builtin_expect ((uint64_t)ml + eps > (uint64_t)(2*eps) , 1))
+-  {
+-		e += (th.u >> 52);
+-    // build final result 
+-    b96u96_u r;
+-		unsigned wanted_exp = (unsigned)(e + 0x3c00);
+-    r.e = wanted_exp | (v.e & 0x8000);
+-		r.m = mh; 
+-    if(__builtin_expect((r.m<<22)==0,0)){
+-      int k = __builtin_ctzll(r.m);
+-      uint64_t p = r.m>>k, p3 = p*p*p;
+-      k = __builtin_clzll(p3);
+-      if ( (v.m>>63) == 0) v.m <<= __builtin_clzll(v.m);
+-      if ( (p3<<k) == v.m) {
+-				// restore inexact flag
+-				set_flag_quick(flagp);
+-      }
+-    }
+-    return r.f;
+-  } 
++    b80_bits result = {mh, (unsigned)(e + (th.u >> 52) + 0x3c00)};
++    // Outside the fast path's error bound the rounded candidate is certified.
++    if ((uint64_t)ml + eps <= (uint64_t)(2*eps))
++        result = refine_midpoint(v, result);
++    result.e |= v.e & 0x8000;
++    return result;
++}
+@@ -505,6 +328,4 @@
+-  set_flag_quick(flagp);
+-  fexcept_t full_flag;
+-  fegetexceptflag	(&full_flag, FE_INEXACT);
+-  // we reuse the initial approximation (h+l)*2^e in the accurate path
+-  return accurate_path (h * (double) sign, l * (double) sign, olde, x,
+-                        full_flag);
++void cr_cbrtl(uint64_t mantissa, uint64_t sign_exponent, uint64_t out[2]) {
++    const b80_bits result = cm_cbrtl_bits(mantissa, sign_exponent);
++    out[0] = result.m;
++    out[1] = result.e;

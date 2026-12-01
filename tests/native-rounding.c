@@ -18,6 +18,7 @@
 #define KERNEL64_BINARY(symbol) extern double symbol(double, double);
 #define KERNEL64_PAIR(symbol) extern void symbol(double, double *, double *);
 #define KERNEL80_UNARY(symbol) extern long double symbol(long double);
+#define KERNEL80_BINARY(symbol) extern long double symbol(long double, long double);
 #define KERNEL128_UNARY(symbol) extern __float128 symbol(__float128);
 #define KERNEL128_BINARY(symbol) extern __float128 symbol(__float128, __float128);
 #include "kernels.h"
@@ -34,6 +35,7 @@
 #undef KERNEL64_BINARY
 #undef KERNEL64_PAIR
 #undef KERNEL80_UNARY
+#undef KERNEL80_BINARY
 #undef KERNEL128_UNARY
 #undef KERNEL128_BINARY
 
@@ -58,6 +60,7 @@ static const struct {
     double (*binary64)(double, double);
     void (*pair64)(double, double *, double *);
     long double (*unary80)(long double);
+    long double (*binary80)(long double, long double);
     __float128 (*unary128)(__float128);
     __float128 (*binary128)(__float128, __float128);
   } call;
@@ -75,6 +78,7 @@ static const struct {
 #define KERNEL64_BINARY(symbol) {#symbol, binary64, 16, 8, {.binary64 = symbol}},
 #define KERNEL64_PAIR(symbol) {#symbol, binary64, 8, 16, {.pair64 = symbol}},
 #define KERNEL80_UNARY(symbol) {#symbol, binary80, 16, 16, {.unary80 = symbol}},
+#define KERNEL80_BINARY(symbol) {#symbol, binary80, 32, 16, {.binary80 = symbol}},
 #define KERNEL128_UNARY(symbol) {#symbol, binary128, 16, 16, {.unary128 = symbol}},
 #define KERNEL128_BINARY(symbol) {#symbol, binary128, 32, 16, {.binary128 = symbol}},
 #include "kernels.h"
@@ -91,6 +95,7 @@ static const struct {
 #undef KERNEL64_BINARY
 #undef KERNEL64_PAIR
 #undef KERNEL80_UNARY
+#undef KERNEL80_BINARY
 #undef KERNEL128_UNARY
 #undef KERNEL128_BINARY
 };
@@ -194,9 +199,17 @@ int main(int argc, char **argv) {
     } else if (format == binary80) {
       typedef union { long double value; struct { uint64_t low; uint16_t high; } bits; } Cell;
       const Cell input = {.bits = {read_bits(bytes,8), read_bits(bytes+8,2)}};
-      const Cell out = {.value = kernels[kernel].call.unary80(input.value)};
+      Cell out;
+      if (input_size == 32) {
+        const Cell right = {.bits = {read_bits(bytes+16,8), read_bits(bytes+24,2)}};
+        out.value = kernels[kernel].call.binary80(input.value, right.value);
+      } else {
+        out.value = kernels[kernel].call.unary80(input.value);
+      }
       result[0] = out.bits.low;
       result[1] = out.bits.high;
+      // x87 aliases pseudo-denormals to the equivalent canonical normal.
+      if (!(out.bits.high & 0x7fff) && out.bits.low >> 63) result[1] |= 1;
     } else {
       typedef union { __float128 value; uint64_t bits[2]; } Cell;
       const Cell left = {.bits = {read_bits(bytes, 8), read_bits(bytes + 8, 8)}};

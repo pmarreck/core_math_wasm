@@ -1,0 +1,221 @@
+--- a/upstream/src/binary80/hypot/hypotl.c
++++ b/upstream/src/binary80/hypot/hypotl.c
+@@ -32,8 +31,0 @@
+-#include <fenv.h> // for fexcept_t, fegetexceptflag, FE_INEXACT
+-#ifdef CORE_MATH_SUPPORT_ERRNO
+-#include <errno.h>
+-#endif
+-
+-#if (defined(__clang__) && __clang_major__ >= 14) || (defined(__GNUC__) && __GNUC__ >= 14 && __BITINT_MAXWIDTH__ && __BITINT_MAXWIDTH__ >= 128)
+-typedef unsigned _BitInt(128) u128;
+-#else
+@@ -41 +33,2 @@
+-#endif
++typedef __int128 i128;
++typedef struct { uint64_t m; uint16_t e; } b80u80_t;
+@@ -43,4 +36,2 @@
+-// Warning: clang also defines __GNUC__
+-#if defined(__GNUC__) && !defined(__clang__)
+-#pragma GCC diagnostic ignored "-Wunknown-pragmas"
+-#endif
++static const b80u80_t nan80 = {0xc000000000000000ull, 0x7fff};
++static const b80u80_t inf80 = {0x8000000000000000ull, 0x7fff};
+@@ -48 +39,3 @@
+-#pragma STDC FENV_ACCESS ON
++static int canonical80(uint64_t mantissa, uint64_t sign_exponent) {
++  return sign_exponent <= 0xffff && ((sign_exponent & 0x7fff) != 0) == (mantissa >> 63);
++}
+@@ -50 +43,11 @@
+-typedef union {long double f; struct {uint64_t m; uint16_t e;};} b80u80_t;
++/* The binary64 square root produces an integer seed within 2^12 of sqrt(hh)
++   for 2^126 <= hh < 2^128. Refine by (hh - seed^2) / (2*seed). The omitted
++   quadratic term is below 2^-39, and rounding the correction to an integer
++   leaves either the floor or ceiling of the root for the exact check below. */
++static u128 sqrt_seed(u128 hh) {
++  double approx = __builtin_sqrt((double)(uint64_t)(hh >> 64)) * 0x1p32;
++  uint64_t seed = approx >= 0x1p64 ? UINT64_MAX : (uint64_t)approx;
++  i128 residual = (i128)(hh - (u128)seed * seed);
++  double correction = (double)residual / (2.0 * (double)seed);
++  return (u128)seed + (i128)__builtin_roundeven(correction);
++}
+@@ -90,2 +93 @@
+-long double
+-cr_hypotl (long double x, long double y)
++static b80u80_t cm_hypotl_bits(b80u80_t sx, b80u80_t sy)
+@@ -93,5 +94,0 @@
+-  // save the inexact flag
+-  fexcept_t flag;
+-  fegetexceptflag (&flag, FE_INEXACT);
+-
+-  b80u80_t sx = {.f = x}, sy = {.f = y};
+@@ -123 +120 @@
+-      return sx.f + sy.f;
++      return nan80;
+@@ -126 +123 @@
+-        return sx.f + sy.f;
++        return nan80;
+@@ -129 +126 @@
+-        return sx.f + sy.f;
++        return nan80;
+@@ -132 +129 @@
+-    return (sx.m == 0x8000000000000000ull) ? sx.f * sx.f : sy.f * sy.f;
++    return inf80;
+@@ -142 +139 @@
+-        return +0.0L;
++        return (b80u80_t){0, 0};
+@@ -147 +144 @@
+-        return sx.f;    // |x|
++        return sx;    // |x|
+@@ -176 +173 @@
+-    double z = 1.0;
++    int round_up = 0;
+@@ -189 +186 @@
+-        z = 0x1.0000000000001p+0; // z + 0x1p-53 will round upwards for RNDN
++        round_up = 1;
+@@ -193 +190 @@
+-    if (z + 0x1p-53 > z) // raises inexact, but result is inexact anyway
++    if (round_up)
+@@ -201,4 +197,0 @@
+-	feraiseexcept (FE_OVERFLOW);
+-#ifdef CORE_MATH_SUPPORT_ERRNO
+-	errno = ERANGE; // overflow
+-#endif
+@@ -207,8 +200 @@
+-    if (sx.e == 0) // subnormal case, result is always inexact
+-    {
+-      feraiseexcept (FE_UNDERFLOW);
+-#ifdef CORE_MATH_SUPPORT_ERRNO
+-      errno = ERANGE; // underflow
+-#endif
+-    }
+-    return sx.f;
++    return sx;
+@@ -234,35 +220,4 @@
+-#define HUGE 0x1.fffffffffffffffep+16383L
+-    if (x_exp >= 0x4000) { // sure overflow
+-#ifdef CORE_MATH_SUPPORT_ERRNO
+-      errno = ERANGE; // overflow
+-#endif
+-      return HUGE + HUGE;
+-    }
+-    // now x_exp = 0x3fff
+-    u128 HT, LT;
+-    switch (fegetround ()) {
+-    case FE_TONEAREST: // threshold is (2^64-1/2)^2
+-      HT = ((u128) 0xffffffffffffffffull) << 64;
+-      LT = (u128) 1 << 126;
+-      break;
+-    case FE_UPWARD: // threshold is (2^64-1)^2
+-      HT = (((u128) 0xfffffffffffffffeull) << 64) + 1;
+-      LT = 0;
+-      break;
+-    default: // FE_DOWNWARD and FE_TOWARDZERO: threshold is (2^64)^2
+-      HT = LT = ~ (u128) 0;
+-      // since the low 64 bits of ll are zero, we can't have hh=HT and ll=LT
+-    }
+-    // we have overflow iff hh*2^128+ll >= HT*2^128+LT
+-    if (hh > HT || (hh == HT && ll >= LT)) {
+-      long double res = HUGE + 0x1p+16319L; // add 1/2 ulp(HUGE)
+-#ifdef CORE_MATH_SUPPORT_ERRNO
+-      /* We have overflow:
+-       * for RNDZ or RNDD: never
+-       * for RNDN: when res = +Inf
+-       * for RNDU: always */
+-      if (res > 0x1.fffffffffffffffep+16383L)
+-	errno = ERANGE; // overflow
+-#endif
+-      return res;
+-    }
++    if (x_exp >= 0x4000) return inf80;
++    const u128 HT = (u128)UINT64_MAX << 64;
++    const u128 LT = (u128)1 << 126;
++    if (hh > HT || (hh == HT && ll >= LT)) return inf80;
+@@ -271,14 +226,2 @@
+-  // now sqrt(x^2 + y^2) < 2^16384*(1-2^-65)
+-
+-  // use sqrtl to compute a 64-bit approximation of sqrt(hh)
+-  b80u80_t z;
+-  int high = hh >> 127;
+-  z.m = hh >> (63 + high); // upper 64 bits from hh
+-  z.e = 16509 + high;      // ensure 2^126 <= z < 2^128
+-  z.f = __builtin_sqrtl (z.f);
+-  u128 th = z.m;
+-  /* Warning: for RNDU, z.f might be rounded to 2^64, in which case
+-     z.e = 16447 instead of 16446 as expected. */
+-  if (__builtin_expect (z.e > 16446, 0))
+-    // we should have z.e = 16447 and th = 2^63
+-    th = th << 1;
++  /* The original x87 sqrtl seed is refined in integer arithmetic below. */
++  u128 th = sqrt_seed(hh);
+@@ -317,11 +259,0 @@
+-  int exact = 0;
+-  if (__builtin_expect (r == 0 && ll == 0, 0)) // exact case
+-  {
+-    // restore the inexact flag
+-    fesetexceptflag (&flag, FE_INEXACT);
+-    exact = 1;
+-  }
+-
+-  // eps is not "static const" since we modify it below in some cases
+-  double eps = 0x1p-53;
+-
+@@ -331,40 +263,8 @@
+-  if (r > th || (r == th && (ll > thres || (ll == thres && (th & 1)))))
+-    // for RNDN we should round upward
+-    eps = 0x1.8p-53;
+-
+-  b80u80_t res = {.m = th, .e = x_exp + 0x3fff};
+-  int underflow = res.e == 0;
+-  if (!exact && 1.0 + eps > 1.0) {
+-    /* 1.0 + eps rounds to nextabove(1) either for RNDU (whatever the value
+-       of eps) and for RNDN when eps = 0x1.8p-53 */
+-    res.m ++;
+-    /* when res.e = 0 (subnormal) and m becomes 2^63 (normal) this is exactly
+-       what we want, but then we have no underflow for RNDU when
+-       hypot(x,y) >= (th+1/2)^2, which corresponds to r = th and ll = 2^126,
+-       and for RNDN when hypot(x,y) >= (th+3/4)^2, which corresponds to
+-       r = 0xbfffffffffffffff and ll = 2^112. */
+-    if (__builtin_expect (res.e == 0 && th == 0x7fffffffffffffffull, 0)) {
+-      if (1.0 + 0x1p-53 == 1.0) { // to nearest
+-        const u128 thres_r = 0xbfffffffffffffffull;
+-        const u128 thres_ll = (u128) 1 << 112;
+-        if (r > thres_r || (r == thres_r && ll >= thres_ll))
+-          underflow = 0;
+-      }
+-      if (1.0 + 0x1p-53 > 1.0) // RNDU
+-        /* to r = th and ll = 2^126 is exactly the same threshold than for
+-           rounding upwards for RNDN, since we know th is odd */
+-        if (eps == 0x1.8p-53)
+-          underflow = 0;
+-    }
+-    if (res.m == 0) // change of binade
+-    {
+-      res.e ++;
+-      res.m = (uint64_t) 1 << 63;
+-    }
+-  }
+-
+-  if (underflow && !exact) {
+-    feraiseexcept (FE_UNDERFLOW);
+-#ifdef CORE_MATH_SUPPORT_ERRNO
+-    errno = ERANGE; // underflow
+-#endif
++  const int round_up =
++    r > th || (r == th && (ll > thres || (ll == thres && (th & 1))));
++  b80u80_t res = {.m = th + round_up, .e = x_exp + 0x3fff};
++  if (res.m == 0) {
++    res.e++;
++    res.m = 1ull << 63;
++  } else if (res.e == 0 && res.m == (1ull << 63)) {
++    res.e = 1; // canonical minimum normal
+@@ -371,0 +272,2 @@
++  return res;
++}
+@@ -373 +275,6 @@
+-  return res.f;
++void cr_hypotl(uint64_t x_low, uint64_t x_high, uint64_t y_low, uint64_t y_high, uint64_t out[2]) {
++  b80u80_t result = nan80;
++  if (canonical80(x_low, x_high) && canonical80(y_low, y_high))
++    result = cm_hypotl_bits((b80u80_t){x_low, x_high}, (b80u80_t){y_low, y_high});
++  out[0] = result.m;
++  out[1] = result.e;
