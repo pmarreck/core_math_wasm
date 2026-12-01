@@ -74,8 +74,9 @@ the workers.
 The packaged `template-pool.d.mts` declares `TemplateJob`, `TemplateResult`,
 `TemplateJobError`, and `TemplatePool` for TypeScript. The [covariance program](../integration/covariance.forth)
 and its [typed argument builder](../integration/covariance.mts) show how to
-submit a different row-major input buffer per job and return a scalar along
-with the final matrix. Use independent jobs with similar work for effective
+submit a different row-major input buffer per job and return the observation
+variance and likelihood in `values`, alongside the final covariance matrix.
+Use independent jobs with similar work for effective
 load distribution. Pool creation includes worker startup and template
 installation, so keep a pool alive between sweeps.
 
@@ -234,6 +235,12 @@ Nested loops that stay within their own count limits can still hit the shared
 budget and return `work_limit`. This bounds guest execution regardless of
 worker scheduling. Host startup, message traffic and OS scheduling affect
 wall-clock time.
+
+For example, `65536 repeat 65536 repeat end end` validates both individual
+counts. If it ran to completion it would execute over four billion inner
+iterations. The guest returns `work_limit` after spending one million units
+across both loops. A program nested 17 levels deep is rejected at compile
+time with `nesting`.
 
 `./test` exercises the packaged guest directly and through the worker pool.
 It checks the separate stack capacities at 256 and 257 cells, zero and maximum

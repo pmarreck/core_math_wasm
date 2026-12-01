@@ -4,28 +4,28 @@ A Zig-built WebAssembly library and command-line tool for
 [CORE-MATH](https://core-math.gitlabpages.inria.fr/). Call individual math
 kernels or compile a bounded Forth-like program and reuse it across jobs.
 
-## 256 covariance forecasts in 12.3 ms
+## 256 covariance forecasts in 10.2 ms
 
-A batch of 256 independent order-32 forecasts ran **10.9× as fast as native
+A batch of 256 independent order-32 forecasts ran **13.0× as fast as native
 JavaScript** on twelve Node workers. Each job predicts a covariance matrix
-six steps ahead and returns both the full matrix and the likelihood of an
-observation. The benchmark checks every returned matrix and scalar against
+six steps ahead and returns the full matrix, observation variance, and
+likelihood. The benchmark checks every returned matrix and scalar against
 the native JavaScript implementation.
 
 | Execution path | Warmed median wall time |
 | --- | ---: |
-| Native JavaScript | 134.1 ms |
-| Serial precompiled Wasm SIMD | 42.5 ms |
-| Precompiled Wasm SIMD, one worker | 46.0 ms |
-| Precompiled Wasm SIMD, twelve workers | **12.3 ms** |
+| Native JavaScript | 132.6 ms |
+| Serial precompiled Wasm SIMD | 42.2 ms |
+| Precompiled Wasm SIMD, one worker | 45.7 ms |
+| Precompiled Wasm SIMD, twelve workers | **10.2 ms** |
 
 With one CPU available, serial SIMD took 43.2 ms and native JavaScript took
-132.8 ms for the same workload, a 3.1× speedup.
+132.9 ms for the same workload, a 3.1× speedup.
 
 Measured on an AMD Ryzen Threadripper 3990X running Linux amd64 and Node
 24.22.3. The timings include input staging and output collection, plus dispatch
 for the worker cases. Template compilation and worker startup happen before
-timing. The twelve-worker run used 66.5 ms of total CPU time versus 43.3 ms for
+timing. The twelve-worker run used 75.9 ms of total CPU time versus 43.0 ms for
 serial SIMD.
 
 ```sh
@@ -90,7 +90,8 @@ Use `nix run .#core-math-wasm -- --help` to invoke the same packaged CLI.
 ### Try the random generators
 
 ```sh
-./bin/linux-amd64/core-math-wasm --seed 42 --stream 7 'prng fdrop prng f.'
+./bin/linux-amd64/core-math-wasm --seed 42 --stream 7 'prng f. prng f.'
+# 0.05310940658772756
 # 0.5473657907258048
 head -c 32 /dev/zero | ./bin/linux-amd64/core-math-wasm --secure-seed - --stream 7 'csprng_normal12 f.'
 # -0.8558998091598395
@@ -152,9 +153,10 @@ lists each word and its stack effects. Each execution has 256 i64 cells,
 Try the [tracking example](examples/track-observation.mjs) to match a noisy
 position measurement to one of three moving objects. Each worker applies the
 same compiled program to a track's state uncertainty. The example ranks the
-tracks by likelihood and prints each prediction and covariance. With the
-given inputs, `track-1` is the best match and its predicted covariance is
-`[17, 8, 8, 4]` in row-major order.
+tracks by likelihood. Each job returns `[observationVariance, likelihood]`
+in its `values` array and the predicted covariance in `output`. With the
+given inputs, `track-1` is the best match. Its observation variance is `17.25`
+and its predicted covariance is `[17, 8, 8, 4]` in row-major order.
 
 ```sh
 ./build --batch-simd

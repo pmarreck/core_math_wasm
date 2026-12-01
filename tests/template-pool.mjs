@@ -52,8 +52,8 @@ try {
   const inputs = [8,32,16,24,32,3,4,2,32,8].map((size,id) => fixture(size,id));
   const jobs = inputs.map(forecastJob);
   const expected = inputs.map(input => {
-    const {likelihood, covariance} = paths.native(input);
-    return {values:[likelihood], output:covariance};
+    const {variance, likelihood, covariance} = paths.native(input);
+    return {values:[variance, likelihood], output:covariance};
   });
   assert.deepEqual(await pool.run([]), []);
   await assert.rejects(pool.run(new Array(257)), RangeError);

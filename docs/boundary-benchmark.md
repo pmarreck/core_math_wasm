@@ -162,7 +162,8 @@ clocks. The JSON retains the individual samples and all three process runs.
 The [forecast program](../integration/covariance.forth) propagates the full
 covariance of a linear state model over six steps, then scores an observation.
 Each step computes `P ← A P Aᵀ`. The program retains the final covariance
-for the caller's next update and returns a scalar score. With observation
+for the caller's next update and emits the observation variance and score.
+With observation
 direction `h`, noise variance `R`, and residual `r`, it computes
 `v = hᵀ P h + R` and `exp(-0.5 * (log(v) + r*r/v))`. This is the Gaussian
 likelihood up to a common normalization constant. It uses the full matrix
@@ -182,8 +183,9 @@ occur outside the timed intervals. Four warmup rounds precede eight measured
 rounds per size. The runner rotates the path order and collects three fresh
 processes. `./test` also checks a diagonal forecast with a closed-form answer.
 
-One-core affinity, November 30, 2026, Node 24.22.3 on Linux amd64. Median
-wall milliseconds per 128 forecasts.
+One-core affinity, November 30, 2026, Node 24.22.3 on Linux amd64. These are
+historical median wall milliseconds per 128 forecasts for the single-result
+program from commit `974a8ae`.
 
 | Matrix order | Native JS | Direct Wasm scalars + JS matrices | Precompiled Wasm | Precompiled SIMD |
 | ---: | ---: | ---: | ---: | ---: |
@@ -210,8 +212,9 @@ measure a pool with one or twelve actual Node workers on the same number of
 eligible CPUs. Each sweep submits 32 to 256 independent order-32 covariance
 forecasts using the same fixtures and six-step program described above. Both
 cases time native JavaScript and serial precompiled Wasm SIMD alongside the
-pool so each run has local references. Each timed output includes the scalar
-likelihood and full covariance. The probe compares every result with native JS
+pool so each run has local references. Each timed output includes the
+observation variance, likelihood and full covariance. The probe compares
+every result with native JS
 outside the timed intervals.
 
 Four warmup rounds precede eight timed rounds per size and process. Each case
@@ -220,20 +223,20 @@ Wall time includes job dispatch, argument and input staging, guest computation,
 returning the matrix, and collecting ordered results. Workers boot and install
 the template before timing. Process CPU time sums time across threads.
 
-November 30, 2026, Node 24.22.3 on Linux amd64, runtime commit `ec92e14`.
-Median wall milliseconds per sweep. The native and serial columns use
+November 30, 2026, Node 24.22.3 on Linux amd64. Median wall milliseconds per
+sweep for the two-result program (`covariance-worker-pool-v3`). The native and serial columns use
 the twelve-core-affinity run so they have the same timing cohort as the
 twelve-worker pool.
 
 | Forecasts | Native JS | Serial Wasm SIMD | 1 worker | 12 workers |
 | ---: | ---: | ---: | ---: | ---: |
-| 32 | 17.030 | 5.514 | 5.746 | 2.322 |
-| 64 | 33.744 | 10.631 | 11.566 | 4.410 |
-| 128 | 66.676 | 21.403 | 23.680 | 7.884 |
-| 256 | 134.056 | 42.511 | 45.997 | 12.298 |
+| 32 | 16.489 | 5.357 | 5.734 | 1.695 |
+| 64 | 33.081 | 10.571 | 11.463 | 3.764 |
+| 128 | 66.061 | 21.560 | 23.620 | 7.291 |
+| 256 | 132.586 | 42.246 | 45.737 | 10.234 |
 
-The twelve-worker pool was 3.74× as fast as the one-worker pool and
-3.46× as fast as serial SIMD at 256 forecasts. It used 66.492 ms of
-process CPU time versus 43.309 ms for serial SIMD in the same run. Both
+The twelve-worker pool was 4.47× as fast as the one-worker pool and
+4.13× as fast as serial SIMD at 256 forecasts. It used 75.860 ms of
+process CPU time versus 43.049 ms for serial SIMD in the same run. Both
 cases are initial `UNBASELINED` measurements. The generated reports retain
 the three fresh processes and all wall and CPU samples.

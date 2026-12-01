@@ -12,7 +12,7 @@ try {
   const likelihood = Math.fround(Math.exp(Math.fround(-0.5 * (
     Math.fround(Math.log(variance)) + 0.25 / variance
   ))));
-  const expected = {likelihood, covariance:new Float64Array([0.25,0,0,9])};
+  const expected = {variance, likelihood, covariance:new Float64Array([0.25,0,0,9])};
   for (const key of ['native','direct','scalar','simd']) {
     assert.deepEqual(paths[key](diagonal), expected, key + ' closed-form diagonal forecast');
   }

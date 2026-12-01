@@ -16,8 +16,8 @@ const pool = await TemplatePool.create(module, source, forecastSchema, {workers}
 const labels = {native:'native JavaScript', simd:'serial precompiled Wasm SIMD', pool:`Wasm SIMD (${workers} worker${workers === 1 ? '' : 's'})`};
 const rotations = [['native','simd','pool'], ['simd','pool','native'], ['pool','native','simd']];
 
-function result({likelihood, covariance}) {
-  return {values:[likelihood], output:covariance};
+function result({variance, likelihood, covariance}) {
+  return {values:[variance, likelihood], output:covariance};
 }
 
 async function measure(size) {
@@ -54,7 +54,7 @@ try {
   console.log(JSON.stringify({
     schema:'performance-measurement/v1', correct:true, build_mode:'ReleaseFast',
     allocator_coverage:'timing only', warmups, samples, workers, matrix_order:order,
-    workload:'six covariance prediction steps and one Gaussian measurement likelihood per job',
+    workload:'six covariance prediction steps, observation variance and Gaussian measurement likelihood per job',
     phase:'steady state, including dispatch, input staging and returned matrices',
     clock_scope:'process CPU summed across threads, monotonic wall, verification outside timing',
     rows,

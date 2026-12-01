@@ -55,7 +55,7 @@ try {
     schema:'performance-measurement/v1', correct:true, build_mode:'ReleaseFast',
     allocator_coverage:'timing only',
     executions, warmups, samples:samplesPerPath, phase:'steady state, including staging and returned matrix',
-    workload:'six covariance prediction steps and one Gaussian measurement likelihood',
+    workload:'six covariance prediction steps, observation variance and Gaussian measurement likelihood',
     clock_scope:'process CPU and monotonic wall, verification outside timing',
     rows:sizeText.split(',').map(text=>measure(Number(text))),
   }));

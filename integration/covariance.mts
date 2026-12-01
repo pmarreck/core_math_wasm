@@ -10,6 +10,7 @@ export interface ForecastInput {
 }
 
 export interface Forecast {
+  readonly variance: number;
   readonly likelihood: number;
   readonly covariance: Float64Array;
 }
@@ -109,7 +110,7 @@ function hostEvaluate(log: Scalar, exp: Scalar): Evaluate {
     for (let i = 0; i < cells; ++i) observedVariance += covariance[i] * data[3 * cells + i];
     const variance = observedVariance + noise;
     const likelihood = exp(-0.5 * (log(variance) + residual * residual / variance));
-    return {likelihood, covariance};
+    return {variance, likelihood, covariance};
   };
 }
 
@@ -122,9 +123,11 @@ function wasmEvaluate(module: WebAssembly.Module, implementation: typeof Batch, 
       const dataLength = client.setData(data);
       client.bind(handle, args);
       const values = client.run({dataLength});
-      const [likelihood] = values;
-      if (values.length !== 1 || typeof likelihood !== 'number') throw new TypeError('expected one floating likelihood');
-      return {likelihood, covariance:client.output()};
+      const [variance, likelihood] = values;
+      if (values.length !== 2 || typeof variance !== 'number' || typeof likelihood !== 'number') {
+        throw new TypeError('expected a floating variance and likelihood');
+      }
+      return {variance, likelihood, covariance:client.output()};
     },
     release() {
       client.release(handle);
