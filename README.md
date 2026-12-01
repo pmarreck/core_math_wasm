@@ -174,6 +174,26 @@ nix develop --command node examples/track-observation.mjs
 
 `./test` exercises the packaged Wasm, worker API and CLI.
 
+### Rotate 3D point clouds and match them to observations
+
+Each worker job rotates an object's landmarks, emits its ID and rotated
+centroid as `[id, x, y, z]`, and returns a matrix of squared distances to
+the observed points. The runnable example compares two orientations of a
+small point cloud and shows that the quarter turn gives the lower match cost.
+
+For 256 objects, twelve workers returned **1,024 typed values and 1,048,576
+distance scores in 2.07 ms**, versus 4.49 ms for native JS and 4.14 ms for
+serial Wasm SIMD. These are warmed wall-time medians on the machine above.
+
+```sh
+./build --batch-simd
+nix develop --command node examples/rotate-point-clouds.mjs
+./bm --case rotation_3d_12 --seed 42
+```
+
+Use `rotation_3d_1` for the one-worker comparison. Both cases check every
+typed result and matrix element against native JS. [3D benchmark details](docs/boundary-benchmark.md#3d-point-cloud-registration)
+
 The scalar pins, ABI, coverage, licenses and numerical limits are in
 [the scalar contract](docs/scalar-contract.md). Benchmarks use the shared
 profiling engine and preserve raw JSON alongside Markdown tables. See

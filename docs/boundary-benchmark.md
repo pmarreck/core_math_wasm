@@ -240,3 +240,52 @@ The twelve-worker pool was 4.47× as fast as the one-worker pool and
 process CPU time versus 43.049 ms for serial SIMD in the same run. Both
 cases are initial `UNBASELINED` measurements. The generated reports retain
 the three fresh processes and all wall and CPU samples.
+
+## 3D point-cloud registration
+
+The [Forth program](../integration/rotation.forth) rotates each object's 64 model
+landmarks with its own 3D rotation matrix. It emits four values per object
+in order: the integer ID and the three floating-point coordinates of its
+rotated centroid. It also returns a 64×64 row-major matrix of squared distances
+between rotated model points and 64 observed points. A correspondence solver
+can use the matrix to match points. The
+[runnable example](../examples/rotate-point-clouds.mjs) compares two poses.
+
+The program lifts each model point to `[x, y, z, |p|², 1]`. Rigid rotation
+preserves the last two coordinates. Dotting the rotated column with the
+observation row `[-2qₓ, -2qᵧ, -2q_z, 1, |q|²]` gives `|q − Rp|²`.
+Wasm SIMD evaluates pairs of model points in independent lanes. The native
+JS comparison unrolls the three coordinate products and reuses the invariant
+norms. A closed-form quarter-turn test independently verifies the centroid
+and all distances for a small fixture.
+
+```sh
+./bm --case rotation_3d_1 --seed 42
+./bm --case rotation_3d_12 --seed 42
+```
+
+Both cases sweep 32, 64, 128, and 256 objects. A 256-object sweep rotates
+16,384 model points, returns 1,024 typed values, and builds 1,048,576
+distance scores. The timed region includes guest input staging, dispatch
+where applicable, and collection of all outputs. Fixture generation, worker
+startup, compilation and correctness checks occur outside timing. Each
+process runs four warmup rounds and nine timed rounds per path. Each sample
+averages 16 independent sweeps, with all results checked after each sweep's
+timer stops. The profiling engine runs three fresh processes and reports the
+median native wall-time process for each case.
+
+November 30, 2026, Node 24.22.3 on Linux amd64. Median wall milliseconds per
+sweep. Native JS and serial SIMD columns use the twelve-core-affinity cohort,
+and the one-worker column uses the one-core-affinity cohort.
+
+| Objects | Native JS | Serial Wasm SIMD | 1 worker | 12 workers |
+| ---: | ---: | ---: | ---: | ---: |
+| 32 | 0.496 | 0.470 | 0.842 | 0.418 |
+| 64 | 0.982 | 1.043 | 1.498 | 0.763 |
+| 128 | 2.353 | 2.030 | 4.214 | 1.210 |
+| 256 | 4.492 | 4.141 | 9.376 | 2.066 |
+
+At 256 objects the twelve-worker pool was about 2.17× as fast as native JS by
+wall time and used 10.919 ms of process CPU time versus 5.581 ms for native JS.
+On one-core affinity the native and serial SIMD medians were 7.311 ms and
+5.943 ms. Both cases are `UNBASELINED` and preserve the raw samples and checks.

@@ -20,6 +20,7 @@ for (const [name,script,args] of [
   ['node-typescript','typescript-consumer.mjs',[lang,langSafe,langSimd]],
   ['covariance-program','covariance.mjs',[lang,langSimd]],
   ['template-workers','template-pool.mjs',[lang,langSafe,langSimd]],
+  ['rotation-3d','rotation.mjs',[lang,langSimd]],
   ['cli-contract','cli.mjs',[cli]],
 ]) {
   const before = process.hrtime.bigint();

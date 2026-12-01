@@ -14,6 +14,7 @@ export class BatchError extends Error {
 }
 
 const encoder = new TextEncoder();
+const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 
 function check(status) {
   if (status !== 0) throw new BatchError(status);
@@ -37,12 +38,18 @@ export class Batch {
   #view;
   #bytes;
   #offsets;
+  #data;
+  #matrix;
 
   constructor(module) {
     this.#wasm = new WebAssembly.Instance(module, {}).exports;
     this.#view = new DataView(this.#wasm.memory.buffer);
     this.#bytes = new Uint8Array(this.#view.buffer);
     this.#offsets = Array.from({length: 7}, (_, i) => this.#wasm.batch_buffer(i));
+    if (littleEndian) {
+      this.#data = new Float64Array(this.#view.buffer, this.#offsets[3], 8192);
+      this.#matrix = new Float64Array(this.#view.buffer, this.#offsets[5], 4096);
+    }
   }
 
   #handle(program) {
@@ -106,6 +113,10 @@ export class Batch {
 
   setData(values) {
     if (values.length > 8192) throw new BatchError(1);
+    if (this.#data && values instanceof Float64Array) {
+      this.#data.set(values);
+      return values.length;
+    }
     for (let i = 0; i < values.length; ++i) this.#view.setFloat64(this.#offsets[3] + 8 * i, values[i], true);
     return values.length;
   }
@@ -130,7 +141,9 @@ export class Batch {
   }
 
   output() {
-    return Float64Array.from({length: this.#wasm.batch_output_count()},
+    const count = this.#wasm.batch_output_count();
+    if (this.#matrix) return this.#matrix.slice(0, count);
+    return Float64Array.from({length:count},
       (_, i) => this.#view.getFloat64(this.#offsets[5] + 8 * i, true));
   }
 }
