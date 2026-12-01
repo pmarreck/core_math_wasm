@@ -5,7 +5,6 @@ Coverage: 4 of 193 inventoried upstream declarations selected; the other 189 rem
 
 ## First callable artifact
 
-- [x] Qualify selected kernels and true software FMA under nearest-even using independent MPFR hard cases on actual Wasm; directed rounding remains unsupported (context: docs/verification.md; done 2026-11-30 16:18 EST; commit 8089d9b).
 - [x] Define the import-free scalar ABI and exercise packaged artifacts in Node/V8 and Wasmtime with explicit coverage limits (context: docs/scalar-contract.md; done 2026-11-30 16:18 EST; commit 8089d9b).
 
 ## Proposed extensions
@@ -22,3 +21,4 @@ Coverage: 4 of 193 inventoried upstream declarations selected; the other 189 rem
 - [x] Select initial stack formats, execution ceilings and compiled handle contract. Answer: checked full-width i64 and f64, proposed guest limits, and runtime-only instance handles with typed positional parameters (context: docs/batch-runtime.md; done 2026-11-30 19:49 EST; commit cadf3d0).
 - [x] Implement bounded programs, small-matrix and SIMD paths, deterministic PRNG and CSPRNG curve words, with packaged-runtime tests (context: docs/batch-runtime.md; done 2026-11-30 19:49 EST; commit cadf3d0).
 - [x] Measure the compile pass, binding, execution, reuse, matrix SIMD and seeded RNG, retaining JSON and rendering Markdown through ./bm (context: docs/boundary-benchmark.md; done 2026-11-30 19:49 EST; commit cadf3d0).
+- [x] Type-check a Node consumer of the packaged Wasm runtime and benchmark equal workloads in native JS, direct Wasm and precompiled Wasm with JSON and Markdown reports (context: docs/boundary-benchmark.md; done 2026-11-30 19:57 EST; commit ebe5e9b).
