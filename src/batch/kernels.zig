@@ -100,6 +100,8 @@ extern fn cr_log2f16(u32) u32;
 extern fn cr_log10f16(u32) u32;
 extern fn cr_hypotf16(u32, u32) u32;
 extern fn cr_powf16(u32, u32) u32;
+extern fn cr_atan2f16(u32, u32) u32;
+extern fn cr_atan2pif16(u32, u32) u32;
 extern fn cr_asin_bf16(u32) u32;
 extern fn cr_acos_bf16(u32) u32;
 extern fn cr_atan_bf16(u32) u32;
@@ -117,9 +119,12 @@ extern fn cr_log2_bf16(u32) u32;
 extern fn cr_log10_bf16(u32) u32;
 extern fn cr_hypot_bf16(u32, u32) u32;
 extern fn cr_pow_bf16(u32, u32) u32;
+extern fn cr_atan2_bf16(u32, u32) u32;
+extern fn cr_atan2pi_bf16(u32, u32) u32;
 
 pub const log32 = cr_logf;
 pub const paired = sincos.evaluate;
+pub const pairedShort = sincos.evaluateShort;
 
 pub inline fn unaryBfloat16(op: p.Word, bits: u16) u16 {
     return @intCast(switch (op) {
@@ -167,6 +172,8 @@ pub inline fn binaryShort(format: short.Format, op: p.Word, a: u16, b: u16) u16 
     return @intCast(switch (op) {
         .hypot => if (format == .b16) cr_hypotf16(a, b) else cr_hypot_bf16(a, b),
         .pow => if (format == .b16) cr_powf16(a, b) else cr_pow_bf16(a, b),
+        .atan2, .atan2_nan => if (format == .b16) cr_atan2f16(a, b) else cr_atan2_bf16(a, b),
+        .atan2pi, .atan2pi_nan => if (format == .b16) cr_atan2pif16(a, b) else cr_atan2pi_bf16(a, b),
         else => unreachable,
     });
 }

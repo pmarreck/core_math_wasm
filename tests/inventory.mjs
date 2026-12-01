@@ -23,7 +23,8 @@ function checkSharedTables(owner, consumers, type, names) {
   }
 }
 checkSharedTables('cr_sinf16',['cr_tanf16'],'b32u32_u',['C2']);
-checkSharedTables('cr_sin_bf16',['cr_cos_bf16','cr_tan_bf16'],'float',['S1','C1','S2','C2']);
+checkSharedTables('cr_sinf16',['cr_sincosf16'],'b32u32_u',['S2','C2']);
+checkSharedTables('cr_sin_bf16',['cr_cos_bf16','cr_tan_bf16','cr_sincos_bf16'],'float',['S1','C1','S2','C2']);
 const rows = [];
 function walk(dir) {
   for (const entry of fs.readdirSync(dir, {withFileTypes:true})) {

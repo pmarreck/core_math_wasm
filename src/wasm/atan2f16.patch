@@ -1,0 +1,11 @@
+--- a/upstream/src/binary16/atan2/atan2f16.c
++++ b/upstream/src/binary16/atan2/atan2f16.c
+@@ -38 +37,0 @@
+-#include <math.h> // used only in perf.sh
+@@ -45 +43,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -252,4 +249,0 @@
+-// dummy function since GNU libc does not provide it
+-_Float16 atan2f16 (_Float16 y, _Float16 x) {
+-  return (_Float16) atan2f ((float) y, (float) x);
+-}

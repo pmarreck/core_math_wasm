@@ -1,0 +1,17 @@
+--- a/upstream/src/binaryb16/atan2pi/atan2pi_bf16.c
++++ b/upstream/src/binaryb16/atan2pi/atan2pi_bf16.c
+@@ -39 +38,0 @@
+-#include <math.h> // only used for performance tests
+@@ -46 +44,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -73 +71 @@
+-__bf16 cr_atan2pi_bf16(__bf16 yf16, __bf16 xf16){
++double cr_atan2pi_bf16(__bf16 yf16, __bf16 xf16){
+@@ -194 +192 @@
+-  __bf16 rf = r; // specific atan2pi_bf16
++  double rf = r; // specific atan2pi_bf16
+@@ -215,4 +212,0 @@
+-// dummy function since GNU libc does not provide it
+-__bf16 atan2pi_bf16 (__bf16 y, __bf16 x) {
+-  return (__bf16) (atan2f ((float) y, (float) x) / (float) M_PI);
+-}

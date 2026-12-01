@@ -217,6 +217,15 @@ Use `sinpi` and `cospi` for angles given as multiples of π.
 Binary16 and bfloat16 support `sqrt`, trig and inverse trig, `exp`,
 `log`, `hypot`, and `pow` on their typed float stacks. They also
 offer `cbrt`, `rsqrt`, `exp2`, `expm1`, `log1p`, `log2`, and `log10`.
+Both formats support paired `sincos`. Pass the binary16 encoding of 0.5
+radians and emit sine and cosine in that order.
+
+```sh
+./bin/linux-amd64/core-math-wasm 'b16 stacktypes {0} sincos f. f.' 0x3800
+# 0x37ac
+# 0x3b05
+```
+
 This program
 emits the square root of 4 and cosine of 0 as binary16 encodings.
 

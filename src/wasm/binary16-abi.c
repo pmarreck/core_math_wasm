@@ -37,3 +37,15 @@ CORE_MATH_BINARY16_UNARY(cr_log10f16)
 
 CORE_MATH_BINARY16_BINARY(cr_hypotf16)
 CORE_MATH_BINARY16_BINARY(cr_powf16)
+CORE_MATH_BINARY16_BINARY(cr_atan2f16)
+CORE_MATH_BINARY16_BINARY(cr_atan2pif16)
+
+extern void coremath_cr_sincosf16(__fp16, __fp16 *, __fp16 *);
+
+void cr_sincosf16(uint32_t bits, uint16_t *sine, uint16_t *cosine) {
+  const Binary16 input = {.bits = (uint16_t)bits};
+  Binary16 s, c;
+  coremath_cr_sincosf16(input.value, &s.value, &c.value);
+  *sine = s.bits;
+  *cosine = c.bits;
+}

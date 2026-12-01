@@ -117,5 +117,11 @@
   {"symbol":"cr_expm1_bf16","source":"src/binaryb16/expm1/expm1_bf16.c","mpfr":"expm1","precision":"binaryb16","wasmPatch":"src/wasm/expm1_bf16.patch"},
   {"symbol":"cr_log1p_bf16","source":"src/binaryb16/log1p/log1p_bf16.c","mpfr":"log1p","precision":"binaryb16","wasmPatch":"src/wasm/log1p_bf16.patch"},
   {"symbol":"cr_log2_bf16","source":"src/binaryb16/log2/log2_bf16.c","mpfr":"log2","precision":"binaryb16","wasmPatch":"src/wasm/log2_bf16.patch"},
-  {"symbol":"cr_log10_bf16","source":"src/binaryb16/log10/log10_bf16.c","mpfr":"log10","precision":"binaryb16","wasmPatch":"src/wasm/log10_bf16.patch"}
+  {"symbol":"cr_log10_bf16","source":"src/binaryb16/log10/log10_bf16.c","mpfr":"log10","precision":"binaryb16","wasmPatch":"src/wasm/log10_bf16.patch"},
+  {"symbol":"cr_sincosf16","source":"src/binary16/sincos/sincosf16.c","mpfr":"sincos","precision":"binary16","wasmPatch":"src/wasm/sincosf16.patch","results":2},
+  {"symbol":"cr_atan2f16","source":"src/binary16/atan2/atan2f16.c","mpfr":"atan2","precision":"binary16","wasmPatch":"src/wasm/atan2f16.patch","arity":2},
+  {"symbol":"cr_atan2pif16","source":"src/binary16/atan2pi/atan2pif16.c","mpfr":"atan2pi","precision":"binary16","wasmPatch":"src/wasm/atan2pif16.patch","arity":2},
+  {"symbol":"cr_sincos_bf16","source":"src/binaryb16/sincos/sincos_bf16.c","mpfr":"sincos","precision":"binaryb16","wasmPatch":"src/wasm/sincos_bf16.patch","results":2},
+  {"symbol":"cr_atan2_bf16","source":"src/binaryb16/atan2/atan2_bf16.c","mpfr":"atan2","precision":"binaryb16","wasmPatch":"src/wasm/atan2_bf16.patch","arity":2},
+  {"symbol":"cr_atan2pi_bf16","source":"src/binaryb16/atan2pi/atan2pi_bf16.c","mpfr":"atan2pi","precision":"binaryb16","wasmPatch":"src/wasm/atan2pi_bf16.patch","arity":2}
 ]

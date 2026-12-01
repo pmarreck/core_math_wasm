@@ -191,12 +191,15 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     });
                 },
                 .atan2, .atan2_nan, .atan2pi, .atan2pi_nan => {
-                    if (comptime Float != f64 and Float != f32) return .arg_type;
+                    if (is_wide) return .arg_type;
                     if (self.nf < 2) return .underflow;
                     self.nf -= 1;
                     const x = self.floats[self.nf];
                     const y = &self.floats[self.nf - 1];
-                    const result = kernels.binary(Float, op, y.*, x);
+                    const result = if (Float == u16)
+                        kernels.binaryShort(self.short_format, op, y.*, x)
+                    else
+                        kernels.binary(Float, op, y.*, x);
                     if (Float == f64 and std.math.isNan(result)) {
                         @branchHint(.unlikely);
                         if ((op == .atan2 or op == .atan2pi) and std.math.isFinite(y.*) and std.math.isFinite(x))
@@ -290,11 +293,15 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     top.* = self.fromNumber(result);
                 },
                 .sincos => {
-                    if (Float == u16 or is_wide) return .arg_type;
+                    if (is_wide) return .arg_type;
                     if (self.nf == 0) return .underflow;
                     if (self.nf == p.max_stack) return .overflow;
                     const cosine = &self.floats[self.nf - 1];
-                    kernels.paired(Float, cosine.*, &self.floats[self.nf], cosine);
+                    const sine = &self.floats[self.nf];
+                    if (Float == u16)
+                        kernels.pairedShort(self.short_format, cosine.*, sine, cosine)
+                    else
+                        kernels.paired(Float, cosine.*, sine, cosine);
                     self.nf += 1;
                 },
                 .fdup, .fdrop, .fswap => {

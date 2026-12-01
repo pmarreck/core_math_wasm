@@ -36,6 +36,8 @@ entry point or initialization call. Exported scalar functions are:
 | `cr_lgamma`, `cr_tgamma` | f64 | f64 | Log absolute gamma or gamma |
 | `cr_sinf16`, `cr_cosf16`, `cr_tanf16`, `cr_acosf16`, `cr_asinf16`, `cr_atanf16`, `cr_expf16`, `cr_logf16`, `cr_sqrtf16` | i32 with the binary16 encoding in the low 16 bits | i32 with an encoded binary16 | CORE-MATH binary16 kernels |
 | `cr_hypotf16`, `cr_powf16` | two i32 values with binary16 encodings in the low 16 bits | i32 with an encoded binary16 | CORE-MATH binary16 magnitude and power |
+| `cr_sincosf16`, `cr_sincos_bf16` | i32 encoded angle, i32 sine address, i32 cosine address | Writes two 16-bit encodings | Paired short-format sine and cosine |
+| `cm_sincos16_buffer` | none | i32 | Address of two aligned 16-bit result cells |
 | `cr_sqrt_bf16` | i32 with the bfloat16 encoding in the low 16 bits | i32 with an encoded bfloat16 | Equivalent Zig operations |
 | `cr_asin_bf16`, `cr_acos_bf16`, `cr_atan_bf16` | i32 with the bfloat16 encoding in the low 16 bits | i32 with an encoded bfloat16 | CORE-MATH bfloat16 inverse trig |
 | `cr_sin_bf16`, `cr_cos_bf16`, `cr_tan_bf16`, `cr_exp_bf16`, `cr_log_bf16` | i32 with the bfloat16 encoding in the low 16 bits | i32 with an encoded bfloat16 | CORE-MATH bfloat16 trig, exponential, and logarithm |
@@ -573,20 +575,20 @@ native C on 9,010 and 301,887 inputs.
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
 each function's input and output counts and whether it is selected. This
-increment selects 119 declarations, including every binary32 and binary64 kernel.
+increment selects 125 declarations, including every binary32 and binary64 kernel.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
-| binary16 | 43 | 18 |
-| bfloat16 | 43 | 18 |
+| binary16 | 43 | 21 |
+| bfloat16 | 43 | 21 |
 | binary32 | 42 | 42 |
 | binary64 | 41 | 41 |
 | binary80 | 8 | 0 |
 | binary128 | 16 | 0 |
 
 Use scalar WebAssembly parameters where they preserve the upstream type and
-signature. The remaining ABI work includes exact small-format bit transport,
-extended-precision value layout, and three more `sincos` kernels with two outputs.
+signature. Both 16-bit formats use exact bit transport. The remaining ABI work
+includes extended-precision value layout and the binary128 paired `sincos` kernel.
 Upstream's test harness classifies the other functions as 165 unary and 24
 binary kernels. Each function needs a source pin, an independent numerical
 oracle, and a packaged invocation at its declared precision.
@@ -599,6 +601,39 @@ in the low 16 bits of an i32 scalar, or use the selected b16 or bf16 batch
 stack. Reciprocal square root of negative zero returns negative infinity.
 The suite compares all 917,504 input encodings for these additions against
 the pinned native C and MPFR on six packaged Wasm builds.
+
+### Short-format geometry
+
+`cr_sincosf16(bits, offset, offset + 2)` and
+`cr_sincos_bf16(bits, offset, offset + 2)` write sine and cosine to adjacent
+two-byte little-endian cells. Use `cm_sincos16_buffer()` for storage owned by
+the instance. On a typed floating-point stack, `sincos f. f.` emits sine
+first and cosine second. `cr_atan2f16` and `cr_atan2_bf16` return radians.
+`cr_atan2pif16` and `cr_atan2pi_bf16` return multiples of π. Each quadrant
+function takes `y` before `x` and preserves 16-bit encoding at the ABI boundary.
+
+Both `sincos` outputs matched pinned native C and MPFR on every input encoding.
+The four quadrant kernels matched both references on 157,020 input pairs,
+including all pairings of signed zeros, infinities, and the other selected
+boundary encodings. These checks cover six packaged Wasm builds. The b16
+paired port shares two coefficient tables with sine, and the bf16 port
+shares four with sine, cosine, and tangent. The package checks these tables
+against the original upstream literals.
+
+One warmed thread computed both outputs for 16,384 encoded angles drawn
+from `[-π, π]`. Each path reads and returns short-format encodings. All
+three paths agreed for these angles. Medians are nanoseconds per pair.
+
+| Host and format | Paired Wasm | Separate Wasm calls | JS sine and cosine |
+| --- | ---: | ---: | ---: |
+| Linux amd64, binary16 | 40.3 | 45.7 | 53.4 |
+| Linux amd64, bfloat16 | 33.4 | 39.2 | 67.1 |
+| Apple M4 Max, binary16 | 24.7 | 27.6 | 32.7 |
+| Apple M4 Max, bfloat16 | 22.4 | 26.2 | 39.5 |
+
+Linux used Node 24.22.3 and Apple used Node 24.21.0. Each result is the
+median of three independent processes, each using twelve warmup rounds
+and sixteen measured rounds in rotating order.
 
 ### Port order
 

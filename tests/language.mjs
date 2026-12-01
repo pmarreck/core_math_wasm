@@ -231,7 +231,7 @@ assert.deepEqual(run(`bf16 stacktypes ${aboveTie} to_float f. -${aboveTie} to_fl
 assert.deepEqual(run('b16 stacktypes 0x7d42 0x8000 true fselect fdup f. f.'),
   [bits('b16',0x7d42), bits('b16',0x7d42)]);
 assert.deepEqual(run('bf16 stacktypes 0.0 sin32 f. 0.0 cos32 f.'), [bits('bf16',0), bits('bf16',0x3f80)]);
-run('b16 stacktypes 0.0 sincos f. f.', [], {}, 'arg_type');
+run('b80 stacktypes 0.0 sincos f. f.', [], {}, 'arg_type');
 assert.throws(() => batch.compile('b16 stacktypes 65520.0 f.'), err('syntax'));
 assert.throws(() => batch.compile('bf16 stacktypes 0x3f_0 f.'), err('syntax'));
 for (const kind of ['b16','bf16']) {

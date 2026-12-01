@@ -162,9 +162,9 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | `lgamma tgamma` | Float `x → result` at f32 or f64 precision. `lgamma` returns the log of absolute gamma |
 | `pow` | Float `base exponent → result` at the selected b16, bf16, f32, or f64 precision. An uncertified f64 result on finite valid input returns `unresolved_rounding` |
 | `compound` | Float `x y → (1 + x)^y` at f32 precision. An uncertified result on finite valid input returns `unresolved_rounding` |
-| `sincos` | Float `( radians -- cosine sine )` at f32 or f64 precision |
-| `atan2` | Float `y x → radians` at the selected f32 or f64 precision |
-| `atan2pi` | Float `y x → angle` in multiples of π at the selected f32 or f64 precision |
+| `sincos` | Float `( radians -- cosine sine )` at b16, bf16, f32, or f64 precision |
+| `atan2` | Float `y x → radians` at b16, bf16, f32, or f64 precision |
+| `atan2pi` | Float `y x → angle` in multiples of π at b16, bf16, f32, or f64 precision |
 | `repeat … end` | Pops one integer count and runs the body |
 | `dot` | Pops three integers and pushes one float |
 | `matmul` | Pops five integers and pushes the integer output element count |
@@ -274,8 +274,8 @@ in `f64` programs. `u32` draws from `prng_bits` and `csprng_bits` keep the
 low 32 bits. The current automatic SIMD pairing pass applies to `f64`.
 
 `sincos` leaves cosine below sine, so `f. f.` emits sine first. It uses the
-paired upstream kernel for both `f32` and `f64`. The selected precision
-also applies to `atan2` and `atan2pi`.
+paired upstream kernel for `b16`, `bf16`, `f32`, and `f64`. The
+selected precision also applies to `atan2` and `atan2pi`.
 
 Use `b16` for IEEE binary16, `bf16` for bfloat16, `b80` for extended
 binary80, or `b128` for IEEE binary128. The stack stores the exact encoding.

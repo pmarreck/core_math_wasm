@@ -1,0 +1,23 @@
+--- a/upstream/src/binaryb16/atan2/atan2_bf16.c
++++ b/upstream/src/binaryb16/atan2/atan2_bf16.c
+@@ -38 +37,0 @@
+-#include <math.h> // used only in perf.sh
+@@ -45 +43,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -72 +70 @@
+-static __bf16 // specific atan2_bf16: changed return type to __bf16
++static double // specific atan2_bf16: changed return type to __bf16
+@@ -94 +92 @@
+-  __bf16 res = t.f; // specific atan2_bf16
++  double res = t.f; // specific atan2_bf16
+@@ -103 +101 @@
+-__bf16 cr_atan2_bf16(__bf16 yf16, __bf16 xf16){
++double cr_atan2_bf16(__bf16 yf16, __bf16 xf16){
+@@ -233 +231 @@
+-  __bf16 rf = r; /* specific atan2_bf16: we round to __bf16 directly to
++  double rf = r; /* specific atan2_bf16: we round to __bf16 directly to
+@@ -245,4 +242,0 @@
+-// dummy function since GNU libc does not provide it
+-__bf16 atan2_bf16 (__bf16 y, __bf16 x) {
+-  return (__bf16) atan2f ((float) y, (float) x);
+-}

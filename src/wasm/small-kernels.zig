@@ -18,6 +18,8 @@ extern fn coremath_cr_log2_bf16(f32) f32;
 extern fn coremath_cr_log10_bf16(f32) f32;
 extern fn coremath_cr_hypot_bf16(f32, f32) f64;
 extern fn coremath_cr_pow_bf16(f32, f32) f64;
+extern fn coremath_cr_atan2_bf16(f32, f32) f64;
+extern fn coremath_cr_atan2pi_bf16(f32, f32) f64;
 
 // The upstream short-format square roots widen exactly to f32, take sqrtf,
 // then round once to the selected destination format.
@@ -73,6 +75,14 @@ export fn cr_hypot_bf16(x: u32, y: u32) u32 {
 
 export fn cr_pow_bf16(base: u32, exponent: u32) u32 {
     return bfloat.fromFloat(coremath_cr_pow_bf16(bfloat.toF32(@truncate(base)), bfloat.toF32(@truncate(exponent))));
+}
+
+export fn cr_atan2_bf16(y: u32, x: u32) u32 {
+    return bfloat.fromFloat(coremath_cr_atan2_bf16(bfloat.toF32(@truncate(y)), bfloat.toF32(@truncate(x))));
+}
+
+export fn cr_atan2pi_bf16(y: u32, x: u32) u32 {
+    return bfloat.fromFloat(coremath_cr_atan2pi_bf16(bfloat.toF32(@truncate(y)), bfloat.toF32(@truncate(x))));
 }
 
 export fn cr_cbrt_bf16(bits: u32) u32 {

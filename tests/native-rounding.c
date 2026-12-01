@@ -6,8 +6,10 @@
 
 #define KERNEL16(symbol) extern _Float16 symbol(_Float16);
 #define KERNEL16_BINARY(symbol) extern _Float16 symbol(_Float16, _Float16);
+#define KERNEL16_PAIR(symbol) extern void symbol(_Float16, _Float16 *, _Float16 *);
 #define KERNELBF16(symbol) extern __bf16 symbol(__bf16);
 #define KERNELBF16_BINARY(symbol) extern __bf16 symbol(__bf16, __bf16);
+#define KERNELBF16_PAIR(symbol) extern void symbol(__bf16, __bf16 *, __bf16 *);
 #define KERNEL32(symbol) extern float symbol(float);
 #define KERNEL32_BINARY(symbol) extern float symbol(float, float);
 #define KERNEL32_PAIR(symbol) extern void symbol(float, float *, float *);
@@ -17,8 +19,10 @@
 #include "kernels.h"
 #undef KERNEL16
 #undef KERNEL16_BINARY
+#undef KERNEL16_PAIR
 #undef KERNELBF16
 #undef KERNELBF16_BINARY
+#undef KERNELBF16_PAIR
 #undef KERNEL32
 #undef KERNEL32_BINARY
 #undef KERNEL32_PAIR
@@ -36,8 +40,10 @@ static const struct {
   union {
     _Float16 (*unary16)(_Float16);
     _Float16 (*binary16)(_Float16, _Float16);
+    void (*pair16)(_Float16, _Float16 *, _Float16 *);
     __bf16 (*unary_bf16)(__bf16);
     __bf16 (*binary_bf16)(__bf16, __bf16);
+    void (*pair_bf16)(__bf16, __bf16 *, __bf16 *);
     float (*unary32)(float);
     float (*binary32)(float, float);
     void (*pair32)(float, float *, float *);
@@ -48,8 +54,10 @@ static const struct {
 } kernels[] = {
 #define KERNEL16(symbol) {#symbol, binary16, 2, 2, {.unary16 = symbol}},
 #define KERNEL16_BINARY(symbol) {#symbol, binary16, 4, 2, {.binary16 = symbol}},
+#define KERNEL16_PAIR(symbol) {#symbol, binary16, 2, 4, {.pair16 = symbol}},
 #define KERNELBF16(symbol) {#symbol, bfloat16, 2, 2, {.unary_bf16 = symbol}},
 #define KERNELBF16_BINARY(symbol) {#symbol, bfloat16, 4, 2, {.binary_bf16 = symbol}},
+#define KERNELBF16_PAIR(symbol) {#symbol, bfloat16, 2, 4, {.pair_bf16 = symbol}},
 #define KERNEL32(symbol) {#symbol, binary32, 4, 4, {.unary32 = symbol}},
 #define KERNEL32_BINARY(symbol) {#symbol, binary32, 8, 4, {.binary32 = symbol}},
 #define KERNEL32_PAIR(symbol) {#symbol, binary32, 4, 8, {.pair32 = symbol}},
@@ -59,8 +67,10 @@ static const struct {
 #include "kernels.h"
 #undef KERNEL16
 #undef KERNEL16_BINARY
+#undef KERNEL16_PAIR
 #undef KERNELBF16
 #undef KERNELBF16_BINARY
+#undef KERNELBF16_PAIR
 #undef KERNEL32
 #undef KERNEL32_BINARY
 #undef KERNEL32_PAIR
@@ -109,19 +119,25 @@ int main(int argc, char **argv) {
   while ((count = fread(bytes, 1, input_size, stdin)) == input_size) {
     uint64_t result[2];
     if (format == binary16) {
-      union { uint16_t bits; _Float16 value; } cell = {.bits = (uint16_t)read_bits(bytes,2)};
-      if (input_size == 4) {
-        const union { uint16_t bits; _Float16 value; } rhs = {.bits = (uint16_t)read_bits(bytes + 2,2)};
+      typedef union { uint16_t bits; _Float16 value; } Cell;
+      Cell cell = {.bits = (uint16_t)read_bits(bytes,2)}, cosine = {.bits = 0};
+      if (output_size == 4) {
+        kernels[kernel].call.pair16(cell.value, &cell.value, &cosine.value);
+      } else if (input_size == 4) {
+        const Cell rhs = {.bits = (uint16_t)read_bits(bytes + 2,2)};
         cell.value = kernels[kernel].call.binary16(cell.value, rhs.value);
       } else cell.value = kernels[kernel].call.unary16(cell.value);
-      result[0] = cell.bits;
+      result[0] = cell.bits | ((uint64_t)cosine.bits << 16);
     } else if (format == bfloat16) {
-      union { uint16_t bits; __bf16 value; } cell = {.bits = (uint16_t)read_bits(bytes,2)};
-      if (input_size == 4) {
-        const union { uint16_t bits; __bf16 value; } rhs = {.bits = (uint16_t)read_bits(bytes + 2,2)};
+      typedef union { uint16_t bits; __bf16 value; } Cell;
+      Cell cell = {.bits = (uint16_t)read_bits(bytes,2)}, cosine = {.bits = 0};
+      if (output_size == 4) {
+        kernels[kernel].call.pair_bf16(cell.value, &cell.value, &cosine.value);
+      } else if (input_size == 4) {
+        const Cell rhs = {.bits = (uint16_t)read_bits(bytes + 2,2)};
         cell.value = kernels[kernel].call.binary_bf16(cell.value, rhs.value);
       } else cell.value = kernels[kernel].call.unary_bf16(cell.value);
-      result[0] = cell.bits;
+      result[0] = cell.bits | ((uint64_t)cosine.bits << 16);
     } else if (format == binary32) {
       uint32_t bits = (uint32_t)read_bits(bytes, 4);
       uint32_t second_bits = 0;

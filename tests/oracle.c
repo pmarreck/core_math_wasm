@@ -378,7 +378,8 @@ int main(int argc, char **argv) {
   if (argc == 4 && !strcmp(argv[1], "--short-unary")) return short_unary_vectors(argv[2], unary_function(argv[3]));
   if (argc == 4 && !strcmp(argv[1], "--short-binary")) {
     const binary operation = !strcmp(argv[3], "hypot") ? mpfr_hypot :
-      !strcmp(argv[3], "pow") ? mpfr_pow : NULL;
+      !strcmp(argv[3], "pow") ? mpfr_pow : !strcmp(argv[3], "atan2") ? mpfr_atan2 :
+      !strcmp(argv[3], "atan2pi") ? mpfr_atan2pi : NULL;
     return short_binary_vectors(argv[2], operation);
   }
   if (argc == 5 && !strcmp(argv[1], "--shaped32")) return shaped32(argv[2], argv[3], !strcmp(argv[4], "full"));

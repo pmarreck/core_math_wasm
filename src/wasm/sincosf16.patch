@@ -1,0 +1,20 @@
+--- a/upstream/src/binary16/sincos/sincosf16.c
++++ b/upstream/src/binary16/sincos/sincosf16.c
+@@ -31 +30,0 @@
+-#include <math.h> // only used during performance tests
+@@ -38 +36,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -1088 +1086,2 @@
+-static const b32u32_u S2[] = {
++#define S2 cm_binary16_sine_s2
++__attribute__((weak)) const b32u32_u S2[] = {
+@@ -1602 +1601,2 @@
+-static const b32u32_u C2[] = {
++#define C2 cm_b16_trig_cos_fine
++__attribute__((weak)) const b32u32_u C2[] = {
+@@ -2091,5 +2090,0 @@
+-// dummy function since GNU libc does not provide it
+-void sincosf16 (_Float16 x, _Float16 *s, _Float16 *c) {
+-  *s = sinf ((float) x);
+-  *c = cosf ((float) x);
+-}
