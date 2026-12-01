@@ -112,7 +112,7 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | `prng_bits csprng_bits` | Push one i64 draw |
 | `prng csprng` and curve words | Push one f64 draw |
 
-Integer arithmetic reports overflow and division by zero. `div` truncates
+Integer arithmetic reports overflow and division by zero. By default `div` truncates
 toward zero, so `5 2 div` returns `2` and `-5 2 div` returns `-2`. `fdiv`
 uses Wasm nearest-even IEEE floating-point arithmetic, so `5.0 2.0 fdiv`
 returns `2.5`. There is no implicit conversion between stacks. If the two
@@ -120,8 +120,8 @@ operands are on the float stack, `div` reports `underflow` when the integer
 stack has fewer than two cells.
 
 `to_float` moves an i64 to the float stack and can round. `to_int` moves an
-f64 to the integer stack, truncates toward zero, and rejects values outside the
-signed range and nonfinite inputs. A word ending in `32` explicitly demotes
+f64 to the integer stack, truncates toward zero by default, and rejects values
+outside the signed range and nonfinite inputs. A word ending in `32` explicitly demotes
 its argument to binary32, calls the upstream kernel and promotes the result
 to f64.
 
@@ -141,6 +141,35 @@ the i64 payloads for `5` and `2`. The result kind is `1` and the result bits
 are `0x0000000000000002`. Compile `$0 $1 fdiv` with kinds `[2, 2]` and bind
 the f64 payloads for `5.0` and `2.0`. The result kind is `2` and the result
 bits are `0x4004000000000000`, the IEEE representation of `2.5`.
+
+### Configuring integer rounding
+
+Start a program with `integer_rounding MODE` to select how `div` and
+`to_int` round. The compiler resolves those two words when compiling the
+program. The resulting worker template carries the selected instructions,
+and each run executes them with the same semantics. This applies to integer
+results. Floating-point arithmetic and CORE-MATH calls still use the
+[Wasm floating-point contract](scalar-contract.md#abi-and-numeric-contract).
+
+| Mode | Integer result of `5 / 2` | `-5 / 2` | `7 / 2` |
+| --- | ---: | ---: | ---: |
+| `toward_zero` (default) | 2 | -2 | 3 |
+| `floor` | 2 | -3 | 3 |
+| `ceil` | 3 | -2 | 4 |
+| `nearest_even` (bankers' rounding) | 2 | -2 | 4 |
+
+```sh
+./bin/linux-amd64/core-math-wasm 'integer_rounding nearest_even {0} {1} div' 7 2
+# 4
+./bin/linux-amd64/core-math-wasm 'integer_rounding floor {0} to_int' -2.5
+# -3
+```
+
+Use `div_floor`, `div_ceil`, `div_nearest_even`, `to_int_floor`, `to_int_ceil`,
+or `to_int_nearest_even` to name a rule at the individual operation. Division
+uses the exact i64 operands throughout. The default `div` path uses a
+truncating divide. The other modes can also examine the remainder. Rounding
+selection leaves the cell types, stack limits and work budget in place.
 
 ## Limits and termination
 
@@ -207,7 +236,8 @@ change the answer.
 ## Seeded random words
 
 The generator and curve contracts below define replay version 1. Each run
-initializes its own streams lazily. `seed` and `stream` are u64
+initializes its own streams lazily. Draws advance guest-local state, which
+ends with that run. The CLI starts a new run on every invocation. `seed` and `stream` are u64
 bit patterns represented by JavaScript BigInts. Use a stable logical work ID
 as the stream number to reproduce a run independently of worker scheduling.
 

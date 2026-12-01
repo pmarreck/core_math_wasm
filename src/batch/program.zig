@@ -72,6 +72,37 @@ pub const Word = enum(u8) {
     csprng_beta22,
     prng_exp,
     csprng_exp,
+    div_floor,
+    div_ceil,
+    div_nearest_even,
+    to_int_floor,
+    to_int_ceil,
+    to_int_nearest_even,
+};
+
+const IntegerRounding = enum {
+    toward_zero,
+    floor,
+    ceil,
+    nearest_even,
+
+    fn resolve(self: IntegerRounding, word: Word) Word {
+        return switch (word) {
+            .div => switch (self) {
+                .toward_zero => .div,
+                .floor => .div_floor,
+                .ceil => .div_ceil,
+                .nearest_even => .div_nearest_even,
+            },
+            .to_int => switch (self) {
+                .toward_zero => .to_int,
+                .floor => .to_int_floor,
+                .ceil => .to_int_ceil,
+                .nearest_even => .to_int_nearest_even,
+            },
+            else => word,
+        };
+    }
 };
 
 pub const Instruction = union(enum) {
@@ -104,6 +135,12 @@ pub const Program = struct {
             };
         }
         var tokens = std.mem.tokenizeAny(u8, source, " \t\r\n");
+        const first = tokens.peek() orelse return .syntax;
+        const rounding: IntegerRounding = if (std.mem.eql(u8, first, "integer_rounding")) blk: {
+            _ = tokens.next();
+            const mode = tokens.next() orelse return .syntax;
+            break :blk std.meta.stringToEnum(IntegerRounding, mode) orelse return .syntax;
+        } else .toward_zero;
         var blocks: [max_depth]u16 = undefined;
         var depth: usize = 0;
         while (tokens.next()) |token| {
@@ -123,7 +160,7 @@ pub const Program = struct {
                 const index = decimal(u8, token[1..]) orelse return .syntax;
                 if (index >= self.arity) return .arity;
                 break :blk .{ .param = index };
-            } else if (std.meta.stringToEnum(Word, token)) |word| .{ .word = word } else blk: {
+            } else if (std.meta.stringToEnum(Word, token)) |word| .{ .word = rounding.resolve(word) } else blk: {
                 if (token.len > 64) return .syntax;
                 var digits = token;
                 if (digits[0] == '-' or digits[0] == '+') digits = digits[1..];

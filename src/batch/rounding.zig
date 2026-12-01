@@ -1,0 +1,35 @@
+const p = @import("program.zig");
+
+// The caller checks zero divisors and minInt / -1 before either operation.
+pub fn divide(a: i64, b: i64, op: p.Word) i64 {
+    const quotient = @divTrunc(a, b);
+    const remainder = @rem(a, b);
+    if (remainder == 0) return quotient;
+    const negative = (a < 0) != (b < 0);
+    return switch (op) {
+        .div_floor => if (negative) quotient - 1 else quotient,
+        .div_ceil => if (negative) quotient else quotient + 1,
+        .div_nearest_even => blk: {
+            const distance = @abs(remainder);
+            // Compare distance to the other integer without doubling and
+            // overflowing a signed i64 for the largest divisors.
+            const other = @abs(b) - distance;
+            if (distance < other or (distance == other and quotient & 1 == 0)) break :blk quotient;
+            break :blk if (negative) quotient - 1 else quotient + 1;
+        },
+        else => unreachable,
+    };
+}
+
+// The caller has established a finite value within the signed i64 range.
+pub fn nearestEven(n: f64) i64 {
+    @setFloatMode(.strict);
+    const lower = @floor(n);
+    const integer: i64 = @intFromFloat(lower);
+    if (n == lower) return integer;
+    // If n has a fractional bit, the half-integer between its two adjacent
+    // integers is representable as f64.
+    const halfway = lower + 0.5;
+    if (n < halfway or (n == halfway and integer & 1 == 0)) return integer;
+    return integer + 1;
+}

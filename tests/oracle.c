@@ -8,6 +8,7 @@
 #include <ctype.h>
 
 static mpfr_t a, b, c, lo, hi;
+static mpfr_rnd_t scalar_rounding = MPFR_RNDN;
 typedef int (*unary)(mpfr_ptr, mpfr_srcptr, mpfr_rnd_t);
 static uint64_t state = UINT64_C(0x63db128ea7819fc5);
 static uint64_t next(void) {
@@ -20,13 +21,34 @@ static uint64_t bits64(double x) { uint64_t u; memcpy(&u, &x, 8); return u; }
 static double float64(uint64_t u) { double x; memcpy(&x, &u, 8); return x; }
 static int nan32(uint32_t u) { return (u & 0x7fffffff) > 0x7f800000; }
 static void scalar(const char *name, unary f, uint32_t u) {
-  mpfr_set_flt(a, float32(u), MPFR_RNDN);
-  f(lo, a, MPFR_RNDD); f(hi, a, MPFR_RNDU);
-  uint32_t l = bits32(mpfr_get_flt(lo, MPFR_RNDN));
-  uint32_t h = bits32(mpfr_get_flt(hi, MPFR_RNDN));
-  if (l != h && !(nan32(l) && nan32(h))) {
-    fprintf(stderr, "MPFR interval undecided: %s %08x\n", name, u);
-    exit(2);
+  float x = float32(u);
+  // For finite |x| > 128, exp(±128) already rounds to the same binary32
+  // result in every direction. Avoid MPFR's own exponent limits there.
+  if (f == mpfr_exp && (u & 0x7fffffff) < 0x7f800000) {
+    if (x > 128.0f) x = 128.0f;
+    if (x < -128.0f) x = -128.0f;
+  }
+  mpfr_set_flt(a, x, MPFR_RNDN);
+  mpfr_prec_t precision = 256;
+  uint32_t l, h;
+  for (;;) {
+    f(lo, a, MPFR_RNDD); f(hi, a, MPFR_RNDU);
+    l = bits32(mpfr_get_flt(lo, scalar_rounding));
+    h = bits32(mpfr_get_flt(hi, scalar_rounding));
+    if (l == h || (nan32(l) && nan32(h))) break;
+    if (precision == 4096) {
+      fprintf(stderr, "MPFR interval undecided: %s %08x\n", name, u);
+      exit(2);
+    }
+    // E.g. sin of a tiny subnormal is strictly below the input, but a
+    // short upper enclosure can still touch that exact binary32 boundary.
+    precision *= 2;
+    mpfr_set_prec(lo, precision);
+    mpfr_set_prec(hi, precision);
+  }
+  if (precision != 256) {
+    mpfr_set_prec(lo, 256);
+    mpfr_set_prec(hi, 256);
   }
   printf("%s %08x %08x\n", name, u, l);
 }
@@ -76,13 +98,24 @@ static void source_cases(const char *root, const char *path, const char *name, u
   if (!count) { fputs("No upstream hexadecimal cases found\n", stderr); exit(2); }
 }
 int main(int argc, char **argv) {
+  const int scalar_only = argc > 2 && !strcmp(argv[1], "--round-scalar");
+  if (scalar_only) {
+    if (!strcmp(argv[2], "nearest_even")) scalar_rounding = MPFR_RNDN;
+    else if (!strcmp(argv[2], "downward")) scalar_rounding = MPFR_RNDD;
+    else if (!strcmp(argv[2], "upward")) scalar_rounding = MPFR_RNDU;
+    else if (!strcmp(argv[2], "toward_zero")) scalar_rounding = MPFR_RNDZ;
+    else return 2;
+    argc -= 2;
+    argv += 2;
+  }
   if (argc < 5 || (argc - 2) % 3) return 2;
-  mpfr_inits2(4608, a, b, c, lo, hi, (mpfr_ptr)0);
-  /* Narrow interval calculations are faster; FMA restores exact precision below. */
-  mpfr_set_prec(lo, 256); mpfr_set_prec(hi, 256);
+  /* Binary32 inputs are exact with 24 bits. The interval endpoints carry
+     the extra precision needed to certify rounding. */
+  mpfr_init2(a, 24);
+  mpfr_inits2(256, lo, hi, (mpfr_ptr)0);
   const uint32_t edges[] = {0,1,2,0x7fffff,0x800000,0x800001,0x3f000000,
     0x3f7fffff,0x3f800000,0x3f800001,0x40000000,0x7f7fffff,0x7f800000,
-    0x7fc00000,0x7f800001,0x42b17218,0xc2ce8ec0,0x33000000,0x39800000};
+    0x7fc00000,0x7f800001,0x42b17218,0xc2ce8ec0,0x30800000,0x33000000,0x39800000};
   for (int i = 2; i < argc; i += 3) {
     unary f = !strcmp(argv[i+1], "sin") ? mpfr_sin :
       !strcmp(argv[i+1], "cos") ? mpfr_cos :
@@ -97,6 +130,15 @@ int main(int argc, char **argv) {
     source_cases(argv[1], argv[i+2], argv[i], f);
     for (int j = 0; j < 4096; ++j) scalar(argv[i], f, next());
   }
+  if (scalar_only) {
+    mpfr_clears(a,lo,hi,(mpfr_ptr)0);
+    mpfr_free_cache();
+    return ferror(stdout) ? 2 : 0;
+  }
+  /* A binary64 operand is exact at 53 bits. Only the result needs the
+     full non-overlapping binary64 exponent span. */
+  mpfr_set_prec(a, 53);
+  mpfr_inits2(53, b, c, (mpfr_ptr)0);
   mpfr_set_prec(lo, 4608);
   const uint64_t edge64[] = {0, UINT64_C(0x8000000000000000),1,
     UINT64_C(0x8000000000000001),UINT64_C(0xfffffffffffff),UINT64_C(0x10000000000000),

@@ -122,4 +122,12 @@ try {
 } finally {
   await loops.close();
 }
+
+const bankers = await TemplatePool.create(simd.module, 'integer_rounding nearest_even $0 $1 div', ['i64', 'i64'], {workers:2});
+try {
+  const jobs = [{args:[7n, 2n]}, {args:[-7n, 2n]}, {args:[9n, 2n]}];
+  assert.deepEqual(await bankers.run(jobs), [value(4n), value(-4n), value(4n)]);
+} finally {
+  await bankers.close();
+}
 console.log('Compiled template validation, ordered worker results, and job isolation agree');

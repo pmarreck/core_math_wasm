@@ -2,6 +2,7 @@ const std = @import("std");
 const p = @import("program.zig");
 const matrix = @import("matrix.zig");
 const random = @import("random.zig");
+const rounding = @import("rounding.zig");
 
 extern fn cr_sinf(f32) f32;
 extern fn cr_cosf(f32) f32;
@@ -136,24 +137,26 @@ const Machine = struct {
     fn word(self: *Machine, op: p.Word) p.Status {
         @setFloatMode(.strict);
         switch (op) {
-            .add, .sub, .mul, .div => {
+            .add, .sub, .mul => {
                 if (self.ni < 2) return .underflow;
                 const b = self.popInt();
                 const a = &self.ints[self.ni - 1];
-                if (op == .div) {
-                    if (b == 0) return .divide_zero;
-                    if (a.* == std.math.minInt(i64) and b == -1) return .overflow;
-                    a.* = @divTrunc(a.*, b);
-                } else {
-                    const checked = switch (op) {
-                        .add => @addWithOverflow(a.*, b),
-                        .sub => @subWithOverflow(a.*, b),
-                        .mul => @mulWithOverflow(a.*, b),
-                        else => unreachable,
-                    };
-                    if (checked[1] != 0) return .overflow;
-                    a.* = checked[0];
-                }
+                const checked = switch (op) {
+                    .add => @addWithOverflow(a.*, b),
+                    .sub => @subWithOverflow(a.*, b),
+                    .mul => @mulWithOverflow(a.*, b),
+                    else => unreachable,
+                };
+                if (checked[1] != 0) return .overflow;
+                a.* = checked[0];
+            },
+            .div, .div_floor, .div_ceil, .div_nearest_even => {
+                if (self.ni < 2) return .underflow;
+                const b = self.popInt();
+                const a = &self.ints[self.ni - 1];
+                if (b == 0) return .divide_zero;
+                if (a.* == std.math.minInt(i64) and b == -1) return .overflow;
+                a.* = if (op == .div) @divTrunc(a.*, b) else rounding.divide(a.*, b, op);
             },
             .dup, .drop, .swap => {
                 if (self.ni < (if (op == .swap) @as(usize, 2) else 1)) return .underflow;
@@ -192,12 +195,19 @@ const Machine = struct {
                 if (self.ni == 0) return .underflow;
                 return self.push(.{ .float = @floatFromInt(self.popInt()) });
             },
-            .to_int => {
+            .to_int, .to_int_floor, .to_int_ceil, .to_int_nearest_even => {
                 if (self.nf == 0) return .underflow;
                 self.nf -= 1;
                 const n = self.floats[self.nf];
                 if (!(n >= -0x1p63 and n < 0x1p63)) return .conversion;
-                return self.push(.{ .int = @intFromFloat(n) });
+                const value: i64 = switch (op) {
+                    .to_int => @intFromFloat(n),
+                    .to_int_floor => @intFromFloat(@floor(n)),
+                    .to_int_ceil => @intFromFloat(@ceil(n)),
+                    .to_int_nearest_even => rounding.nearestEven(n),
+                    else => unreachable,
+                };
+                return self.push(.{ .int = value });
             },
             .sin32, .cos32, .exp32, .log32 => {
                 if (self.nf == 0) return .underflow;

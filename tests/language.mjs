@@ -52,6 +52,28 @@ assert.equal(run('0 4 repeat 3 repeat 1 add end end'), 12n);
 assert.equal(run('4 0 repeat drop drop end'), 4n);
 assert.equal(run('8 7 dup mul swap add'), 57n);
 assert.equal(run('-17 4 div'), -4n);
+for (const [mode, positive, negative, tie] of [
+  ['toward_zero', 2n, -2n, 3n], ['floor', 2n, -3n, 3n],
+  ['ceil', 3n, -2n, 4n], ['nearest_even', 2n, -2n, 4n],
+]) {
+  const prefix = `integer_rounding ${mode}`;
+  for (const [numerator, denominator, expected] of [[5n, 2n, positive], [5n, -2n, negative], [7n, 2n, tie]]) {
+    assert.equal(run(`${prefix} $0 $1 div`, [numerator, denominator]), expected);
+    assert.equal(run(`${prefix} $0 to_int`, [Number(numerator) / Number(denominator)]), expected);
+  }
+  run(`${prefix} 1 0 div`, [], {}, 'divide_zero');
+  run(`${prefix} -9223372036854775808 -1 div`, [], {}, 'overflow');
+  for (const invalid of [2 ** 63, Infinity, NaN]) run(`${prefix} $0 to_int`, [invalid], {}, 'conversion');
+}
+assert.equal(run('1 -9223372036854775808 div_floor'), -1n);
+assert.equal(run('9223372036854775807 -9223372036854775808 div_nearest_even'), -1n);
+assert.equal(run('-4611686018427387904 -9223372036854775808 div_nearest_even'), 0n);
+assert.equal(run('9223372036854775807 2 div_nearest_even'), 4611686018427387904n);
+assert.equal(run('4503599627370495.5 to_int_nearest_even'), 4503599627370496n);
+assert.equal(run('-4503599627370495.5 to_int_nearest_even'), -4503599627370496n);
+assert.equal(run('2.5000000000000004 to_int_nearest_even'), 3n);
+assert.equal(run('-2.4999999999999996 to_int_nearest_even'), -2n);
+assert.equal(run('integer_rounding floor 2.25 to_int_ceil'), 3n);
 assert.equal(run('9223372036854775807'), 9223372036854775807n);
 assert.equal(run('-9223372036854775808'), -9223372036854775808n);
 assert.equal(run('3 to_float 1.5 fdup fadd fmul'), 9);
@@ -78,7 +100,8 @@ for (const [source, status] of [
 for (const [source, status] of [
   ['', 'syntax'], ['end', 'syntax'], ['1 repeat', 'syntax'], ['blah', 'syntax'],
   ['2.1.1', 'syntax'], ['1e999', 'syntax'], ['0x10', 'syntax'], ['1\0', 'syntax'],
-  ['+9223372036854775808', 'syntax'], ['$0', 'arity'],
+  ['+9223372036854775808', 'syntax'], ['$0', 'arity'], ['integer_rounding', 'syntax'],
+  ['integer_rounding bankers 5 2 div', 'syntax'], ['1 integer_rounding ceil', 'syntax'],
   ['repeat '.repeat(17) + 'end '.repeat(17), 'nesting'],
   ['1 '.repeat(4097), 'instruction_limit'], [' '.repeat(65537), 'input_limit'],
 ]) assert.throws(() => batch.compile(source), err(status));

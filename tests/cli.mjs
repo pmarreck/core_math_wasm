@@ -27,6 +27,7 @@ assert.match(success(['--about']), /^core-math-wasm \d+\.\d+\.\d+ — .+; PF=lin
 assert.match(success(['-V']), /^\d+\.\d+\.\d+\n$/);
 assert.equal(success(['0 {0} repeat {1} add end', '7', '-9']), '-63\n');
 assert.equal(success(['{1} {0} sub', '12', '31']), '19\n');
+assert.equal(success(['integer_rounding nearest_even {0} {1} div', '-7', '2']), '-4\n');
 assert.equal(success(['--', '{} {} fadd', '-0.125', '1e0']), '0.875\n');
 assert.equal(success(['-', '-9223372036854775808', '--json'], '{0}\n'),
   '{"kind":"i64","value":"-9223372036854775808","output":[]}\n');

@@ -16,6 +16,10 @@ call. Reduced host-boundary overhead is a hypothesis to measure.
   the numerical algorithms.
 - Investigate fused multiply-add explicitly. Preserve true FMA semantics where
   the kernels require them; separate multiply and add are not interchangeable.
+- Make repeatable numerical behavior across hosts a product goal. Qualify the
+  standalone Wasm artifact against an explicitly configured, pinned native
+  CORE-MATH reference. Keep slower numerical modes opt-in and offer
+  nearest-even rounding for integer results.
 - Batching uses a small Forth-like language. Include row-major matrix operations
   with fast paths for common 2D and 3D workloads. Look for SIMD opportunities
   and measure their effect. Speed is a product requirement.
@@ -57,7 +61,7 @@ claiming a performance improvement.
 ## Open design choices
 
 Wider scalar precision and function coverage, additional integer cell formats,
-and additional distribution algorithms remain open. The first batching
+ball arithmetic, and additional distribution algorithms remain open. The first batching
 contract and numerical limits are recorded in
 [the runtime reference](docs/batch-runtime.md).
 

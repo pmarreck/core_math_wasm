@@ -8,6 +8,7 @@ const help = `Usage: core-math-wasm [OPTIONS] 'PROGRAM' [ARG ...]
 Run a bounded Forth-like CORE-MATH program. Separate instructions with spaces.
 Use {0}, {1}, ... to select zero-based arguments, or {} for successive arguments.
 Integers are signed i64. A decimal point or exponent selects f64.
+Start with integer_rounding nearest_even to round integer results to even on ties.
 Use - as PROGRAM to read the program from stdin.
 
   -h, --help                Show this help

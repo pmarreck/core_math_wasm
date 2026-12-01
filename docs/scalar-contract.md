@@ -64,21 +64,47 @@ to the same result under each C mode. The packaged Wasm result is `0x30800000`.
 | Upward | `0x30800000` | `0x30800000` |
 | Toward zero | `0x307fffff` | `0x307fffff` |
 
-The proposed exact-compatibility target is a named native reference build.
-Pin the upstream revision, platform, compiler, flags, libc and floating-point
-environment. Accept binary32 operands as raw bits, make the rounding direction
-explicit, and return the result bits from the actual C call. Define exception
-flags and `errno` separately if they become part of the API. A native companion
-can provide those results by calling the reference kernels directly. It needs
-a native build for each supported platform. The existing Wasm benchmarks apply
-to the portable Wasm artifact.
+The compatibility target is standalone Wasm. The `native-reference` Nix
+package builds the selected, unchanged C sources for Linux amd64 using the
+pinned toolchain and C library. It takes raw little-endian binary32 operands
+on stdin and emits the native result bits on stdout. Its first argument
+selects the hardware rounding direction with `fesetround`. Its second
+argument names the kernel. For example:
 
-If the exact profile must be self-contained Wasm, qualify nearest-even result
-parity against that reference for every binary32 input in the promised domain
-of each export. Specify NaN handling at the ABI before claiming bitwise parity.
-Directed modes in standalone Wasm would require software rounding and separate
-qualification. The current MPFR suite establishes nearest-even correctness for
-its tested cases.
+```sh
+nix build .#native-reference --out-link .nix-out/native-reference
+printf '\x00\x00\x80\x30' | \
+  .nix-out/native-reference/bin/core-math-native-reference downward cr_sinf | od -An -tx1
+# ff ff 7f 30
+```
+
+`./test` compares the native reference to independent directed MPFR intervals
+in all four C modes. It also compares Wasm to the reference at nearest-even.
+The tests compare NaNs by classification and other results by bits. This
+qualifies a finite corpus. An exact result guarantee needs the full promised
+binary32 input domain and explicit NaN handling. Exception flags and `errno`
+are separate observables.
+
+A future opt-in `fesetround`-style Wasm mode needs software support within
+the artifact. Its qualification must include rounding-sensitive intermediates,
+FMA, final conversion, and exceptional values. Keep the current Wasm path
+available and measure the opt-in mode separately. The native reference remains
+a verification tool outside the Wasm dependency graph.
+
+### Ball arithmetic design
+
+A candidate ball cell stores one midpoint and a nonnegative radius bounding
+the total error. The radius includes propagated input uncertainty and rounding
+error from the current operation. An opt-in executor can attach a parallel
+radius stack to the floating-point stack, keeping each radius with its value
+through stack operations and matrix results. Exact integer cells keep their
+existing representation. [FLINT error propagation](https://fredrikj.net/fdoc/html/algorithms/ball-arithmetic/error-propagation.html).
+
+For rounding a scalar, a certified enclosure can determine a result when
+both endpoints round to the same target bits. If they differ, the evaluator
+needs a tighter bound or a bounded hard-case fallback. Define the behavior
+when an enclosure crosses a domain boundary, such as a divisor containing
+zero. Ball cells and their ABI remain design choices.
 
 ## Build and evidence paths
 

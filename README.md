@@ -51,7 +51,9 @@ Quote the space-separated program. `{0}`, `{1}`, and so on select zero-based
 arguments, and successive `{}` tokens take arguments starting at zero. Bare
 integer arguments select `i64`, and arguments with a decimal point or exponent
 select `f64`. `div` uses the integer stack and truncates toward zero. `fdiv`
-uses the float stack, and `to_float` explicitly moves an integer there.
+uses the float stack, and `to_float` explicitly moves an integer there. Add
+`integer_rounding nearest_even` to the program to opt into bankers' rounding
+for `div` and `to_int`.
 [Division examples for the CLI and ABI](docs/batch-runtime.md#division-in-the-cli-and-abi)
 
 Use `--json` to retrieve the scalar and any row-major matrix
@@ -82,6 +84,20 @@ to replay the same result even if jobs run in a different order.
 ```
 
 Use `nix run .#core-math-wasm -- --help` to invoke the same packaged CLI.
+
+### Try the random generators
+
+```sh
+./bin/linux-amd64/core-math-wasm --seed 42 --stream 7 'prng fdrop prng'
+# 0.5473657907258048
+head -c 32 /dev/zero | ./bin/linux-amd64/core-math-wasm --secure-seed - --stream 7 'csprng_normal12'
+# -0.8558998091598395
+```
+
+Each invocation starts from the supplied seed and stream. State lives inside
+one Wasm run, where each draw advances it. The examples above use fixed seeds
+for replay. For unpredictability, give the CSPRNG 32 secret bytes, for example
+from `/dev/urandom`. See [the RNG words and curves](docs/batch-runtime.md#seeded-random-words).
 
 ## WebAssembly library
 

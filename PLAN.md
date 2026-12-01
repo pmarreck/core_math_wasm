@@ -5,7 +5,7 @@ Coverage: 4 of 193 inventoried upstream declarations selected; the other 189 rem
 
 ## First callable artifact
 
-- [ ] Choose whether exact CORE-MATH C result compatibility may use a pinned native companion or must run in standalone Wasm (context: docs/scalar-contract.md#native-c-compatibility).
+- [ ] Qualify bitwise standalone Wasm parity with the pinned native reference for the supported binary32 inputs and opted-in C rounding modes (context: docs/scalar-contract.md#native-c-compatibility).
 
 ## Proposed extensions
 

@@ -166,6 +166,25 @@
         buildPhase = "$CC -std=c11 -O2 -Wall -Wextra ${./tests/oracle.c} -lmpfr -lgmp -o oracle";
         installPhase = "mkdir -p $out/bin; cp oracle $out/bin/";
       };
+      nativeReference = pkgs.stdenv.mkDerivation {
+        pname = "core-math-native-reference";
+        inherit version;
+        dontUnpack = true;
+        dontConfigure = true;
+        strictDeps = true;
+        buildPhase = ''
+          cp '${pkgs.writeText "kernels.h" (nixpkgs.lib.concatMapStringsSep "\n" (k:
+            assert k.precision == "binary32"; "KERNEL(${k.symbol})") kernels)}' kernels.h
+          $CC -std=gnu11 -O2 -Wall -Wextra -fno-fast-math -frounding-math -ffp-contract=off -I. \
+            '${./tests/native-rounding.c}' ${nixpkgs.lib.concatMapStringsSep " " (k: "'${core-math}/${k.source}'") kernels} \
+            -lm -o core-math-native-reference
+        '';
+        installPhase = ''
+          mkdir -p "$out/bin" "$out/share/licenses/core-math-native-reference"
+          cp core-math-native-reference "$out/bin/"
+          cp '${core-math}/LICENSE' "$out/share/licenses/core-math-native-reference/CORE-MATH.txt"
+        '';
+      };
       suite = pkgs.writeShellApplication {
         name = "test-suite";
         bashOptions = [ "nounset" "pipefail" ];
@@ -173,10 +192,11 @@
         text = ''
           test -f '${typescriptCheck}' || exit 1
           node '${self}/tests/run.mjs' '${module}' '${safe}' '${broken}' '${oracle}/bin/oracle' '${core-math}' '${batch}/batch.wasm' \
-            '${language}' '${languageSafe}' '${languageSimd}' '${cli}/bin/core-math-wasm' || exit "$?"
+            '${language}' '${languageSafe}' '${languageSimd}' '${cli}/bin/core-math-wasm' \
+            '${nativeReference}/bin/core-math-native-reference' || exit "$?"
         '';
       };
-    in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd cli; };
+    in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd cli nativeReference; };
   in {
     packages = each (pkgs: let p = make pkgs; in {
       default = p.module;
@@ -188,6 +208,7 @@
       batch-safe = p.languageSafe;
       batch-simd = p.languageSimd;
       core-math-wasm = p.cli;
+      native-reference = p.nativeReference;
     });
     checks = each (pkgs: { complete = pkgs.runCommand "core-math-wasm-check" {} ''
       ${(make pkgs).suite}/bin/test-suite
