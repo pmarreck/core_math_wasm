@@ -11,6 +11,7 @@ const storage = @import("storage.zig");
 const short_float = @import("short-float.zig");
 const wide_float = @import("wide-float.zig");
 const wide_kernels = @import("../wasm/wide-kernels.zig");
+const extended_kernels = @import("../wasm/extended-kernels.zig");
 const wide_arithmetic = @import("wide-arithmetic.zig");
 
 pub fn Machine(comptime Int: type, comptime Float: type) type {
@@ -272,14 +273,16 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                 .asinpi, .acospi, .atanpi, .exp10, .exp2m1, .exp10m1, .log2p1, .log10p1,
                 .erf, .erfc, .lgamma, .tgamma,
                 => {
-                    if (Float == f80) return .arg_type;
+                    if (Float == f80 and op != .rsqrt) return .arg_type;
                     if (Float == f128) switch (op) {
                         .cbrt, .rsqrt, .exp, .exp2, .exp10, .expm1, .log, .sin, .cos, .tan, .asin, .acos, .atan => {},
                         else => return .arg_type,
                     };
                     if (self.nf == 0) return .underflow;
                     const value = &self.floats[self.nf - 1];
-                    const result = if (Float == f128)
+                    const result = if (Float == f80)
+                        extended_kernels.rsqrt(value.*)
+                    else if (Float == f128)
                         switch (op) {
                             .cbrt => wide_kernels.cbrt(value.*),
                             .rsqrt => wide_kernels.rsqrt(value.*),

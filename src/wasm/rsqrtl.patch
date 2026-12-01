@@ -1,0 +1,111 @@
+--- a/upstream/src/binary80/rsqrt/rsqrtl.c
++++ b/upstream/src/binary80/rsqrt/rsqrtl.c
+@@ -32,2 +31,0 @@
+-#define TRACE 0x8.000000000000001p-5L
+-
+@@ -35,18 +32,0 @@
+-#include <math.h> // for sqrtl
+-#ifdef CORE_MATH_SUPPORT_ERRNO
+-#include <errno.h>
+-#endif
+-
+-// Warning: clang also defines __GNUC__
+-#if defined(__GNUC__) && !defined(__clang__)
+-#pragma GCC diagnostic ignored "-Wunknown-pragmas"
+-#endif
+-
+-#pragma STDC FENV_ACCESS ON
+-
+-// anonymous structs, see https://port70.net/~nsz/c/c11/n1570.html#6.7.2.1p19
+-typedef union {
+-  long double f;
+-  struct __attribute__((__packed__))
+-  {uint64_t m; uint32_t e:16; uint32_t empty:16;};
+-} b96u96_u;
+@@ -53,0 +34 @@
++typedef struct { uint64_t m; uint16_t e; } b80_bits;
+@@ -58,33 +39,18 @@
+-typedef union {double f;uint64_t u;} b64u64_u;
+-
+-long double cr_rsqrtl (long double x){
+-  b96u96_u v = {.f = x};
+-  int e = v.e & 0x7fff;
+-  // check NaN, Inf, 0 and normalize subnormals
+-  if (__builtin_expect (v.e >= 0x7fff || v.e == 0, 0)){
+-    // case x subnormal or NaN or Inf
+-    if (e == 0) { // subnormal case
+-      if(!v.m) { // x = 0
+-#ifdef CORE_MATH_SUPPORT_ERRNO
+-	errno = ERANGE; // pole error
+-#endif
+-	return 1.0L / x;   // x=+0 and x=-0
+-      }
+-      else { // non-zero subnormal
+-	if(!v.e){ // positive subnormal
+-	  int cnt = __builtin_clzll (v.m);
+-	  v.m <<= cnt;
+-	  e -= cnt - 1;
+-	} else { // negative subnormal
+-#ifdef CORE_MATH_SUPPORT_ERRNO
+-	  errno = EDOM; // domain error
+-#endif
+-	  return 0.0L / 0.0L; // x<0: rsqrt(x)=NaN
+-	}
+-      }
+-    } else { // NaN or Inf
+-      if (v.e > 0x8000) return 0.0L / 0.0L; // x<0: rsqrt(x)=NaN
+-      if (e == 0x7fff && !(v.m<<1)) return +0L;         // x=Inf
+-      return x;                      // x=NaN
+-    }
+-  }
++static b80_bits cm_rsqrtl_bits(uint64_t mantissa, uint64_t sign_exponent) {
++  const b80_bits nan = {0xc000000000000000ull, 0xffff};
++  int e = sign_exponent & 0x7fff;
++  const int negative = (sign_exponent & 0x8000) != 0;
++  if (sign_exponent > 0xffff || (e != 0) != (mantissa >> 63))
++    return nan;
++  b80_bits v = {mantissa, sign_exponent};
++  if (__builtin_expect(e == 0, 0)) {
++    if (!v.m) return (b80_bits){1ull << 63, 0x7fff | (v.e & 0x8000)};
++    if (negative) return nan;
++    const int cnt = __builtin_clzll(v.m);
++    v.m <<= cnt;
++    e -= cnt - 1;
++  } else if (__builtin_expect(e == 0x7fff, 0)) {
++    if (negative) return nan;
++    if (v.m << 1) return v;
++    return (b80_bits){0, 0};
++  } else if (__builtin_expect(negative, 0)) return nan;
+@@ -94 +60 @@
+-    return v.f;
++    return v;
+@@ -96,3 +61,0 @@
+-  float op = 1.0f + 0x1p-25f, om = 1.0f - 0x1p-25f;
+-  long rn = op==om, ru = op>1.0f; // figure out a rounding mode
+-  rn <<= 25;
+@@ -183 +146 @@
+-  if(__builtin_expect((((dr^rn)+1)&((1<<26)-1))<3,0)){ // rounding test
++  if(__builtin_expect((((dr^(1 << 25))+1)&((1<<26)-1))<3,0)){ // rounding test
+@@ -222,6 +185,2 @@
+-    if(rn){ // round-to-nearest
+-      H += (dH>>1) + (ddH>>3);
+-      v.m = r + (H<0);
+-    } else { // directional modes
+-      v.m = r + ru;
+-    }
++    H += (dH>>1) + (ddH>>3);
++    v.m = r + (H<0);
+@@ -232 +191 @@
+-    return v.f;
++    return v;
+@@ -234,2 +193,8 @@
+-  v.m += (!!(dr&rn))|ru;
+-  return v.f;
++  v.m += (dr & (1 << 25)) != 0;
++  return v;
++}
++
++void cr_rsqrtl(uint64_t mantissa, uint64_t sign_exponent, uint64_t out[2]) {
++  const b80_bits result = cm_rsqrtl_bits(mantissa, sign_exponent);
++  out[0] = result.m;
++  out[1] = result.e;

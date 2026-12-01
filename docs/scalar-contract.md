@@ -49,6 +49,8 @@ entry point or initialization call. Exported scalar functions are:
 | `cr_atan2q` | Binary128 `y` and `x` as low and high i64 limbs, i32 result address | Writes one binary128 encoding | CORE-MATH binary128 quadrant angle |
 | `cr_hypotq` | Two binary128 operands as low and high i64 limbs, i32 result address | Writes one binary128 encoding | CORE-MATH binary128 Euclidean norm |
 | `cm_binary128_buffer` | none | i32 | Address of a binary128-sized result cell |
+| `cr_rsqrtl` | i64 significand, i64 sign and exponent, i32 result address | Writes one binary80 encoding | CORE-MATH binary80 reciprocal square root |
+| `cm_binary80_buffer` | none | i32 | Address of an aligned 16-byte binary80 result cell |
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
 | `cm_fma64` | f64, f64, f64 | f64 | Zig compiler-rt support primitive |
 
@@ -582,8 +584,8 @@ native C on 9,010 and 301,887 inputs.
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
 each function's input and output counts and whether it is selected. This
-increment selects 185 declarations, covering every binary16, bfloat16,
-binary32, binary64, and binary128 kernel.
+increment selects 186 declarations, covering every binary16, bfloat16,
+binary32, binary64, and binary128 kernel plus binary80 reciprocal square root.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
@@ -591,7 +593,7 @@ binary32, binary64, and binary128 kernel.
 | bfloat16 | 43 | 43 |
 | binary32 | 42 | 42 |
 | binary64 | 41 | 41 |
-| binary80 | 8 | 0 |
+| binary80 | 8 | 1 |
 | binary128 | 16 | 16 |
 
 Use scalar WebAssembly parameters where they preserve the upstream type and
@@ -729,6 +731,30 @@ was 1,029.5 ns with scalar calls and 1,189.1 ns with the precompiled
 program on Linux x86-64. The M4 Max measured 537.3 ns and 611.0 ns,
 respectively. The scalar inputs were already encoded and the precompiled
 program bound 32 input pairs per invocation.
+
+### Binary80 reciprocal square root
+
+`cr_rsqrtl(significand, signExponent, result)` takes the explicit 64-bit
+significand and the sign and exponent field in the low 16 bits of an i64.
+The 16-byte result holds the two fields as consecutive little-endian i64
+words with zero padding in the upper 48 bits. Use `cm_binary80_buffer()`
+or supply your own eight-byte-aligned cell. Inputs must have the explicit
+integer bit set for normal values, infinities, and NaNs and clear for zeros
+and subnormals. Noncanonical inputs return a quiet NaN. The raw kernel
+preserves positive signaling NaN encodings as the pinned x87 implementation does.
+
+`rsqrt` selects the same implementation in `b80 stacktypes` programs.
+The Wasm port preserves the pinned integer approximation and refinement
+and selects the nearest-even result. All 240,775 full replay inputs
+matched both pinned native C and MPFR across six Wasm builds. The replay
+includes the entire upstream corpus, selected power-of-four rescalings,
+encoding boundaries, and seeded values. Run it with
+`nix run .#check-upstream-binary80`.
+
+On 4,096 inputs in `[1, 2)`, Wasm and an exact JS BigInt implementation
+returned identical encodings. Warmed single-thread medians were 80.5 ns
+for Wasm and 982.3 ns for JS on Linux x86-64. The M4 Max measured 36.9 ns
+and 323.4 ns, respectively.
 
 ### Selective scalar packaging
 

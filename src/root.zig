@@ -5,6 +5,7 @@ comptime {
     _ = @import("sincos.zig");
     _ = @import("wasm/small-kernels.zig");
     _ = @import("wasm/wide-kernels.zig");
+    _ = @import("wasm/extended-kernels.zig");
 }
 
 // These support exports exercise the same compiler-rt FMA lowering used by C.

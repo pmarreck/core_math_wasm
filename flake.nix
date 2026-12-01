@@ -196,10 +196,11 @@
         buildPhase = ''
           $CC -std=c11 -O2 -Wall -Wextra ${./tests/oracle.c} ${./tests/short-vectors.c} -lmpfr -lgmp -lm -o oracle
           $CC -std=gnu11 -O2 -Wall -Wextra ${./tests/binary128-vectors.c} -lmpfr -lgmp -lquadmath -o binary128-vectors
+          $CC -std=c11 -O2 -Wall -Wextra ${./tests/binary80-vectors.c} -lmpfr -lgmp -lm -o binary80-vectors
           $CC -std=gnu11 -O2 -fno-fast-math -ffp-contract=off -iquote ${./src/wasm/nearest-env} \
             '-DCORE_MATH_EXP_SOURCE="${core-math}/src/binary64/exp/exp.c"' ${./tests/product-error.c} -lm -o product-error
         '';
-        installPhase = "mkdir -p $out/bin; cp oracle product-error binary128-vectors $out/bin/";
+        installPhase = "mkdir -p $out/bin; cp oracle product-error binary128-vectors binary80-vectors $out/bin/";
       };
       atan2Vectors = pkgs.runCommand "core-math-atan2-mpfr-vectors" {} ''
         '${oracle}/bin/oracle' --atan2 '${core-math}/src/binary64/atan2/atan2.wc' > "$out"
@@ -247,6 +248,14 @@
             '${nativeReference}/bin/core-math-native-reference' '${module}'
         '';
       };
+      upstreamBinary80 = pkgs.writeShellApplication {
+        name = "check-upstream-binary80";
+        runtimeInputs = [ pkgs.nodejs ];
+        text = ''
+          exec node '${self}/tests/binary80.mjs' full '${core-math}' '${oracle}/bin/binary80-vectors' \
+            '${nativeReference}/bin/core-math-native-reference' '${module}'
+        '';
+      };
       nativeKernelSource = k:
         # The two upstream compound translation units use the same helper name.
         if k.symbol == "cr_compound_bf16" then pkgs.writeText "compound-bfloat-reference.c" ''
@@ -273,6 +282,7 @@
             else if k.precision == "binary64" && (k.arity or 1) == 1 && (k.results or 1) == 2 then "KERNEL64_PAIR(${k.symbol})"
             else if k.precision == "binary64" && (k.arity or 1) == 1 then "KERNEL64_UNARY(${k.symbol})"
             else if k.precision == "binary64" && (k.arity or 1) == 2 then "KERNEL64_BINARY(${k.symbol})"
+            else if k.precision == "binary80" && (k.arity or 1) == 1 && (k.results or 1) == 1 then "KERNEL80_UNARY(${k.symbol})"
             else if k.precision == "binary128" && (k.arity or 1) == 1 && (k.results or 1) == 1 then "KERNEL128_UNARY(${k.symbol})"
             else if k.precision == "binary128" && (k.arity or 1) == 2 && (k.results or 1) == 1 then "KERNEL128_BINARY(${k.symbol})"
             else throw "native reference signature missing for ${k.symbol}") kernels)}' kernels.h
@@ -296,10 +306,10 @@
           node '${self}/tests/run.mjs' '${module}' '${safe}' '${broken}' '${oracle}/bin/oracle' '${core-math}' '${batch}/batch.wasm' \
             '${language}' '${languageSafe}' '${languageSimd}' '${cli}/bin/core-math-wasm' \
             '${nativeReference}/bin/core-math-native-reference' '${atan2Vectors}' '${unary64Vectors}' '${roundingGuardControl}' '${hypotVectors}' '${rawBinary64}' '${powVectors}' \
-            '${oracle}/bin/product-error' '${atan2piVectors}' '${oracle}/bin/binary128-vectors' || exit "$?"
+            '${oracle}/bin/product-error' '${atan2piVectors}' '${oracle}/bin/binary128-vectors' '${oracle}/bin/binary80-vectors' || exit "$?"
         '';
       };
-    in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd languageSimdGeneric languageSimdScalar cli nativeReference upstreamBinary64 upstreamBinary32 upstreamBinary128; };
+    in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd languageSimdGeneric languageSimdScalar cli nativeReference upstreamBinary64 upstreamBinary32 upstreamBinary128 upstreamBinary80; };
   in {
     packages = each (pkgs: let p = make pkgs; in {
       default = p.module;
@@ -317,6 +327,7 @@
       check-upstream-binary32 = p.upstreamBinary32;
       check-upstream-binary64 = p.upstreamBinary64;
       check-upstream-binary128 = p.upstreamBinary128;
+      check-upstream-binary80 = p.upstreamBinary80;
       check-upstream-unary64 = p.upstreamBinary64;
     });
     checks = each (pkgs: { complete = pkgs.runCommand "core-math-wasm-check" {} ''

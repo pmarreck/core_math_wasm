@@ -1,5 +1,6 @@
 /* Native reference, built from the pinned C kernels with dynamic rounding. */
 #include <fenv.h>
+#include <float.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -16,6 +17,7 @@
 #define KERNEL64_UNARY(symbol) extern double symbol(double);
 #define KERNEL64_BINARY(symbol) extern double symbol(double, double);
 #define KERNEL64_PAIR(symbol) extern void symbol(double, double *, double *);
+#define KERNEL80_UNARY(symbol) extern long double symbol(long double);
 #define KERNEL128_UNARY(symbol) extern __float128 symbol(__float128);
 #define KERNEL128_BINARY(symbol) extern __float128 symbol(__float128, __float128);
 #include "kernels.h"
@@ -31,10 +33,11 @@
 #undef KERNEL64_UNARY
 #undef KERNEL64_BINARY
 #undef KERNEL64_PAIR
+#undef KERNEL80_UNARY
 #undef KERNEL128_UNARY
 #undef KERNEL128_BINARY
 
-enum FloatFormat { binary16, bfloat16, binary32, binary64, binary128 };
+enum FloatFormat { binary16, bfloat16, binary32, binary64, binary80, binary128 };
 
 static const struct {
   const char *name;
@@ -54,6 +57,7 @@ static const struct {
     double (*unary64)(double);
     double (*binary64)(double, double);
     void (*pair64)(double, double *, double *);
+    long double (*unary80)(long double);
     __float128 (*unary128)(__float128);
     __float128 (*binary128)(__float128, __float128);
   } call;
@@ -70,6 +74,7 @@ static const struct {
 #define KERNEL64_UNARY(symbol) {#symbol, binary64, 8, 8, {.unary64 = symbol}},
 #define KERNEL64_BINARY(symbol) {#symbol, binary64, 16, 8, {.binary64 = symbol}},
 #define KERNEL64_PAIR(symbol) {#symbol, binary64, 8, 16, {.pair64 = symbol}},
+#define KERNEL80_UNARY(symbol) {#symbol, binary80, 16, 16, {.unary80 = symbol}},
 #define KERNEL128_UNARY(symbol) {#symbol, binary128, 16, 16, {.unary128 = symbol}},
 #define KERNEL128_BINARY(symbol) {#symbol, binary128, 32, 16, {.binary128 = symbol}},
 #include "kernels.h"
@@ -85,6 +90,7 @@ static const struct {
 #undef KERNEL64_UNARY
 #undef KERNEL64_BINARY
 #undef KERNEL64_PAIR
+#undef KERNEL80_UNARY
 #undef KERNEL128_UNARY
 #undef KERNEL128_BINARY
 };
@@ -119,6 +125,7 @@ int main(int argc, char **argv) {
 
   _Static_assert(sizeof(float) == sizeof(uint32_t), "requires binary32 float");
   _Static_assert(sizeof(double) == sizeof(uint64_t), "requires binary64 double");
+  _Static_assert(LDBL_MANT_DIG == 64 && sizeof(long double) == 16, "requires x87 binary80");
   _Static_assert(sizeof(__float128) == 16 && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__,
                  "requires little-endian binary128");
   _Static_assert(sizeof(_Float16) == sizeof(uint16_t) && sizeof(__bf16) == sizeof(uint16_t),
@@ -184,6 +191,12 @@ int main(int argc, char **argv) {
         value = kernels[kernel].call.binary64(first, second);
       }
       memcpy(&result[0], &value, sizeof(value));
+    } else if (format == binary80) {
+      typedef union { long double value; struct { uint64_t low; uint16_t high; } bits; } Cell;
+      const Cell input = {.bits = {read_bits(bytes,8), read_bits(bytes+8,2)}};
+      const Cell out = {.value = kernels[kernel].call.unary80(input.value)};
+      result[0] = out.bits.low;
+      result[1] = out.bits.high;
     } else {
       typedef union { __float128 value; uint64_t bits[2]; } Cell;
       const Cell left = {.bits = {read_bits(bytes, 8), read_bits(bytes + 8, 8)}};

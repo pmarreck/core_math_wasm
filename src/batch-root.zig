@@ -10,6 +10,7 @@ comptime {
     _ = @import("sincos.zig");
     _ = @import("wasm/small-kernels.zig");
     _ = @import("wasm/wide-kernels.zig");
+    _ = @import("wasm/extended-kernels.zig");
 }
 
 const Slot = struct {
