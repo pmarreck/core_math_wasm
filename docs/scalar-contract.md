@@ -119,8 +119,10 @@ Each product contains `lib/core-math.wasm`, selected kernel metadata, the comple
 upstream declaration inventory, LLVM IR, Wasm text, source/license notices and
 machine-readable provenance. Clean builds on the project's yolo history record
 `rN-abcdef`, the full built commit, upstream revision/hash, toolchain and profile.
-Uncommitted/source-export builds report unavailable revision and dirty status;
-they do not invent a commit identity. Release publication is not authorized.
+An exact GitHub source build records the full commit and reports the revision
+label as unavailable when the fetcher supplies no history count. Uncommitted
+builds and source exports without Git metadata report unavailable revision and
+dirty status. Release publication is not authorized.
 
 `./test` builds exact prerequisites with Nix and executes the full suite freshly.
 The flake's complete check executes the same suite inside the Nix sandbox.

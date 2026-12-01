@@ -69,7 +69,7 @@
             simd128 = simd;
             expressionPacking = if simd && lang then packing else "none";
             target = "wasm32-freestanding";
-            revision = if self ? rev then "r${toString self.revCount}-${builtins.substring 0 6 self.rev}" else "unavailable";
+            revision = if self ? rev && self ? revCount then "r${toString self.revCount}-${builtins.substring 0 6 self.rev}" else "unavailable";
             commit = self.rev or null;
             dirty = !(self ? rev);
           }}
