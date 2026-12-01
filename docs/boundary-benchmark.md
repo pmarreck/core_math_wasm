@@ -219,3 +219,21 @@ collects three fresh processes and reports the median native wall-time process.
 Wall time includes job dispatch, argument and input staging, guest computation,
 returning the matrix, and collecting ordered results. Workers boot and install
 the template before timing. Process CPU time sums time across threads.
+
+November 30, 2026, Node 24.22.3 on Linux amd64, runtime commit `ec92e14`.
+Median wall milliseconds per sweep. The native and serial columns use
+the twelve-core-affinity run so they have the same timing cohort as the
+twelve-worker pool.
+
+| Forecasts | Native JS | Serial Wasm SIMD | 1 worker | 12 workers |
+| ---: | ---: | ---: | ---: | ---: |
+| 32 | 17.030 | 5.514 | 5.746 | 2.322 |
+| 64 | 33.744 | 10.631 | 11.566 | 4.410 |
+| 128 | 66.676 | 21.403 | 23.680 | 7.884 |
+| 256 | 134.056 | 42.511 | 45.997 | 12.298 |
+
+The twelve-worker pool was 3.74× as fast as the one-worker pool and
+3.46× as fast as serial SIMD at 256 forecasts. It used 66.492 ms of
+process CPU time versus 43.309 ms for serial SIMD in the same run. Both
+cases are initial `UNBASELINED` measurements. The generated reports retain
+the three fresh processes and all wall and CPU samples.

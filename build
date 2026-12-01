@@ -7,7 +7,15 @@ case "${1:-}" in
   --batch) profile=Batch; output=batch ;;
   --batch-safe) profile=BatchSafe; output=batch-safe ;;
   --batch-simd) profile=BatchSIMD; output=batch-simd ;;
-  *) printf 'Usage: ./build [--safe|--batch|--batch-safe|--batch-simd]\n' >&2; exit 2 ;;
+  --cli)
+    case "$(uname -s):$(uname -m)" in
+      Linux:x86_64|Linux:amd64) ;;
+      *) printf 'The CLI build currently supports linux-amd64.\n' >&2; exit 2 ;;
+    esac
+    mkdir -p .nix-out/linux-amd64 || exit 1
+    exec nix build .#core-math-wasm --out-link .nix-out/linux-amd64/release
+    ;;
+  *) printf 'Usage: ./build [--safe|--batch|--batch-safe|--batch-simd|--cli]\n' >&2; exit 2 ;;
 esac
 mkdir -p .nix-out/wasm32-freestanding || exit 1
 exec nix build ".#$output" --out-link ".nix-out/wasm32-freestanding/$profile"

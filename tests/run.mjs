@@ -1,7 +1,7 @@
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
-const [fast,safe,broken,oracle,upstream,batch,lang,langSafe,langSimd] = process.argv.slice(2);
+const [fast,safe,broken,oracle,upstream,batch,lang,langSafe,langSimd,cli] = process.argv.slice(2);
 const start = process.hrtime.bigint();
 const spans = [];
 let failed = false;
@@ -19,6 +19,7 @@ for (const [name,script,args] of [
   ['node-typescript','typescript-consumer.mjs',[lang,langSafe,langSimd]],
   ['covariance-program','covariance.mjs',[lang,langSimd]],
   ['template-workers','template-pool.mjs',[lang,langSafe,langSimd]],
+  ['cli-contract','cli.mjs',[cli]],
 ]) {
   const before = process.hrtime.bigint();
   // A loop regression must fail the threaded case even if a worker never replies.

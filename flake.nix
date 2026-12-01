@@ -13,10 +13,11 @@
     systems = [ "x86_64-linux" ];
     each = f: nixpkgs.lib.genAttrs systems (system: f (import nixpkgs { inherit system; }));
     make = pkgs: let
+      version = "0.1.0";
       kernels = builtins.fromJSON (builtins.readFile ./kernels.json);
       mkModule = { profile ? "ReleaseFast", broken ? false, lang ? false, simd ? false }: pkgs.stdenvNoCC.mkDerivation {
         pname = "core-math-wasm${if broken then "-unfused-control" else if simd then "-batch-simd" else if lang then "-batch" else ""}";
-        version = "0.1.0";
+        inherit version;
         src = pkgs.lib.fileset.toSource {
           root = ./.;
           fileset = pkgs.lib.fileset.unions ([ ./build.zig ./build.zig.zon ./kernels.json ./batch-exports.json ./tests/inventory.mjs ]
@@ -79,6 +80,13 @@
       language = mkModule { lang = true; };
       languageSafe = mkModule { lang = true; profile = "ReleaseSafe"; };
       languageSimd = mkModule { lang = true; simd = true; };
+      cli = pkgs.writeShellApplication {
+        name = "core-math-wasm";
+        runtimeInputs = [ pkgs.nodejs ];
+        text = ''
+          exec node '${./cli/core-math-wasm.mjs}' '${languageSimd}' '${version}' "$@"
+        '';
+      };
       batch = pkgs.runCommand "core-math-batch-fixture" { nativeBuildInputs = [ pkgs.wabt ]; } ''
         mkdir -p "$out"
         wat2wasm '${./bench/batch.wat}' -o "$out/batch.wasm"
@@ -165,10 +173,10 @@
         text = ''
           test -f '${typescriptCheck}' || exit 1
           node '${self}/tests/run.mjs' '${module}' '${safe}' '${broken}' '${oracle}/bin/oracle' '${core-math}' '${batch}/batch.wasm' \
-            '${language}' '${languageSafe}' '${languageSimd}' || exit "$?"
+            '${language}' '${languageSafe}' '${languageSimd}' '${cli}/bin/core-math-wasm' || exit "$?"
         '';
       };
-    in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd; };
+    in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd cli; };
   in {
     packages = each (pkgs: let p = make pkgs; in {
       default = p.module;
@@ -179,6 +187,7 @@
       batch = p.language;
       batch-safe = p.languageSafe;
       batch-simd = p.languageSimd;
+      core-math-wasm = p.cli;
     });
     checks = each (pkgs: { complete = pkgs.runCommand "core-math-wasm-check" {} ''
       ${(make pkgs).suite}/bin/test-suite
