@@ -10,6 +10,7 @@
 static mpfr_t a, b, c, lo, hi;
 static mpfr_rnd_t scalar_rounding = MPFR_RNDN;
 typedef int (*unary)(mpfr_ptr, mpfr_srcptr, mpfr_rnd_t);
+static unary unary_function(const char *name);
 static uint64_t state = UINT64_C(0x63db128ea7819fc5);
 static uint64_t next(void) {
   state ^= state << 13; state ^= state >> 7; state ^= state << 17;
@@ -99,9 +100,9 @@ static void unary64_case(const char *name, unary f, uint64_t bits) {
   putchar('\n');
 }
 
-static int unary64_vectors(const char *name, const char *path) {
+static int unary64_vectors(const char *name, const char *path, int full, int mirror) {
   const int pair = !strcmp(name, "sincos");
-  unary f = pair || !strcmp(name, "sin") ? mpfr_sin : !strcmp(name, "cos") ? mpfr_cos : NULL;
+  unary f = pair ? mpfr_sin : unary_function(name);
   if (!f) return 2;
   FILE *source = fopen(path, "r");
   if (!source) { perror(path); return 2; }
@@ -125,12 +126,12 @@ static int unary64_vectors(const char *name, const char *path) {
     while (isspace((unsigned char)*start)) ++start;
     if (!*start || *start == '#') continue;
     const size_t index = rows++;
-    if (!pair && index >= 128 && index % 1021 != 0) continue;
+    if (!pair && !full && index >= 128 && index % 1021 != 0) continue;
     const uint64_t bits = parse_binary64(start, &rest);
     while (isspace((unsigned char)*rest)) ++rest;
     if (*rest && *rest != '#') { fputs("Unexpected data after unary operand\n", stderr); return 2; }
     unary64_case(name, f, bits);
-    unary64_case(name, f, bits ^ sign);
+    if (mirror) unary64_case(name, f, bits ^ sign);
   }
   if (!rows || ferror(source) || fclose(source)) return 2;
   for (int i = 0; i < 4096; ++i) unary64_case(name, f, next());
@@ -219,7 +220,7 @@ static void source_cases(const char *root, const char *path, const char *name, u
   if (!count) { fputs("No upstream hexadecimal cases found\n", stderr); exit(2); }
 }
 
-static unary scalar32_function(const char *name) {
+static unary unary_function(const char *name) {
   static const struct { const char *name; unary call; } functions[] = {
     {"acos", mpfr_acos}, {"asin", mpfr_asin}, {"asinh", mpfr_asinh},
     {"atan", mpfr_atan}, {"atanh", mpfr_atanh}, {"cos", mpfr_cos},
@@ -234,7 +235,11 @@ static unary scalar32_function(const char *name) {
 
 int main(int argc, char **argv) {
   if (argc == 3 && !strcmp(argv[1], "--atan2")) return atan2_vectors(argv[2]);
-  if (argc == 4 && !strcmp(argv[1], "--unary64")) return unary64_vectors(argv[2], argv[3]);
+  if (argc == 4 && !strcmp(argv[1], "--unary64")) return unary64_vectors(argv[2], argv[3], 0, 1);
+  if ((argc == 4 || argc == 5) && !strcmp(argv[1], "--full-unary64")) {
+    if (argc == 5 && strcmp(argv[4], "--mirror")) return 2;
+    return unary64_vectors(argv[2], argv[3], 1, argc == 5);
+  }
   const int scalar_only = argc > 2 && !strcmp(argv[1], "--round-scalar");
   if (scalar_only) {
     if (!strcmp(argv[2], "nearest_even")) scalar_rounding = MPFR_RNDN;
@@ -254,7 +259,7 @@ int main(int argc, char **argv) {
     0x3f7fffff,0x3f800000,0x3f800001,0x40000000,0x7f7fffff,0x7f800000,
     0x7fc00000,0x7f800001,0x42b17218,0xc2ce8ec0,0x30800000,0x33000000,0x39800000};
   for (int i = 2; i < argc; i += 3) {
-    unary f = scalar32_function(argv[i+1]);
+    unary f = unary_function(argv[i+1]);
     if (!f) return 2;
     for (unsigned j = 0; j < sizeof edges/sizeof *edges; ++j)
       for (int d = -2; d <= 2; ++d) {

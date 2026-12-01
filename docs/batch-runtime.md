@@ -140,6 +140,7 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | `to_int` | Pops one f64 and pushes one i64 |
 | `sin32 cos32 exp32 log32` | f64 `x → result` using the binary32 kernel |
 | `sin cos` | f64 `radians → result` using the binary64 kernels |
+| `acos asin atan` | f64 `x → radians` using the binary64 kernels |
 | `sincos` | Float `( radians -- cosine sine )` using the paired binary64 kernel |
 | `atan2` | f64 `y x → radians`, using the binary64 CORE-MATH kernel |
 | `repeat … end` | Pops one i64 count and runs the body |

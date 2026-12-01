@@ -23,6 +23,7 @@ entry point or initialization call. Exported scalar functions are:
 | `cr_exp2f`, `cr_expm1f`, `cr_log1pf`, `cr_log2f` | f32 | f32 | CORE-MATH binary32 exp and log variants |
 | `cr_sin` | f64 radians | f64 | CORE-MATH binary64 sine |
 | `cr_cos` | f64 radians | f64 | CORE-MATH binary64 cosine |
+| `cr_acos`, `cr_asin`, `cr_atan` | f64 | f64 radians | CORE-MATH binary64 inverse trig |
 | `cr_sincos` | f64 radians, i32 sine address, i32 cosine address | Writes two f64 values | CORE-MATH paired binary64 sine and cosine |
 | `cm_sincos64_buffer` | none | i32 | Address of two aligned f64 result cells |
 | `cr_atan2` | f64 `y`, f64 `x` | f64 | CORE-MATH binary64 quadrant-aware angle in radians |
@@ -271,11 +272,22 @@ builds. It covers the pinned hard-case file, sign mirrors, edge cases, and
 random input bit patterns. Template, stack-bound, and CLI checks verify the
 two-result word and its emission order.
 
+For `acos`, `asin`, and `atan`, the main suite checks sampled upstream rows,
+their sign mirrors, and boundary and random cases against MPFR and the pinned
+native C source. The full-corpus command reads every upstream row and applies
+its `WORST_SYMMETRIC` directive to the packaged ReleaseFast Wasm module. It
+checked 1,206,744 inputs for the three inverse-trig kernels, including the
+upstream rows, their sign mirrors, and boundary and random cases.
+
+```sh
+nix run .#check-upstream-unary64 -- cr_acos cr_asin cr_atan
+```
+
 ## Full library coverage
 
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
-each function's input and output counts and whether it is selected. Twenty
+each function's input and output counts and whether it is selected. Twenty-three
 declarations are selected in this increment.
 
 | Upstream precision | Declarations | Selected |
@@ -283,7 +295,7 @@ declarations are selected in this increment.
 | binary16 | 43 | 0 |
 | bfloat16 | 43 | 0 |
 | binary32 | 42 | 16 |
-| binary64 | 41 | 4 |
+| binary64 | 41 | 7 |
 | binary80 | 8 | 0 |
 | binary128 | 16 | 0 |
 
@@ -311,6 +323,19 @@ to `f64.nearest`. Standard Wasm has fixed nearest-even arithmetic and lacks
 a scalar exact FMA instruction. The current build uses Zig's exact software
 FMA. Some binary128 kernels read x86 MXCSR or fall back to C `fenv`. Those
 paths need an explicit rounding and exception design on Wasm.
+
+The pinned C compiler gives `long double` 113 significand bits on
+`wasm32-freestanding`. That supports binary128 arithmetic through compiler
+helpers. The x87 binary80 sources need an explicit 64-significand-bit
+representation to retain their original precision.
+
+For binary64 `acos` and `asin`, the port was measured against the unchanged
+upstream portable C branch. The `f64.nearest` variants agreed bit for bit
+on the benchmark's inputs and reduced the scalar module by 411 bytes.
+Warmed Node medians on one pinned CPU were 64.2 → 60.6 ns for `acos` and
+73.9 → 71.5 ns for `asin`. The retained package also passed the MPFR and
+native reference checks. These timings use 8,192 reproducible inputs in
+`[-1, 1]` and alternate between implementations.
 
 For frequently used kernels, compare the existing portable branch and any
 Wasm-specific equivalent on upstream assertions, warmed throughput, and code

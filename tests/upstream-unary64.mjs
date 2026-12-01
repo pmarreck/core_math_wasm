@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {createReadStream, readFileSync} from 'node:fs';
+import {basename, dirname, join} from 'node:path';
+import {createInterface} from 'node:readline';
+
+const [product, upstream, oracle, ...requested] = process.argv.slice(2);
+const manifest = JSON.parse(readFileSync(join(product, 'share/core-math/kernels.json')));
+const available = manifest.filter(k => k.precision === 'binary64' && (k.arity ?? 1) === 1);
+if (requested.length === 0 || requested.some(name => !available.some(k => k.symbol === name))) {
+  console.error('Usage: check-upstream-unary64 KERNEL [KERNEL ...]');
+  console.error(`Available kernels: ${available.map(k => k.symbol).join(' ')}`);
+  process.exit(2);
+}
+const code = readFileSync(join(product, 'lib/core-math.wasm'));
+const wasm = new WebAssembly.Instance(new WebAssembly.Module(code)).exports;
+const bits = new DataView(new ArrayBuffer(8));
+const isNaN = value => (value & 0x7fffffffffffffffn) > 0x7ff0000000000000n;
+const equivalent = (a,b) => a === b || (isNaN(a) && isNaN(b));
+
+async function corpusRows(file) {
+  let rows = 0;
+  for await (const line of createInterface({input:createReadStream(file),crlfDelay:Infinity})) {
+    if (/^[^#\s]/u.test(line.trimStart())) rows++;
+  }
+  return rows;
+}
+
+async function check(kernel) {
+  const dir = join(upstream, dirname(kernel.source));
+  const operation = basename(dir);
+  const path = join(dir, `${operation}.wc`);
+  const header = readFileSync(join(dir, 'function_under_test.h'), 'utf8');
+  const directives = [...header.matchAll(/^#define (WORST_\w+)/gm)].map(match => match[1]);
+  assert(directives.every(directive => directive === 'WORST_SYMMETRIC'), `${kernel.symbol} has unsupported corpus directives`);
+  const mirror = directives.includes('WORST_SYMMETRIC');
+  const pair = kernel.results === 2;
+  const offset = pair ? wasm.cm_sincos64_buffer() : 0;
+  const pairView = pair ? new DataView(wasm.memory.buffer, offset, 16) : null;
+  const upstreamRows = await corpusRows(path);
+  const child = spawn(oracle, ['--full-unary64', operation, path, ...(mirror ? ['--mirror'] : [])],
+    {stdio:['ignore','pipe','inherit']});
+  const completed = new Promise(resolve => {
+    child.once('error', resolve);
+    child.once('close', resolve);
+  });
+  let rows = 0, failures = 0, first;
+  for await (const line of createInterface({input:child.stdout,crlfDelay:Infinity})) {
+    ++rows;
+    const [input,wanted,second] = line.split(' ').map(text => BigInt(`0x${text}`));
+    bits.setBigUint64(0,input,true);
+    const value = bits.getFloat64(0,true);
+    if (pair) wasm[kernel.symbol](value,offset,offset+8);
+    else bits.setFloat64(0,wasm[kernel.symbol](value),true);
+    const actual = (pairView ?? bits).getBigUint64(0,true);
+    if (!equivalent(actual,wanted) || (pair && !equivalent(pairView.getBigUint64(8,true),second))) {
+      ++failures;
+      first ??= line;
+    }
+  }
+  assert.equal(await completed, 0, `${kernel.symbol} MPFR process`);
+  assert.equal(rows, 78 + (mirror ? 2 : 1) * upstreamRows + 4096, `${kernel.symbol} corpus coverage`);
+  assert.equal(failures, 0, `${kernel.symbol} disagreed with MPFR, first input and expected results: ${first}`);
+  console.log(`${kernel.symbol} matched MPFR on ${rows} inputs, including every upstream row and its declared symmetries`);
+}
+
+for (const name of requested) await check(available.find(k => k.symbol === name));

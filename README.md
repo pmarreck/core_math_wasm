@@ -172,10 +172,10 @@ from `/dev/urandom`. See [the RNG words and curves](docs/batch-runtime.md#seeded
 
 The import-free scalar module uses pinned upstream C sources and Zig 0.17.1.
 It exports 16 binary32 kernels, including trig, inverse trig, hyperbolic,
-exp and log functions, plus binary64
-`cr_sin`, `cr_cos`, `cr_sincos`, and `cr_atan2(y, x)`, and the `cm_fma32` and
-`cm_fma64` support primitives. The batch words `sin`, `cos`, `sincos`, and
-`atan2` use binary64.
+exp and log functions, plus binary64 `cr_sin`, `cr_cos`, `cr_sincos`,
+`cr_acos`, `cr_asin`, `cr_atan`, and `cr_atan2(y, x)`. It also exports the
+`cm_fma32` and `cm_fma64` support primitives. The corresponding batch trig
+words use binary64.
 With Node.js:
 
 ```js

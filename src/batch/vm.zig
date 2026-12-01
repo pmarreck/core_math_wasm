@@ -14,6 +14,9 @@ extern fn cr_logf(f32) f32;
 extern fn cr_atan2(f64, f64) f64;
 extern fn cr_sin(f64) f64;
 extern fn cr_cos(f64) f64;
+extern fn cr_acos(f64) f64;
+extern fn cr_asin(f64) f64;
+extern fn cr_atan(f64) f64;
 
 pub const ResultCell = extern struct {
     bits: u64,
@@ -350,10 +353,17 @@ const Machine = struct {
                 const y = &self.floats[self.nf - 1];
                 y.* = cr_atan2(y.*, x);
             },
-            .sin, .cos => {
+            .sin, .cos, .acos, .asin, .atan => {
                 if (self.nf == 0) return .underflow;
                 const top = &self.floats[self.nf - 1];
-                top.* = if (op == .sin) cr_sin(top.*) else cr_cos(top.*);
+                top.* = switch (op) {
+                    .sin => cr_sin(top.*),
+                    .cos => cr_cos(top.*),
+                    .acos => cr_acos(top.*),
+                    .asin => cr_asin(top.*),
+                    .atan => cr_atan(top.*),
+                    else => unreachable,
+                };
             },
             .sincos => {
                 if (self.nf == 0) return .underflow;

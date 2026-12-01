@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
-const [fast,safe,broken,oracle,upstream,batch,lang,langSafe,langSimd,cli,nativeReference,atan2Vectors,trigVectors] = process.argv.slice(2);
+const [fast,safe,broken,oracle,upstream,batch,lang,langSafe,langSimd,cli,nativeReference,atan2Vectors,unary64Vectors] = process.argv.slice(2);
 const start = process.hrtime.bigint();
 const kernels = JSON.parse(readFileSync(new URL('../kernels.json', import.meta.url)));
 const candidates = kernels.filter(k => k.precision === 'binary32');
@@ -18,7 +18,7 @@ const checks = [
   ['ReleaseSafe','verify.mjs',[`${safe}/lib/core-math.wasm`]],
   ['unfused-control','verify.mjs',[`${broken}/lib/core-math.wasm`,'broken']],
   ['scalar-rounding-reference','native-rounding.mjs',[`${fast}/lib/core-math.wasm`,nativeReference,oracle,upstream]],
-  ['binary64-kernels','binary64.mjs',[atan2Vectors,trigVectors,nativeReference,upstream,fast,safe,broken,lang,langSafe,langSimd]],
+  ['binary64-kernels','binary64.mjs',[atan2Vectors,unary64Vectors,nativeReference,upstream,fast,safe,broken,lang,langSafe,langSimd]],
   ['structure-and-wasmtime','structure.mjs',[fast]],
   ['bounded-batch-fixture','batch.mjs',[`${fast}/lib/core-math.wasm`,batch]],
   ...[lang,langSafe,langSimd].flatMap((product,i) => [

@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {loadProduct} from '../integration/product.mjs';
 
-const [vectors, trig, native, upstream, fast, safe, broken, batch, batchSafe, simd] = process.argv.slice(2);
+const [vectors, unary64, native, upstream, fast, safe, broken, batch, batchSafe, simd] = process.argv.slice(2);
 const corpus = join(upstream, 'src/binary64/atan2/atan2.wc');
 const cases = readFileSync(vectors, 'utf8').trimEnd().split('\n').map(line => {
   const words = line.split(' ');
@@ -93,14 +93,16 @@ for (const root of [batch, batchSafe, simd]) {
 }
 console.log(`Binary64 atan2 matches MPFR on ${cases.length} rows across all six Wasm builds. Pinned native C matches on ${nativeCases.length} rows and hits its rounding guard on ${guards.size} distinct inputs.`);
 
-for (const [word, count] of [['sin', 8300], ['cos', 6598]]) {
-  const vectors = readFileSync(join(trig, `${word}.txt`), 'utf8').trimEnd().split('\n').map(line => {
+const kernels = JSON.parse(readFileSync(new URL('../kernels.json', import.meta.url)));
+const unary = kernels.filter(k => k.precision === 'binary64' && (k.arity ?? 1) === 1 && (k.results ?? 1) === 1);
+const rowCounts = {sin:8300, cos:6598, acos:4946, asin:4918, atan:4594};
+for (const {symbol, mpfr:word} of unary) {
+  const vectors = readFileSync(join(unary64, `${word}.txt`), 'utf8').trimEnd().split('\n').map(line => {
     const words = line.split(' ');
     assert.equal(words.length, 2);
     return words.map(bits => BigInt(`0x${bits}`));
   });
-  assert.equal(vectors.length, count, `${word} checked vector count in the pinned corpus`);
-  const symbol = `cr_${word}`;
+  assert.equal(vectors.length, rowCounts[word], `${word} checked vector count in the pinned corpus`);
   const native = nativeResult(symbol, vectors, 1);
   assert.equal(native.status, 0, native.stderr.toString());
   assert.equal(native.stdout.length, vectors.length * 8);
@@ -126,7 +128,7 @@ for (const [word, count] of [['sin', 8300], ['cos', 6598]]) {
   console.log(`Binary64 ${word} matches MPFR and pinned native C on ${vectors.length} rows across all six Wasm builds`);
 }
 
-const paired = readFileSync(join(trig, 'sincos.txt'), 'utf8').trimEnd().split('\n').map(line => {
+const paired = readFileSync(join(unary64, 'sincos.txt'), 'utf8').trimEnd().split('\n').map(line => {
   const words = line.split(' ');
   assert.equal(words.length, 3);
   return words.map(bits => BigInt(`0x${bits}`));

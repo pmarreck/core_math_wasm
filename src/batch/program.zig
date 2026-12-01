@@ -118,6 +118,9 @@ pub const Word = enum(u8) {
     sin,
     cos,
     sincos,
+    acos,
+    asin,
+    atan,
 };
 
 const IntegerRounding = enum {
