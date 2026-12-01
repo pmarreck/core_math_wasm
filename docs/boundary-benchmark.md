@@ -175,7 +175,8 @@ use the same contiguous typed-array matrix implementation. The direct path
 calls `cr_logf` and `cr_expf` individually. Both program paths run the same
 compiled instructions inside Wasm, with baseline and SIMD matrix kernels.
 Every path performs separate multiply and add in the same order and applies
-the same binary32 rounding at the transcendental boundaries.
+the same binary32 rounding at the transcendental boundaries. The four paths
+run synchronously on the calling thread, without a Node worker pool.
 
 Timing includes staging inputs, binding parameters, running the program,
 and returning the full matrix. Compilation, fixture setup and comparisons
@@ -183,27 +184,31 @@ occur outside the timed intervals. Four warmup rounds precede eight measured
 rounds per size. The runner rotates the path order and collects three fresh
 processes. `./test` also checks a diagonal forecast with a closed-form answer.
 
-One-core affinity, November 30, 2026, Node 24.22.3 on Linux amd64. These are
-historical median wall milliseconds per 128 forecasts for the single-result
-program from commit `974a8ae`.
+One logical CPU, December 1, 2026, Node 24.22.3 on an AMD Ryzen Threadripper
+3990X running Linux amd64. These are median wall milliseconds per 128 forecasts
+from `9beb037`. Every path matched all matrix elements and both scalar results.
 
 | Matrix order | Native JS | Direct Wasm scalars + JS matrices | Precompiled Wasm | Precompiled SIMD |
 | ---: | ---: | ---: | ---: | ---: |
-| 8 | 1.421 | 1.429 | 1.157 | 0.963 |
-| 16 | 9.168 | 9.171 | 5.028 | 3.989 |
-| 24 | 29.590 | 29.501 | 14.319 | 10.350 |
-| 32 | 68.263 | 68.452 | 35.515 | 21.916 |
+| 8 | 1.372 | 1.373 | 0.697 | 0.507 |
+| 16 | 9.020 | 8.999 | 3.001 | 1.799 |
+| 24 | 28.357 | 28.308 | 9.835 | 5.527 |
+| 32 | 65.422 | 65.440 | 25.046 | 13.518 |
 
 At order 32 each sample computes 1,536 matrix products, with 50,331,648
-multiply-add terms. The compiled baseline was 1.92× as fast as native JS
-and the SIMD variant was 3.11× as fast. These are results for this complete
-workload. The two paths using JS matrices took similar time because the
-score uses just two scalar kernel calls per forecast.
+multiply-add terms. The compiled baseline was 2.61× as fast as native JS
+and the SIMD variant was 4.84× as fast. Across the three fresh processes,
+order-32 native JS medians ranged from 65.225 to 65.422 ms, and the same
+processes measured SIMD medians from 13.457 to 13.541 ms. The two paths that
+use JavaScript matrices took similar time. Each forecast makes two scalar
+kernel calls and performs twelve matrix products.
 
-The `covariance_12` case ran the same serial program with twelve-core affinity.
-At order 32 it measured 70.394, 67.569, 34.591, and 22.392 ms in the table's
-column order. Both observations are `UNBASELINED`. JSON and Markdown reports
-contain the full size sweep, CPU times, and per-process samples.
+The `covariance_12` case ran the same serial program with twelve-CPU affinity.
+At order 32, native JS took 65.145 ms and precompiled SIMD took 13.445 ms.
+Both observations are `UNBASELINED`. The one-CPU case passed the timing
+checks on its first sweep, and the twelve-CPU case used the runner's one timing
+retry. JSON and Markdown reports contain the full size sweep, CPU times, and
+per-process samples.
 
 ## Shared template across Node workers
 

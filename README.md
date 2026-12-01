@@ -6,13 +6,34 @@ A Zig-built WebAssembly library and command-line tool for
 [CORE-MATH](https://core-math.gitlabpages.inria.fr/). Call individual math
 kernels or compile a bounded Forth-like program and reuse it across jobs.
 
-## 256 covariance forecasts in 10.2 ms
+## Covariance forecasts 4.8× as fast as native JavaScript on one CPU
 
-A batch of 256 independent order-32 forecasts ran **13.0× as fast as native
-JavaScript** on twelve Node workers. Each job predicts a covariance matrix
-six steps ahead and returns the full matrix, observation variance, and
-likelihood. The benchmark checks every returned matrix and scalar against
-the native JavaScript implementation.
+One application thread ran **128 six-step, order-32 covariance forecasts in
+13.5 ms** using precompiled Wasm SIMD. Native JavaScript took 65.4 ms. Each
+forecast returns the full covariance matrix, observation variance, and
+likelihood. The benchmark checks every result for exact equality.
+
+| Serial execution path | Warmed median wall time |
+| --- | ---: |
+| Native JavaScript | 65.4 ms |
+| Direct Wasm `cr_logf` and `cr_expf`, matrices in JavaScript | 65.4 ms |
+| Precompiled Wasm, scalar matrix kernels | 25.0 ms |
+| Precompiled Wasm, SIMD matrix kernels | **13.5 ms** |
+
+Measured with one logical CPU available on an AMD Ryzen Threadripper 3990X,
+Linux amd64, and Node 24.22.3. The timed runs include input staging and
+output collection. The program is compiled once before timing.
+
+```sh
+./bm --case covariance_1 --seed 42
+```
+
+[Single-thread benchmark details and matrix-size sweep](docs/boundary-benchmark.md#multi-step-covariance-forecast)
+
+## Scaling across Node workers
+
+In a separate sweep of 256 forecasts, twelve Node workers took **10.2 ms**
+versus **132.6 ms** for native JavaScript on the same machine.
 
 | Execution path | Warmed median wall time |
 | --- | ---: |
@@ -21,14 +42,9 @@ the native JavaScript implementation.
 | Precompiled Wasm SIMD, one worker | 45.7 ms |
 | Precompiled Wasm SIMD, twelve workers | **10.2 ms** |
 
-With one CPU available, serial SIMD took 43.2 ms and native JavaScript took
-132.9 ms for the same workload, a 3.1× speedup.
-
-Measured on an AMD Ryzen Threadripper 3990X running Linux amd64 and Node
-24.22.3. The timings include input staging and output collection, plus dispatch
-for the worker cases. Template compilation and worker startup happen before
-timing. The twelve-worker run used 75.9 ms of total CPU time versus 43.0 ms for
-serial SIMD.
+The worker timings include dispatch, input staging, and output collection.
+Template compilation and worker startup happen before timing. The twelve-worker
+run used 75.9 ms of total CPU time versus 43.0 ms for serial SIMD.
 
 ```sh
 ./bm --case template_pool_1 --seed 42
