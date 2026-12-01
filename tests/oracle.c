@@ -288,38 +288,11 @@ static void scalar(const char *name, unary f, uint32_t u) {
     printf("%s %08x ff800000\n", name, u);
     return;
   }
-  float x = float32(u);
-  // These tails already round to their final binary32 value in all modes.
-  // Stay within MPFR's exponent range and resolve directed asymptotes.
-  if ((f == mpfr_exp || f == mpfr_exp2 || f == mpfr_expm1 ||
-       f == mpfr_sinh || f == mpfr_cosh || f == mpfr_tanh) &&
-      (u & 0x7fffffff) < 0x7f800000) {
-    if (x > 256.0f) x = 256.0f;
-    if (x < -256.0f) x = -256.0f;
-  }
-  mpfr_set_flt(a, x, MPFR_RNDN);
-  mpfr_prec_t precision = 256;
-  uint32_t l, h;
-  for (;;) {
-    f(lo, a, MPFR_RNDD); f(hi, a, MPFR_RNDU);
-    l = bits32(mpfr_get_flt(lo, scalar_rounding));
-    h = bits32(mpfr_get_flt(hi, scalar_rounding));
-    if (l == h || (nan32(l) && nan32(h))) break;
-    if (precision == 4096) {
-      fprintf(stderr, "MPFR interval undecided: %s %08x\n", name, u);
-      exit(2);
-    }
-    // E.g. sin of a tiny subnormal is strictly below the input, but a
-    // short upper enclosure can still touch that exact binary32 boundary.
-    precision *= 2;
-    mpfr_set_prec(lo, precision);
-    mpfr_set_prec(hi, precision);
-  }
-  if (precision != 256) {
-    mpfr_set_prec(lo, 256);
-    mpfr_set_prec(hi, 256);
-  }
-  printf("%s %08x %08x\n", name, u, l);
+  mpfr_set_flt(a, float32(u), MPFR_RNDN);
+  const int inexact = f(lo, a, scalar_rounding);
+  if (mpfr_number_p(lo) && !mpfr_zero_p(lo))
+    mpfr_subnormalize(lo, inexact, scalar_rounding);
+  printf("%s %08x %08x\n", name, u, bits32(mpfr_get_flt(lo, scalar_rounding)));
 }
 static void fma_case(int width, uint64_t x, uint64_t y, uint64_t z) {
   if (width == 32) {
@@ -375,6 +348,9 @@ static unary unary_function(const char *name) {
     {"expm1", mpfr_expm1}, {"log", mpfr_log}, {"log1p", mpfr_log1p}, {"log10", mpfr_log10},
     {"log2", mpfr_log2}, {"rsqrt", mpfr_rec_sqrt}, {"sin", mpfr_sin}, {"sinh", mpfr_sinh},
     {"sqrt", mpfr_sqrt}, {"tan", mpfr_tan}, {"tanh", mpfr_tanh},
+    {"acosh", mpfr_acosh}, {"erf", mpfr_erf}, {"erfc", mpfr_erfc},
+    {"exp10", mpfr_exp10}, {"exp2m1", mpfr_exp2m1}, {"exp10m1", mpfr_exp10m1},
+    {"log2p1", mpfr_log2p1}, {"log10p1", mpfr_log10p1},
   };
   for (size_t i = 0; i < sizeof functions / sizeof *functions; ++i)
     if (!strcmp(name, functions[i].name)) return functions[i].call;
@@ -411,10 +387,11 @@ int main(int argc, char **argv) {
     argv += 2;
   }
   if (argc < 5 || (argc - 2) % 3) return 2;
-  /* Binary32 inputs are exact with 24 bits. The interval endpoints carry
-     the extra precision needed to certify rounding. */
-  mpfr_init2(a, 24);
-  mpfr_inits2(256, lo, hi, (mpfr_ptr)0);
+  /* Emulate binary32 directly. The lower exponent includes its subnormals.
+     mpfr_subnormalize uses the operation's ternary result for gradual underflow. */
+  const mpfr_exp_t original_emin = mpfr_get_emin(), original_emax = mpfr_get_emax();
+  if (mpfr_set_emin(-148) || mpfr_set_emax(128)) return 2;
+  mpfr_inits2(24, a, lo, (mpfr_ptr)0);
   const uint32_t edges[] = {0,1,2,0x7fffff,0x800000,0x800001,0x3f000000,
     0x3f7fffff,0x3f800000,0x3f800001,0x40000000,0x7f7fffff,0x7f800000,
     0x7fc00000,0x7f800001,0x42b17218,0xc2ce8ec0,0x30800000,0x33000000,0x39800000};
@@ -430,12 +407,13 @@ int main(int argc, char **argv) {
     for (int j = 0; j < 4096; ++j) scalar(argv[i], f, next());
   }
   if (scalar_only) {
-    mpfr_clears(a,lo,hi,(mpfr_ptr)0);
+    mpfr_clears(a,lo,(mpfr_ptr)0);
     mpfr_free_cache();
     return ferror(stdout) ? 2 : 0;
   }
   /* A binary64 operand is exact at 53 bits. Only the result needs the
      full non-overlapping binary64 exponent span. */
+  if (mpfr_set_emin(original_emin) || mpfr_set_emax(original_emax)) return 2;
   mpfr_set_prec(a, 53);
   mpfr_inits2(53, b, c, (mpfr_ptr)0);
   mpfr_set_prec(lo, 4608);
@@ -466,7 +444,7 @@ int main(int argc, char **argv) {
     uint64_t x=next(), y=next(), z=next();
     fma_case(64,x,y,z); fma_case(32,(uint32_t)x,(uint32_t)y,(uint32_t)z);
   }
-  mpfr_clears(a,b,c,lo,hi,(mpfr_ptr)0);
+  mpfr_clears(a,b,c,lo,(mpfr_ptr)0);
   mpfr_free_cache();
   return ferror(stdout) ? 2 : 0;
 }

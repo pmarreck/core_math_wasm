@@ -7,6 +7,13 @@ function scalar(source, options) {
   return values[0];
 }
 
+for (const [expression, expected] of [
+  ['1.0 acosh',0], ['0.0 asinh',0], ['0.0 atanh',0], ['0.0 cosh',1],
+  ['0.0 sinh',0], ['0.0 tanh',0], ['0.0 erf',0], ['0.0 erfc',1],
+  ['1.0 exp10',10], ['3.0 exp2m1',7], ['2.0 exp10m1',99],
+  ['3.0 log2p1',2], ['9.0 log10p1',1],
+]) assert.equal(scalar(`f32 stacktypes ${expression} f.`),expected,expression);
+
 function checkMatrix(m, k, n, a, b) {
   const dataLength = batch.setData([...a, ...b]);
   assert.equal(scalar(`0 ${a.length} ${m} ${k} ${n} matmul .`, {dataLength}), BigInt(m*n));

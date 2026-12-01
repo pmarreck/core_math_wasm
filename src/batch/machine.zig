@@ -234,11 +234,32 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     const value = &self.floats[self.nf - 1];
                     value.* = if (Float == u16) small_kernels.sqrt(self.short_format, value.*) else @sqrt(value.*);
                 },
-                .exp2, .expm1, .log2, .log1p, .log10, .cbrt, .rsqrt => {
+                .exp2,
+                .expm1,
+                .log2,
+                .log1p,
+                .log10,
+                .cbrt,
+                .rsqrt,
+                .acosh,
+                .asinh,
+                .atanh,
+                .cosh,
+                .sinh,
+                .tanh,
+                .erf,
+                .exp10,
+                => {
                     if (Float == u16 or is_wide) return .arg_type;
                     if (self.nf == 0) return .underflow;
                     const value = &self.floats[self.nf - 1];
                     value.* = kernels.unary(Float, op, value.*);
+                },
+                .erfc, .exp2m1, .exp10m1, .log2p1, .log10p1 => {
+                    if (Float != f32) return .arg_type;
+                    if (self.nf == 0) return .underflow;
+                    const value = &self.floats[self.nf - 1];
+                    value.* = kernels.unaryF32(op, value.*);
                 },
                 .sin, .cos, .tan, .exp, .log, .acos, .asin, .atan => {
                     if (is_wide) return .arg_type;

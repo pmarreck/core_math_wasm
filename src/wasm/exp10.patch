@@ -1,0 +1,5 @@
+--- a/upstream/src/binary64/exp10/exp10.c
++++ b/upstream/src/binary64/exp10/exp10.c
+@@ -46 +46 @@
+-#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__))
++#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__) || defined(__wasm__))

@@ -59,3 +59,9 @@ On Linux amd64 with Node 24.22.3, the median fresh execution time fell from
 runner uses up to four independent processes for correctness checks and
 runs the benchmark checks afterward. The times exclude Nix preparation
 and include fresh numerical oracle and worker execution.
+
+The binary32 unary oracle evaluates directly at IEEE binary32 precision
+in MPFR, with the binary32 exponent range and gradual underflow. The
+resulting vectors matched the previous interval oracle byte for byte
+in all four rounding modes and in the combined FMA fixture. Both
+generators produced 704,032 identical rows across those invocations.

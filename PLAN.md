@@ -8,12 +8,12 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## CORE-MATH coverage in priority order
 
-- [x] Port binary64 `pow` and verify the upstream hard cases and recoverable rounding guard (context: docs/scalar-contract.md#binary64-power; done 2026-12-01 14:12 EST; commit 74d531f).
 - [x] Port binary32 `tan`, `cbrt`, `rsqrt`, and `log10` and verify all signaling NaNs and sampled numerical cases (context: docs/scalar-contract.md#binary32-tangent-roots-and-base-10-logarithm; done 2026-12-01 14:19 EST; commit 7b277f0).
 - [x] Port binary32 `atan2`, `hypot`, `pow`, and paired `sincos` and replay the pinned hard cases (context: docs/scalar-contract.md#binary32-two-input-and-paired-kernels; done 2026-12-01 14:31 EST).
 - [x] Expose binary16 and bfloat16 square roots and verify every input encoding against pinned native C and MPFR (context: docs/scalar-contract.md#binary16-and-bfloat16-square-root; done 2026-12-01 14:42 EST).
 - [x] Add common binary16 trig, `hypot`, `exp`, `log`, and `pow` with exact bit encodings (context: docs/scalar-contract.md#binary16-trig-exponential-and-logarithm; done 2026-12-01 15:20 EST).
 - [x] Add common bfloat16 trig, `hypot`, `exp`, `log`, and `pow` with exact bit encodings (context: docs/scalar-contract.md#bfloat16-trig-exponential-logarithm-magnitude-and-power; done 2026-12-01 15:47 EST).
+- [x] Port the portable binary32 and binary64 hyperbolic, error, and base-specific functions in the first scientific batch (context: docs/scalar-contract.md#binary32-and-binary64-hyperbolic-error-and-base-specific-functions; done 2026-12-01 15:55 EST).
 - [ ] Add the remaining portable binary32 and binary64 kernels, including scientific, scaled-angle, and base-specific functions (context: docs/scalar-contract.md#port-order).
 - [ ] Finish portable binary16 and bfloat16 coverage, including paired results and less commonly used scientific kernels (context: docs/scalar-contract.md#port-order).
 - [ ] Qualify exact binary128 and binary80 representations and port broadly useful kernels through portable source paths, starting with binary128 `sqrt` and `hypot` (context: docs/scalar-contract.md#port-order).

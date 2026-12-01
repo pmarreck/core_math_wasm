@@ -38,6 +38,27 @@ extern fn cr_exp2f(f32) f32;
 extern fn cr_expm1f(f32) f32;
 extern fn cr_log2f(f32) f32;
 extern fn cr_log1pf(f32) f32;
+extern fn cr_acoshf(f32) f32;
+extern fn cr_asinhf(f32) f32;
+extern fn cr_atanhf(f32) f32;
+extern fn cr_coshf(f32) f32;
+extern fn cr_sinhf(f32) f32;
+extern fn cr_tanhf(f32) f32;
+extern fn cr_erff(f32) f32;
+extern fn cr_erfcf(f32) f32;
+extern fn cr_exp10f(f32) f32;
+extern fn cr_exp2m1f(f32) f32;
+extern fn cr_exp10m1f(f32) f32;
+extern fn cr_log2p1f(f32) f32;
+extern fn cr_log10p1f(f32) f32;
+extern fn cr_acosh(f64) f64;
+extern fn cr_asinh(f64) f64;
+extern fn cr_atanh(f64) f64;
+extern fn cr_cosh(f64) f64;
+extern fn cr_sinh(f64) f64;
+extern fn cr_tanh(f64) f64;
+extern fn cr_erf(f64) f64;
+extern fn cr_exp10(f64) f64;
 extern fn cr_sinf16(u32) u32;
 extern fn cr_cosf16(u32) u32;
 extern fn cr_tanf16(u32) u32;
@@ -128,6 +149,25 @@ pub inline fn unary(comptime Float: type, op: p.Word, value: Float) Float {
         .tan => if (Float == f32) cr_tanf(value) else cr_tan(value),
         .cbrt => if (Float == f32) cr_cbrtf(value) else cr_cbrt(value),
         .rsqrt => if (Float == f32) cr_rsqrtf(value) else cr_rsqrt(value),
+        .acosh => if (Float == f32) cr_acoshf(value) else cr_acosh(value),
+        .asinh => if (Float == f32) cr_asinhf(value) else cr_asinh(value),
+        .atanh => if (Float == f32) cr_atanhf(value) else cr_atanh(value),
+        .cosh => if (Float == f32) cr_coshf(value) else cr_cosh(value),
+        .sinh => if (Float == f32) cr_sinhf(value) else cr_sinh(value),
+        .tanh => if (Float == f32) cr_tanhf(value) else cr_tanh(value),
+        .erf => if (Float == f32) cr_erff(value) else cr_erf(value),
+        .exp10 => if (Float == f32) cr_exp10f(value) else cr_exp10(value),
+        else => unreachable,
+    };
+}
+
+pub inline fn unaryF32(op: p.Word, value: f32) f32 {
+    return switch (op) {
+        .erfc => cr_erfcf(value),
+        .exp2m1 => cr_exp2m1f(value),
+        .exp10m1 => cr_exp10m1f(value),
+        .log2p1 => cr_log2p1f(value),
+        .log10p1 => cr_log10p1f(value),
         else => unreachable,
     };
 }

@@ -63,5 +63,21 @@
   {"symbol":"cr_log_bf16","source":"src/binaryb16/log/log_bf16.c","wasmPatch":"src/wasm/log_bf16.patch","mpfr":"log","precision":"binaryb16"},
   {"symbol":"cr_hypot_bf16","source":"src/binaryb16/hypot/hypot_bf16.c","wasmPatch":"src/wasm/hypot_bf16.patch","mpfr":"hypot","precision":"binaryb16","arity":2},
   {"symbol":"cr_pow_bf16","source":"src/binaryb16/pow/pow_bf16.c","wasmPatch":"src/wasm/pow_bf16.patch","mpfr":"pow","precision":"binaryb16","arity":2},
-  {"symbol":"cr_sqrt_bf16","source":"src/binaryb16/sqrt/sqrt_bf16.c","zigPort":true,"mpfr":"sqrt","precision":"binaryb16"}
+  {"symbol":"cr_sqrt_bf16","source":"src/binaryb16/sqrt/sqrt_bf16.c","zigPort":true,"mpfr":"sqrt","precision":"binaryb16"},
+  {"symbol":"cr_acoshf","source":"src/binary32/acosh/acoshf.c","mpfr":"acosh","precision":"binary32","nearestFenv":true,"wasmPatch":"src/wasm/acoshf.patch"},
+  {"symbol":"cr_erff","source":"src/binary32/erf/erff.c","mpfr":"erf","precision":"binary32"},
+  {"symbol":"cr_erfcf","source":"src/binary32/erfc/erfcf.c","mpfr":"erfc","precision":"binary32"},
+  {"symbol":"cr_exp10f","source":"src/binary32/exp10/exp10f.c","mpfr":"exp10","precision":"binary32","wasmPatch":"src/wasm/exp10f.patch"},
+  {"symbol":"cr_exp2m1f","source":"src/binary32/exp2m1/exp2m1f.c","mpfr":"exp2m1","precision":"binary32"},
+  {"symbol":"cr_exp10m1f","source":"src/binary32/exp10m1/exp10m1f.c","mpfr":"exp10m1","precision":"binary32"},
+  {"symbol":"cr_log2p1f","source":"src/binary32/log2p1/log2p1f.c","mpfr":"log2p1","precision":"binary32"},
+  {"symbol":"cr_log10p1f","source":"src/binary32/log10p1/log10p1f.c","mpfr":"log10p1","precision":"binary32","nearestFenv":true},
+  {"symbol":"cr_acosh","source":"src/binary64/acosh/acosh.c","mpfr":"acosh","precision":"binary64"},
+  {"symbol":"cr_asinh","source":"src/binary64/asinh/asinh.c","mpfr":"asinh","precision":"binary64"},
+  {"symbol":"cr_atanh","source":"src/binary64/atanh/atanh.c","mpfr":"atanh","precision":"binary64"},
+  {"symbol":"cr_cosh","source":"src/binary64/cosh/cosh.c","mpfr":"cosh","precision":"binary64"},
+  {"symbol":"cr_sinh","source":"src/binary64/sinh/sinh.c","mpfr":"sinh","precision":"binary64"},
+  {"symbol":"cr_tanh","source":"src/binary64/tanh/tanh.c","mpfr":"tanh","precision":"binary64"},
+  {"symbol":"cr_erf","source":"src/binary64/erf/erf.c","mpfr":"erf","precision":"binary64"},
+  {"symbol":"cr_exp10","source":"src/binary64/exp10/exp10.c","mpfr":"exp10","precision":"binary64","nearestFenv":true,"wasmPatch":"src/wasm/exp10.patch"}
 ]

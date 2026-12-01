@@ -155,6 +155,8 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | `hypot` | Float `x y → magnitude` at the selected b16, bf16, f32, or f64 precision |
 | `exp log` | Float `x → result` at the selected b16, bf16, f32, or f64 precision. `log` is natural log |
 | `exp2 expm1 log2 log10 log1p` | Float `x → result` at the selected f32 or f64 precision |
+| `acosh asinh atanh cosh sinh tanh erf exp10` | Float `x → result` at the selected f32 or f64 precision |
+| `erfc exp2m1 exp10m1 log2p1 log10p1` | Float `x → result` using an f32 stack |
 | `pow` | Float `base exponent → result` at the selected b16, bf16, f32, or f64 precision. An uncertified f64 result on finite valid input returns `unresolved_rounding` |
 | `sincos` | Float `( radians -- cosine sine )` at the selected precision |
 | `atan2` | Float `y x → radians` at the selected f32 or f64 precision |
@@ -466,7 +468,7 @@ Existing programs using `integer_rounding MODE` remain accepted.
 | Emitted i64 and f64 values | 0–65,536 combined per execution |
 | Work budget | 1,000,000 units per execution |
 | Matrix input and output | 8,192 input and 4,096 output f64 values |
-| Wasm linear memory | Fixed 50 pages (3,200 KiB) per batch instance |
+| Wasm linear memory | Fixed 51 pages (3,264 KiB) per batch instance |
 
 Stack capacity is fixed in the shipped Wasm. Changing it requires changing
 `max_stack` in [the guest limits](../src/batch/program.zig) and rebuilding

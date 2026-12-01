@@ -1,0 +1,5 @@
+--- a/upstream/src/binary32/acosh/acoshf.c
++++ b/upstream/src/binary32/acosh/acoshf.c
+@@ -56 +56 @@
+-  return __builtin_nanf("<1");
++  return __builtin_nanf("");
