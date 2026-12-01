@@ -54,6 +54,7 @@ entry point or initialization call. Exported scalar functions are:
 | `cr_hypotl` | Two binary80 operands as significand and sign/exponent i64 limbs, i32 result address | Writes one binary80 encoding | CORE-MATH binary80 Euclidean magnitude |
 | `cr_atan2l` | Binary80 `y` and `x` as significand and sign/exponent i64 limbs, i32 result address | Writes one binary80 encoding | CORE-MATH binary80 quadrant angle |
 | `cr_expl` | i64 significand, i64 sign and exponent, i32 result address | Writes one binary80 encoding | CORE-MATH binary80 natural exponential |
+| `cr_exp2l`, `cr_log2l` | i64 significand, i64 sign and exponent, i32 result address | Writes one binary80 encoding | CORE-MATH binary80 base-two exponential and logarithm |
 | `cm_binary80_buffer` | none | i32 | Address of an aligned 16-byte binary80 result cell |
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
 | `cm_fma64` | f64, f64, f64 | f64 | Zig compiler-rt support primitive |
@@ -588,8 +589,8 @@ native C on 9,010 and 301,887 inputs.
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
 each function's input and output counts and whether it is selected. This
-increment selects 190 declarations, covering every binary16, bfloat16,
-binary32, binary64, and binary128 kernel plus five binary80 kernels.
+increment selects 192 declarations, covering every binary16, bfloat16,
+binary32, binary64, and binary128 kernel plus seven binary80 kernels.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
@@ -597,7 +598,7 @@ binary32, binary64, and binary128 kernel plus five binary80 kernels.
 | bfloat16 | 43 | 43 |
 | binary32 | 42 | 42 |
 | binary64 | 41 | 41 |
-| binary80 | 8 | 5 |
+| binary80 | 8 | 7 |
 | binary128 | 16 | 16 |
 
 Use scalar WebAssembly parameters where they preserve the upstream type and
@@ -830,6 +831,40 @@ reduced warmed single-thread median time from 592.3 to 258.8 ns on
 Linux x86-64 and from 297.4 to 120.3 ns on the M4 Max. Separate scalar
 binary128 calls with JavaScript narrowing took 450.3 and 179.4 ns on
 the same workloads. The timed inputs produced the same binary80 bits.
+
+### Binary80 base-two exponential and logarithm
+
+`exp2` and `log2` support `b80 stacktypes`. The scalar forms
+`cr_exp2l` and `cr_log2l` use the binary80 limb ABI.
+
+The exponential uses the same midpoint test as natural exponential,
+with `cr_exp2q` as its fast path. The logarithm uses `cr_logq` followed
+by a binary128 multiplication by the inverse of ln(2). The port takes
+that result only when the binary80 midpoint is more than eight binary128
+ulps away. This covers the combined error of the logarithm, constant,
+and multiplication. Both kernels use the original binary80 algorithm
+near rounding boundaries and explicitly round its intermediate
+double-double operations to binary80.
+
+The full packaged replay matched MPFR and pinned native C on 373,396
+exponential and 195,981 logarithm inputs across six Wasm builds. The
+regular suite includes cases where an unguarded binary128 path gives a
+different result.
+
+Warmed scalar results on one thread, in nanoseconds. The three paths
+returned identical binary80 encodings on all 4,096 timed inputs per
+kernel on each host.
+
+| Host | Kernel | Original binary80 path | Unguarded binary128 path | Guarded Wasm |
+| --- | --- | ---: | ---: | ---: |
+| Linux x86-64 | `exp2` | 596.3 | 557.9 | 329.8 |
+| Linux x86-64 | `log2` | 975.3 | 309.0 | 370.9 |
+| Apple M4 Max | `exp2` | 256.5 | 187.0 | 128.6 |
+| Apple M4 Max | `log2` | 458.9 | 149.3 | 161.4 |
+
+The exponential comparison uses inputs with magnitudes in `[0.5, 1)`
+and includes JS narrowing in the unguarded column. The logarithm uses
+inputs in `[1, 2)` and narrows in Wasm for all paths.
 
 ### Selective scalar packaging
 

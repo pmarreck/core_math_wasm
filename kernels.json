@@ -188,5 +188,7 @@
   {"symbol":"cr_cbrtl","source":"src/binary80/cbrt/cbrtl.c","mpfr":"cbrt","precision":"binary80","wasmPatch":"src/wasm/cbrtl.patch"},
   {"symbol":"cr_hypotl","source":"src/binary80/hypot/hypotl.c","mpfr":"hypot","precision":"binary80","arity":2,"wasmPatch":"src/wasm/hypotl.patch"},
   {"symbol":"cr_atan2l","source":"src/binary80/atan2/atan2l.c","mpfr":"atan2","precision":"binary80","arity":2,"wasmPatch":"src/wasm/atan2l.patch"},
-  {"symbol":"cr_expl","source":"src/binary80/exp/expl.c","mpfr":"exp","precision":"binary80","headers":["src/binary80/exp/expl_tables.h","src/binary80/exp/tint.h"],"wasmPatch":"src/wasm/expl.patch"}
+  {"symbol":"cr_expl","source":"src/binary80/exp/expl.c","mpfr":"exp","precision":"binary80","headers":["src/binary80/exp/expl_tables.h","src/binary80/exp/tint.h"],"nearestFenv":true,"wasmPatch":"src/wasm/expl.patch"},
+  {"symbol":"cr_exp2l","source":"src/binary80/exp2/exp2l.c","mpfr":"exp2","precision":"binary80","headers":["src/binary80/exp2/exp2l_tables.h"],"nearestFenv":true,"wasmPatch":"src/wasm/exp2l.patch"},
+  {"symbol":"cr_log2l","source":"src/binary80/log2/log2l.c","mpfr":"log2","precision":"binary80","nearestFenv":true,"wasmPatch":"src/wasm/log2l.patch"}
 ]

@@ -81,6 +81,8 @@ int main(int argc,char **argv) {
   if (!strcmp(argv[1],"rsqrt")) unary=mpfr_rec_sqrt;
   else if (!strcmp(argv[1],"cbrt")) unary=mpfr_cbrt;
   else if (!strcmp(argv[1],"exp")) unary=mpfr_exp;
+  else if (!strcmp(argv[1],"exp2")) unary=mpfr_exp2;
+  else if (!strcmp(argv[1],"log2")) unary=mpfr_log2;
   else if (!strcmp(argv[1],"hypot")) binary=mpfr_hypot;
   else if (!strcmp(argv[1],"atan2")) binary=mpfr_atan2;
   else return 2;
@@ -109,16 +111,27 @@ int main(int argc,char **argv) {
          (Binary80){.bits={0xfffffffffffffffaull,0x3ffe}});
   if (unary == mpfr_exp)
     emit((Binary80){.bits={0x817b5a2b7f375a7eull,0x3ffe}},zero);
+  if (unary == mpfr_exp2)
+    emit((Binary80){.bits={0xb8aa3b295c17f0bcull,0x3fbf}},zero);
+  if (unary == mpfr_log2) {
+    emit((Binary80){.bits={0x8000000000000001ull,0x3fff}},zero);
+    emit((Binary80){.bits={0x80aa40aa4166dbedull,0x3ffe}},zero);
+  }
   for (size_t i=0;i<sizeof edges/sizeof *edges;++i) {
     if (unary) emit(edges[i],zero);
     else for (size_t j=0;j<sizeof edges/sizeof *edges;++j) emit(edges[i],edges[j]);
   }
   char line[256];
-  size_t rows=0;
+  size_t rows=0, annotations=0;
   while (fgets(line,sizeof line,f)) {
     char *start=line,*end;
     while (isspace((unsigned char)*start)) ++start;
     if (!*start || *start=='#') continue;
+    if (unary == mpfr_exp2 &&
+        !strcmp(start,"in [0,1): if 0 < x < 1 is a worst-case, then k+x for 1 <= k < 16384 is a\n")) {
+      ++annotations;
+      continue;
+    }
     const size_t index=rows++;
     Binary80 x=parse(start,&end), y=zero;
     if (binary) {
@@ -134,6 +147,7 @@ int main(int argc,char **argv) {
         emit((Binary80){.value=ldexpl(x.value,scale[i])},zero);
   }
   if (!rows || ferror(f) || fclose(f)) return 2;
+  if (unary == mpfr_exp2 && annotations != 1) return 2;
   const int random_count=full ? 131072 : 2048;
   if (unary) for (int i=0;i<random_count;++i) {
     uint64_t mantissa=next(), sign_exponent=next()&0xffff;
@@ -155,7 +169,7 @@ int main(int argc,char **argv) {
     const Binary80 y=random_value((field-gap) | (i%24<12 ? 0x8000 : 0));
     emit(y,random_value(field));
   }
-  if (unary == mpfr_exp) for (int i=0;i<random_count/4;++i) {
+  if (unary == mpfr_exp || unary == mpfr_exp2 || unary == mpfr_log2) for (int i=0;i<random_count/4;++i) {
     const uint16_t field=(16383-65+i%80) | (i%160<80 ? 0x8000 : 0);
     emit(random_value(field),zero);
   }

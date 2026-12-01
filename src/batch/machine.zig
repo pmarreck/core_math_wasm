@@ -277,7 +277,7 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                 .erf, .erfc, .lgamma, .tgamma,
                 => {
                     if (Float == f80) switch (op) {
-                        .cbrt, .rsqrt, .exp => {},
+                        .cbrt, .rsqrt, .exp, .exp2, .log2 => {},
                         else => return .arg_type,
                     };
                     if (Float == f128) switch (op) {
@@ -291,6 +291,8 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                             .rsqrt => extended_kernels.rsqrt(value.*),
                             .cbrt => extended_kernels.cbrt(value.*),
                             .exp => extended_kernels.exp(value.*),
+                            .exp2 => extended_kernels.exp2(value.*),
+                            .log2 => extended_kernels.log2(value.*),
                             else => unreachable,
                         }
                     else if (Float == f128)

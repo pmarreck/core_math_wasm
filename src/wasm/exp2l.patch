@@ -1,0 +1,279 @@
+--- a/upstream/src/binary80/exp2/exp2l.c
++++ b/upstream/src/binary80/exp2/exp2l.c
+@@ -52,14 +52,2 @@
+-#include <fenv.h> // for feraiseexcept, FE_UNDERFLOW
+-
+-// Warning: clang also defines __GNUC__
+-#if defined(__GNUC__) && !defined(__clang__)
+-#pragma GCC diagnostic ignored "-Wunknown-pragmas"
+-#endif
+-
+-#pragma STDC FENV_ACCESS ON
+-
+-// anonymous structs, see https://port70.net/~nsz/c/c11/n1570.html#6.7.2.1p19
+-typedef union {
+-  long double f;
+-  struct __attribute__((__packed__)) {uint64_t m; uint32_t e:16; uint32_t empty:16;};
+-} b96u96_u;
++#include "quad-to-extended.h"
++#include "narrow-quad.h"
+@@ -77,3 +65,3 @@
+-  *s = a + b;
+-  long double e = *s - a;
+-  *t = b - e;
++  *s = add80(a,b);
++  long double e = sub80(*s,a);
++  *t = sub80(b,e);
+@@ -102,10 +89,0 @@
+-static inline void
+-split (long double *xh, long double *xl, long double x)
+-{
+-  static const long double C = 0x1.00000001p+32L;
+-  long double gamma = C * x;
+-  long double delta = x - gamma;
+-  *xh = gamma + delta;
+-  *xl = x - *xh;
+-}
+-
+@@ -123,5 +101 @@
+-  long double u1, u2, v1, v2;
+-  split (&u1, &u2, u);
+-  split (&v1, &v2, v);
+-  *rh = u * v;
+-  *rl = (((u1 * v1 - *rh) + u1 * v2) + u2 * v1) + u2 * v2;
++  product80(u,v,rh,rl);
+@@ -141,2 +115,2 @@
+-  *lo += ah * bl;
+-  *lo += al * bh;
++  *lo = add80(*lo,mul80(ah,bl));
++  *lo = add80(*lo,mul80(al,bh));
+@@ -172,3 +146,3 @@
+-  long double y = p[9] * x + p[8]; // a6*x+a5
+-  y = y * x + p[7];                // y*x+a4
+-  y = y * x;                       // y*x
++  long double y = add80(mul80(p[9],x),p[8]); // a6*x+a5
++  y = add80(mul80(y,x),p[7]);                // y*x+a4
++  y = mul80(y,x);                       // y*x
+@@ -176 +150 @@
+-  *l += p[6];                      // +a3l
++  *l = add80(*l,p[6]);                      // +a3l
+@@ -180 +154 @@
+-  *l = *l * x + t;
++  *l = add80(mul80(*l,x),t);
+@@ -183 +157 @@
+-  *l += t + p[4];
++  *l = add80(*l,add80(t,p[4]));
+@@ -186 +160 @@
+-  *l = *l * x + t;
++  *l = add80(mul80(*l,x),t);
+@@ -189 +163 @@
+-  *l += t + p[2];
++  *l = add80(*l,add80(t,p[2]));
+@@ -192 +166 @@
+-  *l = *l * x + t;
++  *l = add80(mul80(*l,x),t);
+@@ -195 +169 @@
+-  *l += t;
++  *l = add80(*l,t);
+@@ -205,2 +179,2 @@
+-static inline long double
+-fast_path(long double x, int* needmoreaccuracy) {
++static inline b80_bits
++fast_path(b80_bits x, int* needmoreaccuracy) {
+@@ -214 +188 @@
+-	b96u96_u cvt_x; cvt_x.f = x;
++	const b80_bits cvt_x = x;
+@@ -223,2 +197,2 @@
+-	cvt_w.u = ((cvt_x.e&0x8000ul) << (63 - 15)) |
+-		(((cvt_x.e&0x7ffful) + (1023ul - 16383ul)) << (64 - 12)) |
++	cvt_w.u = ((cvt_x.e&0x8000ull) << (63 - 15)) |
++		(((cvt_x.e&0x7fffull) + (1023ull - 16383ull)) << (64 - 12)) |
+@@ -231,3 +205,3 @@
+-	cvt_w.u = ((cvt_x.e&0x8000ul) << (63 - 15)) |
+-		(((cvt_x.e&0x7ffful) + (1023ul - 16383ul - 11)) << (64 - 12)) |
+-		(cvt_x.m & ((1ul << 11) - 1ul));
++	cvt_w.u = ((cvt_x.e&0x8000ull) << (63 - 15)) |
++		(((cvt_x.e&0x7fffull) + (1023ull - 16383ull - 11)) << (64 - 12)) |
++		(cvt_x.m & ((1ull << 11) - 1ull));
+@@ -236 +210 @@
+-	cvt_aux.u = ((cvt_x.e&0x8000ul) << (63 - 15)) | (((cvt_x.e&0x7ffful) + (1023ul - 16383ul - 11)) << (64 - 12));
++	cvt_aux.u = ((cvt_x.e&0x8000ull) << (63 - 15)) | (((cvt_x.e&0x7fffull) + (1023ull - 16383ull - 11)) << (64 - 12));
+@@ -606,6 +580,4 @@
+-			ml = mh >> (shiftby-64);
+-			eps = 1;
+-			mh = 0;
+-			if(__builtin_expect(shiftby > 65, 0)) {
+-					return 0x1p-16445L * .25L;
+-			}
++            if (shiftby > 65) return zero80;
++            ml = mh >> (shiftby - 64);
++            eps = 1;
++            mh = 0;
+@@ -622,7 +594,2 @@
+-	float op = 1.0f + 0x1p-25f, om = 1.0f - 0x1p-25f;
+-	if(op==om){ // round to nearest
+-		mh += (uint64_t)ml>>63;
+-		ml ^= (1ull << 63);
+-	} else if(op>1.0f) { // round to +inf
+-		mh += 1;
+-	}
++    mh += (uint64_t)ml >> 63;
++    ml ^= 1ull << 63;
+@@ -645,10 +612 @@
+-        if (__builtin_expect (wanted_exponent == 0, 0)) { // subnormal case
+-          if (mh>>63)
+-            wanted_exponent = 1;
+-          else {
+-            feraiseexcept (FE_UNDERFLOW); // raise underflow
+-#ifdef CORE_MATH_SUPPORT_ERRNO
+-            errno = ERANGE; // underflow
+-#endif
+-          }
+-	}
++    if (wanted_exponent == 0 && mh >> 63) wanted_exponent = 1;
+@@ -656 +614 @@
+-	b96u96_u v;
++	b80_bits v;
+@@ -671 +629 @@
+-		return 0x1p16383L + 0x1p16383L;
++		return inf80;
+@@ -673 +631,8 @@
+-	return v.f;
++	return v;
++}
++
++static int32_t round_reduction(b80_bits x) {
++    const int shift = 16383 + 63 - 15 - (x.e & 0x7fff);
++    if (shift > 64) return 0;
++    const uint64_t result = ((x.m >> (shift - 1)) + 1) >> 1;
++    return x.e >> 15 ? -(int32_t)result : (int32_t)result;
+@@ -676,2 +641,2 @@
+-static void __attribute__((noinline))
+-accurate_path (long double *h, long double *l, long double x)
++static b80_bits __attribute__((noinline))
++accurate_path(b80_bits input)
+@@ -678,0 +644,3 @@
++  const long double x = extend80(input);
++  long double high, low;
++  long double *h = &high, *l = &low;
+@@ -834 +801,0 @@
+-  static const uint64_t dbt[] = {0x6058f40154a13b46, 0x265b5e51592208fc, 0x192060};
+@@ -840,7 +807 @@
+-      *h = db[m][1];
+-      b96u96_u v = {.f = *h};
+-      v.e -= 66;
+-      v.e |= ((dbt[m/64]>>(m%64))&1)<<15;
+-      v.m = (uint64_t)1<<63;
+-      *l = v.f;
+-      return;
++      return narrow80(db[m][1],0,0);
+@@ -852 +813 @@
+-  int32_t k = __builtin_roundl (0x1p15L * x); // -16445*2^15 <= k <= 16383*2^15
++  int32_t k = round_reduction(input); // -16445*2^15 <= k <= 16383*2^15
+@@ -865,24 +826 @@
+-  /* Warning: we might have a double-rounding issue here with rounding to nearest.
+-     Consider for example x=-0xf.ff1ad89a52a4115p+10. We have h=0xb.f69348826640047p-3
+-     which is scaled to 0xb.f69348826640047p-16384 (e=-16381), and l=0x8.befc7707a661334p-68
+-     which is scaled to 0x0.000000000000001p-16385, then h+l yields 0xb.f69348826640048p-16384. */
+-  ll = __builtin_ldexpl (*l, e);
+-  if (e >= -16381 && __builtin_ldexpl (ll, -e) == *l)
+-  {
+-    /* Since |h| > 0.5, ulp(h) >= 2^-64, thus ulp(h)*2^e >= 2^-16445 which is the smallest
+-       subnormal, thus 2^e*h is exact. Moreover since ll*2^-e = l, ll = l*2^e exactly,
+-       thus we can't have the double-rounding issue. */
+-    *h = __builtin_ldexpl (*h, e);
+-    *l = __builtin_ldexpl (*l, e);
+-  }
+-  else // near subnormal range
+-  {
+-    hh = *h;
+-    *h = __builtin_ldexpl (*h, e); // might not equal 2^e*h
+-    hh = hh - __builtin_ldexpl (*h, -e); // remaining (truncated) part
+-    hh += *l;
+-    /* We use __builtin_fmal to avoid the double-rounding issue, even if it is
+-       slow because emulated in software, this code is called very rarely. */
+-    *h = __builtin_fmal (hh, __builtin_ldexpl (1.0L, e), *h);
+-    *l = 0;
+-  }
++  return narrow_sum80(*h,*l,e);
+@@ -891,2 +829 @@
+-long double
+-cr_exp2l (long double x)
++static b80_bits cm_exp2l_bits(b80_bits cvt_x)
+@@ -894,28 +831,5 @@
+-  b96u96_u cvt_x = {.f = x};
+-  uint32_t e = cvt_x.e & 0x7fff;
+-
+-  // check NaN, Inf, overflow, underflow
+-  // overflow for x >= 16384, i.e., 16397 <= e <= 32767
+-  // the smallest subnormal is 2^-16445
+-  if (__builtin_expect (e >= 16383 + 14, 0)) // |x| >= 2^14
+-  {
+-    if (e == 0x7fff)
+-    { // NaN or Inf: 2^x = x for x = NaN or +Inf, 2^-Inf = 0
+-      if (cvt_x.e == 0xffff && cvt_x.m == 0x8000000000000000ull) // -Inf
+-        return 0;
+-      return x+x;
+-    }
+-
+-    if(cvt_x.e&0x8000) { // x <= -2^15
+-      if (e >= 16383 + 15) { // x <= -2^15
+-#ifdef CORE_MATH_SUPPORT_ERRNO
+-        errno = ERANGE; // underflow
+-#endif
+-        return 0x1p-16445L * 0.25L;
+-      }
+-    } else {
+-#ifdef CORE_MATH_SUPPORT_ERRNO
+-      errno = ERANGE; // overflow
+-#endif
+-      return 0x1p16383L + 0x1p16383L;
+-    }
++  const int e = cvt_x.e & 0x7fff;
++  const int negative = cvt_x.e >> 15;
++  if (e == 0x7fff) {
++    if (cvt_x.m << 1) { cvt_x.m |= 1ull << 62; return cvt_x; }
++    return negative ? zero80 : inf80;
+@@ -922,0 +837,2 @@
++  if (e >= 16383 + 14 && !negative) return inf80;
++  if (e >= 16383 + 15) return zero80;
+@@ -924 +840 @@
+-  if( __builtin_expect((cvt_x.m&0x1fffffffffffful) == 0, 0)){
++  if( __builtin_expect((cvt_x.m&0x1ffffffffffffull) == 0, 0)){
+@@ -930 +846 @@
+-      if(k>16383) {return 0x1p16383L + 0x1p16383L;}
++      if(k>16383) {return inf80;}
+@@ -940 +856 @@
+-          return 0x1p-16445L*.5L;
++          return zero80;
+@@ -945 +861 @@
+-      return cvt_x.f;
++      return cvt_x;
+@@ -952,4 +868,5 @@
+-	if (__builtin_expect (e <= 16383 - 66, 0)) // |x| < 2^-65
+-  { if(__builtin_expect(!e && !cvt_x.m, 0)) {return 1.L;}
+-		return 1.0L + x;
+-  }
++    if (e <= 16383 - 66) return one80;
++    int needmoreaccuracy = 0;
++    const b80_bits fast = fast_path(cvt_x, &needmoreaccuracy);
++    return needmoreaccuracy ? accurate_path(cvt_x) : fast;
++}
+@@ -957,7 +874,10 @@
+-  int needmoreaccuracy = 0;
+-  long double h = fast_path (x, &needmoreaccuracy);
+-  if(__builtin_expect(!needmoreaccuracy, 1)) return h;
+-
+-  long double hi, lo;
+-  accurate_path (&hi, &lo, x);
+-  return hi + lo;
++extern void cr_exp2q(uint64_t, uint64_t, uint64_t[2]);
++
++void cr_exp2l(uint64_t mantissa, uint64_t sign_exponent, uint64_t out[2]) {
++    b80_bits result = nan80;
++    if (sign_exponent <= 0xffff && ((sign_exponent & 0x7fff) != 0) == (mantissa >> 63)) {
++        if (cm_try_widened_exp(cr_exp2q,mantissa,sign_exponent,out)) return;
++        result = cm_exp2l_bits((b80_bits){mantissa,sign_exponent});
++    }
++    out[0] = result.m;
++    out[1] = result.e;

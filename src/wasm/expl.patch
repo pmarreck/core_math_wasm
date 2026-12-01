@@ -1,6 +1,8 @@
 --- a/upstream/src/binary80/exp/expl.c
 +++ b/upstream/src/binary80/exp/expl.c
-@@ -54,4 +54,6 @@
+@@ -45,0 +46 @@
++#include "narrow-quad.h"
+@@ -54,4 +55,6 @@
 -typedef union {
 -	long double f;
 -	struct __attribute__((packed)) {uint64_t m;uint32_t e:16;uint32_t empty:16;};
@@ -11,15 +13,15 @@
 +static const b80_bits min80 = {1, 0};
 +static const b80_bits inf80 = {0x8000000000000000ull, 0x7fff};
 +static const b80_bits nan80 = {0xc000000000000000ull, 0x7fff};
-@@ -107,2 +109,2 @@
+@@ -107,2 +110,2 @@
 -static inline long double
 -fastpath(long double x, redinfo* ri, bool* need_accurate) {
 +static inline b80_bits
 +fastpath(b80_bits x, redinfo* ri, bool* need_accurate) {
-@@ -116 +118 @@
+@@ -116 +119 @@
 -	b96u96_u cvt_x; cvt_x.f = x;
 +	const b80_bits cvt_x = x;
-@@ -589,6 +591,4 @@
+@@ -589,6 +592,4 @@
 -			ml = mh >> (shiftby-64);
 -			eps = 1;
 -			mh = 0;
@@ -30,7 +32,7 @@
 +            ml = mh >> (shiftby - 64);
 +            eps = 1;
 +            mh = 0;
-@@ -605,7 +605,2 @@
+@@ -605,7 +606,2 @@
 -	float op = 1.0f + 0x1p-25f, om = 1.0f - 0x1p-25f;
 -	if(op==om){ // round to nearest
 -		mh += (uint64_t)ml>>63;
@@ -40,29 +42,29 @@
 -	}
 +    mh += (uint64_t)ml >> 63;
 +    ml ^= 1ull << 63;
-@@ -632 +627 @@
+@@ -632 +628 @@
 -	b96u96_u v;	
 +	b80_bits v;	
-@@ -659 +654 @@
+@@ -659 +655 @@
 -          return 0x1p16383L + 0x1p16383L;
 +          return inf80;
-@@ -661 +656 @@
+@@ -661 +657 @@
 -	return v.f;
 +	return v;
-@@ -728,2 +723 @@
+@@ -728,2 +724 @@
 -load_ld(tint_t *t, long double x) {
 -	b96u96_u cvt = {.f = x};
 +load_ld(tint_t *t, b80_bits cvt) {
-@@ -1019 +1013 @@
+@@ -1019 +1014 @@
 -long double accurate_path(long double x, const redinfo* ri) {
 +b80_bits accurate_path(b80_bits x, const redinfo* ri) {
-@@ -1087 +1081 @@
+@@ -1087 +1082 @@
 -			return 0x1p-16445L * .75L;
 +			return min80;
-@@ -1091 +1085 @@
+@@ -1091 +1086 @@
 -				return 0x1p-16445L * .25L;
 +				return zero80;
-@@ -1098,7 +1092,2 @@
+@@ -1098,7 +1093,2 @@
 -	float op = 1.0f + 0x1p-25f, om = 1.0f - 0x1p-25f;
 -	if(op == om) {
 -		final->h += final->m >> 63;
@@ -72,19 +74,19 @@
 -	}
 +    final->h += final->m >> 63;
 +    final->m ^= 1ull << 63;
-@@ -1120 +1109 @@
+@@ -1120 +1110 @@
 -		return 0x1p16383L + 0x1p16383L;
 +		return inf80;
-@@ -1126 +1115 @@
+@@ -1126 +1116 @@
 -	b96u96_u retval;
 +	b80_bits retval;
-@@ -1130 +1119 @@
+@@ -1130 +1120 @@
 -	return retval.f;
 +	return retval;
-@@ -1135 +1124 @@
+@@ -1135 +1125 @@
 -long double catch_exceptions(long double x, bool* caught) {
 +b80_bits catch_exceptions(b80_bits x, bool* caught) {
-@@ -1146,22 +1135,22 @@
+@@ -1146,22 +1136,22 @@
 -static const long double upper_except[UPPER_EXCEPT][2] = {
 -{-0x1.0000000000000002p-62L,0x1.fffffffffffffff8p-1L},
 -{-0x1.0000000000000004p-61L,0x1.fffffffffffffffp-1L},
@@ -129,7 +131,7 @@
 +{{0xa000000000000064ull,0xbfc7},{0xfffffffffffffec0ull,0x3ffe}},
 +{{0x9000000000000051ull,0xbfc7},{0xfffffffffffffee0ull,0x3ffe}},
 +{{0x8000000000000040ull,0xbfc7},{0xffffffffffffff00ull,0x3ffe}},
-@@ -1170,23 +1159,23 @@
+@@ -1170,23 +1160,23 @@
 -static const long double lower_except[LOWER_EXCEPT][2] = {
 -{0x1.1fffffffffffff5ep-56L,0x1.000000000000012p+0L},
 -{0x1.3fffffffffffff38p-56L,0x1.000000000000014p+0L},
@@ -176,23 +178,23 @@
 +{{0xfffffffffffffff8ull,0x3fc2},{0x8000000000000008ull,0x3fff}},
 +{{0xfffffffffffffffcull,0x3fc1},{0x8000000000000004ull,0x3fff}},
 +{{0xfffffffffffffffeull,0x3fc0},{0x8000000000000002ull,0x3fff}},
-@@ -1196,2 +1185,2 @@
+@@ -1196,2 +1186,2 @@
 -		if(__builtin_expect(x == upper_except[i][0], 0)) {
 -			long double y = upper_except[i][1];
 +		if(__builtin_expect(x.m == upper_except[i][0].m && x.e == upper_except[i][0].e, 0)) {
 +			b80_bits y = upper_except[i][1];
-@@ -1199 +1188 @@
+@@ -1199 +1189 @@
 -			return y + 0x1.p-16445L;
 +			return y;
-@@ -1203,2 +1192,2 @@
+@@ -1203,2 +1193,2 @@
 -		if(__builtin_expect(x == lower_except[i][0], 0)) {
 -			long double y = lower_except[i][1];
 +		if(__builtin_expect(x.m == lower_except[i][0].m && x.e == lower_except[i][0].e, 0)) {
 +			b80_bits y = lower_except[i][1];
-@@ -1206 +1195 @@
+@@ -1206 +1196 @@
 -			return y -  0x1.p-16445L;
 +			return y;
-@@ -1213,14 +1202,13 @@
+@@ -1213,14 +1203,13 @@
 -long double cr_expl(long double x) {
 -	b96u96_u cvt_x = {.f = x};
 -	int e = cvt_x.e & 0x7fff;
@@ -220,7 +222,7 @@
 +            return (b80_bits){UINT64_MAX, 0x3ffe};
 +        return one80;
 +    }
-@@ -1228,40 +1216 @@
+@@ -1228,40 +1217 @@
 -		// Note that exp(2^14) > 2^16384 and that exp(-2^14) < 2^-16446.
 -	  if(cvt_x.e&0x8000) {
 -#ifdef CORE_MATH_SUPPORT_ERRNO
@@ -262,10 +264,10 @@
 -
 -	// now |x| < 2^14
 +    // now |x| < 2^14
-@@ -1270 +1219 @@
+@@ -1270 +1220 @@
 -	long double fp_expx = fastpath(x, &ri, &do_accurate);
 +	b80_bits fp_expx = fastpath(x, &ri, &do_accurate);
-@@ -1278,0 +1228,34 @@
+@@ -1278,0 +1229,17 @@
 +}
 +
 +extern void cr_expq(uint64_t low, uint64_t high, uint64_t out[2]);
@@ -278,24 +280,7 @@
 +        return;
 +    }
 +
-+    // |x| < 1024 keeps exp(x) in the normal ranges of both formats.
-+    if (exponent < 16383 + 10) {
-+        const uint64_t fraction = mantissa & 0x7fffffffffffffffull;
-+        const uint64_t half = 1ull << 48;
-+        cr_expq(fraction << 49, (sign_exponent << 48) | (fraction >> 15), out);
-+        const uint64_t tail = out[0] & ((half << 1) - 1);
-+        // The rounding boundary is representable in binary128. A rounded
-+        // result on either side of it certifies the same side for exp(x).
-+        if (tail != half) {
-+            const uint64_t leading = 1ull << 63;
-+            uint64_t m = leading | ((out[1] & 0xffffffffffffull) << 15) | (out[0] >> 49);
-+            const uint64_t e = out[1] >> 48;
-+            m += tail > half;
-+            out[0] = m ? m : leading;
-+            out[1] = e + (m == 0);
-+            return;
-+        }
-+    }
++    if (cm_try_widened_exp(cr_expq,mantissa,sign_exponent,out)) return;
 +
 +    const b80_bits result = cm_expl_bits((b80_bits){mantissa, sign_exponent});
 +    out[0] = result.m;

@@ -1,6 +1,8 @@
 extern fn cr_rsqrtl(mantissa: u64, sign_exponent: u64, out: *[2]u64) void;
 extern fn cr_cbrtl(mantissa: u64, sign_exponent: u64, out: *[2]u64) void;
 extern fn cr_expl(mantissa: u64, sign_exponent: u64, out: *[2]u64) void;
+extern fn cr_exp2l(mantissa: u64, sign_exponent: u64, out: *[2]u64) void;
+extern fn cr_log2l(mantissa: u64, sign_exponent: u64, out: *[2]u64) void;
 extern fn cr_hypotl(x_low: u64, x_high: u64, y_low: u64, y_high: u64, out: *[2]u64) void;
 extern fn cr_atan2l(y_low: u64, y_high: u64, x_low: u64, x_high: u64, out: *[2]u64) void;
 
@@ -35,6 +37,14 @@ pub fn cbrt(input: f80) f80 {
 
 pub fn exp(input: f80) f80 {
     return unary(cr_expl, input);
+}
+
+pub fn exp2(input: f80) f80 {
+    return unary(cr_exp2l, input);
+}
+
+pub fn log2(input: f80) f80 {
+    return unary(cr_log2l, input);
 }
 
 inline fn binary(comptime kernel: anytype, x: f80, y: f80) f80 {

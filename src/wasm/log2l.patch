@@ -1,0 +1,163 @@
+--- a/upstream/src/binary80/log2/log2l.c
++++ b/upstream/src/binary80/log2/log2l.c
+@@ -50,7 +50,2 @@
+-#pragma STDC FENV_ACCESS ON
+-
+-// anonymous structs, see https://port70.net/~nsz/c/c11/n1570.html#6.7.2.1p19
+-typedef union {
+-  long double f;
+-  struct __attribute__((__packed__)) {uint64_t m; uint32_t e:16; uint32_t empty:16;};
+-} b96u96_u;
++#include "quad-to-extended.h"
++#include "narrow-quad.h"
+@@ -60 +55,6 @@
+-static long double __attribute__((noinline)) log2_exact (int e) {return e;}
++static b80_bits log2_exact(int exponent) {
++    if (!exponent) return zero80;
++    const uint64_t magnitude = exponent < 0 ? -exponent : exponent;
++    const int shift = __builtin_clzll(magnitude);
++    return (b80_bits){magnitude << shift, (16446 - shift) | (exponent < 0 ? 0x8000 : 0)};
++}
+@@ -561,18 +561,3 @@
+-  *s = a + b;
+-  long double e = *s - a;
+-  *t = b - e;
+-}
+-
+-// Veltkamp's splitting: split x into xh + xl such that
+-// x = xh + xl exactly
+-// xh fits in 32 bits and |xh| <= 2^e if 2^(e-1) <= |x| < 2^e
+-// xl fits in 32 bits and |xl| < 2^(e-32)
+-// See reference [1].
+-static inline void
+-split (long double *xh, long double *xl, long double x)
+-{
+-  static const long double C = 0x1.00000001p+32L;
+-  long double gamma = C * x;
+-  long double delta = x - gamma;
+-  *xh = gamma + delta;
+-  *xl = x - *xh;
++  *s = add80(a,b);
++  long double e = sub80(*s,a);
++  *t = sub80(b,e);
+@@ -592,5 +577 @@
+-  long double u1, u2, v1, v2;
+-  split (&u1, &u2, u);
+-  split (&v1, &v2, v);
+-  *rh = u * v;
+-  *rl = (((u1 * v1 - *rh) + u1 * v2) + u2 * v1) + u2 * v2;
++  product80(u,v,rh,rl);
+@@ -604 +585 @@
+-  *lo += al * b;
++  *lo = add80(*lo,mul80(al,b));
+@@ -612,2 +593,2 @@
+-  *lo += ah * bl;
+-  *lo += al * bh;
++  *lo = add80(*lo,mul80(ah,bl));
++  *lo = add80(*lo,mul80(al,bh));
+@@ -636 +617 @@
+-  xh -= 1.0L;
++  xh = sub80(xh,1.0L);
+@@ -643,4 +624,4 @@
+-  *ph = p[13] * xh + p[12]; // degree 8 and 9
+-  *ph = *ph *	xh + p[11]; // degree 7
+-  *ph = *ph *	xh + p[10]; // degree 6
+-  *ph = *ph *   xh;
++  *ph = add80(mul80(p[13],xh),p[12]); // degree 8 and 9
++  *ph = add80(mul80(*ph,xh),p[11]); // degree 7
++  *ph = add80(mul80(*ph,xh),p[10]); // degree 6
++  *ph = mul80(*ph,xh);
+@@ -649 +630 @@
+-  *pl += p[9];
++  *pl = add80(*pl,p[9]);
+@@ -655 +636 @@
+-  *pl += tl + p[7];
++  *pl = add80(*pl,add80(tl,p[7]));
+@@ -660 +641 @@
+-  *pl += tl + p[5];
++  *pl = add80(*pl,add80(tl,p[5]));
+@@ -665 +646 @@
+-  *pl += tl + p[3];
++  *pl = add80(*pl,add80(tl,p[3]));
+@@ -670 +651 @@
+-  *pl += tl + p[1];
++  *pl = add80(*pl,add80(tl,p[1]));
+@@ -676,2 +657,2 @@
+-static long double __attribute__((noinline))
+-accurate_path (long double x0)
++static b80_bits __attribute__((noinline))
++accurate_path(b80_bits input)
+@@ -678,0 +660 @@
++  const long double x0 = extend80(input);
+@@ -690 +672 @@
+-        return exceptions[i][1] + exceptions[i][2];
++        return narrow_sum80(exceptions[i][1],exceptions[i][2],0);
+@@ -692 +674 @@
+-  b96u96_u t = {.f = x0};
++  b80_bits t = input;
+@@ -701 +683 @@
+-  long double x = t.f;
++  long double x = extend80(t);
+@@ -712 +694 @@
+-      return (rEx[i] + (e - eEx[i])) + 0x1p-57L;
++      return narrow_sum80(add80(rEx[i],e - eEx[i]),0x1p-57L,0);
+@@ -729 +711 @@
+-  t.f = xh;
++  t = narrow80(xh,0,0);
+@@ -747 +729 @@
+-  pl += tl + tj[2];
++  pl = add80(pl,add80(tl,tj[2]));
+@@ -751 +733 @@
+-  pl += tl + ti[2];
++  pl = add80(pl,add80(tl,ti[2]));
+@@ -755 +737 @@
+-  pl += tl;
++  pl = add80(pl,tl);
+@@ -757 +739 @@
+-  return ph + pl;
++  return narrow_sum80(ph,pl,0);
+@@ -760,2 +742 @@
+-long double
+-cr_log2l (long double x)
++static b80_bits cm_log2l_bits(b80_bits input)
+@@ -763 +744 @@
+-  b96u96_u t = {.f = x};
++  b80_bits t = input;
+@@ -771 +752 @@
+-      return (long double) -1.0 / 0.0; // x=+-0
++      return (b80_bits){inf80.m, 0xffff}; // x=+-0
+@@ -779,2 +760,2 @@
+-    if (t.m == ((uint64_t)1 << 63) && (ex == 0x7fff)) return x; // x=+Inf
+-    return 0.0L / 0.0L; // x < 0 or qNaN or sNaN
++    if (t.m == ((uint64_t)1 << 63) && (ex == 0x7fff)) return input; // x=+Inf
++    return nan80; // x < 0 or qNaN or sNaN
+@@ -790,5 +771,24 @@
+-  long double left = H + (L - err), right = H + (L + err);
+-  if (__builtin_expect (left == right, 1))
+-    return left;
+-
+-  return accurate_path (x);
++  const b80_bits left = narrow_sum80(H,sub80(L,err),0);
++  const b80_bits right = narrow_sum80(H,add80(L,err),0);
++  if (left.m == right.m && left.e == right.e) return left;
++  return accurate_path(input);
++}
++
++extern void cr_logq(uint64_t, uint64_t, uint64_t[2]);
++
++void cr_log2l(uint64_t mantissa, uint64_t sign_exponent, uint64_t out[2]) {
++    b80_bits result = nan80;
++    if (sign_exponent <= 0xffff && ((sign_exponent & 0x7fff) != 0) == (mantissa >> 63)) {
++        if (sign_exponent > 0 && sign_exponent < 0x7fff && (mantissa << 1)) {
++            static const long double inverse_ln2 = 0x1.71547652b82fe1777d0ffda0d23ap+0L;
++            cm_widen_and_evaluate(cr_logq,mantissa,sign_exponent,out);
++            const quad_bits log = {.bits = ((u128)out[1] << 64) | out[0]};
++            const quad_bits scaled = {.value = log.value * inverse_ln2};
++            // The correctly rounded logarithm, constant and product together
++            // contribute less than eight binary128 ulps in this normal range.
++            if (cm_try_narrow_quad(scaled.bits,scaled.bits >> 64,8,out)) return;
++        }
++        result = cm_log2l_bits((b80_bits){mantissa,sign_exponent});
++    }
++    out[0] = result.m;
++    out[1] = result.e;
