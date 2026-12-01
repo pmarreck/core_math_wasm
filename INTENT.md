@@ -59,7 +59,9 @@ rounding modes work before verification.
 
 Then refine the proposed additions into bounded increments. Qualify numerical
 results against independent high-precision references and upstream difficult
-cases. Test the actual packaged module, guest-side resource limits, errors and
+cases. Adapt upstream test assertions for the actual packaged Wasm module,
+and record the status of assertions that require directed rounding or C side
+effects. Test guest-side resource limits, errors and
 final stack invariant. Measure scalar calls versus in-guest batching before
 claiming a performance improvement.
 

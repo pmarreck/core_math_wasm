@@ -141,11 +141,13 @@ static int unary64_vectors(const char *name, const char *path) {
 
 static void scalar(const char *name, unary f, uint32_t u) {
   float x = float32(u);
-  // For finite |x| > 128, exp(±128) already rounds to the same binary32
-  // result in every direction. Avoid MPFR's own exponent limits there.
-  if (f == mpfr_exp && (u & 0x7fffffff) < 0x7f800000) {
-    if (x > 128.0f) x = 128.0f;
-    if (x < -128.0f) x = -128.0f;
+  // These tails already round to their final binary32 value in all modes.
+  // Stay within MPFR's exponent range and resolve directed asymptotes.
+  if ((f == mpfr_exp || f == mpfr_exp2 || f == mpfr_expm1 ||
+       f == mpfr_sinh || f == mpfr_cosh || f == mpfr_tanh) &&
+      (u & 0x7fffffff) < 0x7f800000) {
+    if (x > 256.0f) x = 256.0f;
+    if (x < -256.0f) x = -256.0f;
   }
   mpfr_set_flt(a, x, MPFR_RNDN);
   mpfr_prec_t precision = 256;
@@ -216,6 +218,20 @@ static void source_cases(const char *root, const char *path, const char *name, u
   free(text);
   if (!count) { fputs("No upstream hexadecimal cases found\n", stderr); exit(2); }
 }
+
+static unary scalar32_function(const char *name) {
+  static const struct { const char *name; unary call; } functions[] = {
+    {"acos", mpfr_acos}, {"asin", mpfr_asin}, {"asinh", mpfr_asinh},
+    {"atan", mpfr_atan}, {"atanh", mpfr_atanh}, {"cos", mpfr_cos},
+    {"cosh", mpfr_cosh}, {"exp", mpfr_exp}, {"exp2", mpfr_exp2},
+    {"expm1", mpfr_expm1}, {"log", mpfr_log}, {"log1p", mpfr_log1p},
+    {"log2", mpfr_log2}, {"sin", mpfr_sin}, {"sinh", mpfr_sinh}, {"tanh", mpfr_tanh},
+  };
+  for (size_t i = 0; i < sizeof functions / sizeof *functions; ++i)
+    if (!strcmp(name, functions[i].name)) return functions[i].call;
+  return NULL;
+}
+
 int main(int argc, char **argv) {
   if (argc == 3 && !strcmp(argv[1], "--atan2")) return atan2_vectors(argv[2]);
   if (argc == 4 && !strcmp(argv[1], "--unary64")) return unary64_vectors(argv[2], argv[3]);
@@ -238,10 +254,7 @@ int main(int argc, char **argv) {
     0x3f7fffff,0x3f800000,0x3f800001,0x40000000,0x7f7fffff,0x7f800000,
     0x7fc00000,0x7f800001,0x42b17218,0xc2ce8ec0,0x30800000,0x33000000,0x39800000};
   for (int i = 2; i < argc; i += 3) {
-    unary f = !strcmp(argv[i+1], "sin") ? mpfr_sin :
-      !strcmp(argv[i+1], "cos") ? mpfr_cos :
-      !strcmp(argv[i+1], "exp") ? mpfr_exp :
-      !strcmp(argv[i+1], "log") ? mpfr_log : NULL;
+    unary f = scalar32_function(argv[i+1]);
     if (!f) return 2;
     for (unsigned j = 0; j < sizeof edges/sizeof *edges; ++j)
       for (int d = -2; d <= 2; ++d) {

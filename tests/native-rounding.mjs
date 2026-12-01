@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
+import {execFile, spawnSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
+import {promisify} from 'node:util';
+import {assertQuietNaNs, rawF32} from './raw-f32.mjs';
 
 const [modulePath, nativeReference, oracle, upstream] = process.argv.slice(2);
 const kernels = JSON.parse(readFileSync(new URL('../kernels.json', import.meta.url))).filter(k => k.precision === 'binary32');
 const wasm = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(modulePath)), {}).exports;
-const bits = new DataView(new ArrayBuffer(4));
+const symbols = kernels.map(k => k.symbol);
+const raw = rawF32(wasm, symbols);
 
 function run(command, args, options) {
-  const result = spawnSync(command, args, options);
+  const result = spawnSync(command, args, {maxBuffer:16*1024*1024, ...options});
   assert.ifError(result.error);
   assert.equal(result.status, 0, String(result.stderr));
   return result.stdout;
@@ -19,10 +22,15 @@ const equivalent = (a, b) => a === b || (isNaNBits(a) && isNaNBits(b));
 const nearest = new Map();
 const directions = ['nearest_even', 'downward', 'upward', 'toward_zero'];
 const args = [upstream, ...kernels.flatMap(k => [k.symbol, k.mpfr, k.source])];
+const generate = promisify(execFile);
+const references = await Promise.all(directions.map(async mode => {
+  const {stdout} = await generate(oracle, ['--round-scalar', mode, ...args], {maxBuffer:16*1024*1024});
+  return [mode, stdout];
+}));
 let passed = 0;
-for (const mode of directions) {
+for (const [mode, reference] of references) {
   const vectors = new Map(kernels.map(k => [k.symbol, []]));
-  for (const line of run(oracle, ['--round-scalar', mode, ...args], {encoding:'utf8'}).trim().split('\n')) {
+  for (const line of reference.trim().split('\n')) {
     const [symbol, input, expected] = line.split(' ');
     vectors.get(symbol).push([Number.parseInt(input, 16), Number.parseInt(expected, 16)]);
   }
@@ -42,9 +50,7 @@ for (const mode of directions) {
         assert.fail(`${mode} ${symbol}(${pattern.toString(16)}): got ${actual.toString(16)}, expected ${expected.toString(16)}`);
       }
       if (mode === 'nearest_even') {
-        bits.setUint32(0, pattern, true);
-        bits.setFloat32(0, wasm[symbol](bits.getFloat32(0, true)), true);
-        if (!equivalent(bits.getUint32(0, true), actual)) {
+        if (!equivalent(raw[symbol](pattern) >>> 0, actual)) {
           assert.fail(`Wasm nearest-even mismatch for ${symbol}(${pattern.toString(16)})`);
         }
       } else {
@@ -61,3 +67,4 @@ const witness = Buffer.alloc(4);
 witness.writeUInt32LE(0x30800000);
 assert.equal(run(nativeReference, ['downward', 'cr_sinf'], {input:witness}).readUInt32LE(), 0x307fffff);
 console.log(`${passed} native CORE-MATH comparisons against MPFR across all four rounding modes; Wasm checked at nearest-even`);
+console.log(`${assertQuietNaNs(raw, symbols)} signaling binary32 NaNs quieted by the packaged Wasm across all selected unary kernels`);

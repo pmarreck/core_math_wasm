@@ -18,6 +18,9 @@ entry point or initialization call. Exported scalar functions are:
 | `cr_cosf` | f32 | f32 | CORE-MATH binary32 cosine |
 | `cr_expf` | f32 | f32 | CORE-MATH binary32 exponential |
 | `cr_logf` | f32 | f32 | CORE-MATH binary32 logarithm |
+| `cr_acosf`, `cr_asinf`, `cr_atanf` | f32 | f32 | CORE-MATH binary32 inverse trig |
+| `cr_asinhf`, `cr_atanhf`, `cr_coshf`, `cr_sinhf`, `cr_tanhf` | f32 | f32 | CORE-MATH binary32 hyperbolic kernels |
+| `cr_exp2f`, `cr_expm1f`, `cr_log1pf`, `cr_log2f` | f32 | f32 | CORE-MATH binary32 exp and log variants |
 | `cr_sin` | f64 radians | f64 | CORE-MATH binary64 sine |
 | `cr_cos` | f64 radians | f64 | CORE-MATH binary64 cosine |
 | `cr_sincos` | f64 radians, i32 sine address, i32 cosine address | Writes two f64 values | CORE-MATH paired binary64 sine and cosine |
@@ -177,6 +180,15 @@ qualifies a finite corpus. An exact result guarantee needs the full promised
 binary32 input domain and explicit NaN handling. Exception flags and `errno`
 are separate observables.
 
+For the selected binary32 unary kernels, the Wasm check also adapts upstream's
+`check_signaling_nan` assertion. A separate Wasm bridge passes raw encodings
+through typed Wasm imports and inspects the result bits. It checks all
+8,388,606 signaling NaNs of both signs per kernel and requires a quiet NaN
+for each one. A deliberately unquieted identity export must fail that check.
+The numerical comparisons use the same bridge to preserve signed zero. The
+full finite binary32 domain, software-directed Wasm rounding, C exception
+flags and `errno` are separate qualification work.
+
 A future opt-in `fesetround`-style Wasm mode needs software support within
 the artifact. Its qualification must include rounding-sensitive intermediates,
 FMA, final conversion, and exceptional values. Keep the current Wasm path
@@ -263,24 +275,49 @@ two-result word and its emission order.
 
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
-each function's input and output counts and whether it is selected. Eight
+each function's input and output counts and whether it is selected. Twenty
 declarations are selected in this increment.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
 | binary16 | 43 | 0 |
 | bfloat16 | 43 | 0 |
-| binary32 | 42 | 4 |
+| binary32 | 42 | 16 |
 | binary64 | 41 | 4 |
 | binary80 | 8 | 0 |
 | binary128 | 16 | 0 |
 
 Use scalar WebAssembly parameters where they preserve the upstream type and
 signature. The remaining ABI work includes exact small-format bit transport,
-extended-precision value layout, and four `sincos` kernels with two outputs.
+extended-precision value layout, and three more `sincos` kernels with two outputs.
 Upstream's test harness classifies the other functions as 165 unary and 24
 binary kernels. Each function needs a source pin, an independent numerical
 oracle, and a packaged invocation at its declared precision.
+
+### Port order
+
+[PLAN.md](../PLAN.md#core-math-coverage-in-priority-order) orders the ports by
+common use, available portable C, and qualification cost. The first priority
+after the current binary32 batch is binary64 geometry and scaling. These
+include inverse trig, `hypot`, `pow`, and the common exp and log variants.
+Binary16 and bfloat16 use exact bit encodings and have small enough unary
+domains for exhaustive checks. Extended precision comes later than common
+binary32 and binary64 coverage.
+
+An assembly fast path in the source can coexist with an equivalent portable
+branch. For example, upstream binary64 trig can use x86 `roundsd` or ARM
+`frintn`. The Wasm patch selects Clang's `__builtin_roundeven`, which lowers
+to `f64.nearest`. Standard Wasm has fixed nearest-even arithmetic and lacks
+a scalar exact FMA instruction. The current build uses Zig's exact software
+FMA. Some binary128 kernels read x86 MXCSR or fall back to C `fenv`. Those
+paths need an explicit rounding and exception design on Wasm.
+
+For frequently used kernels, compare the existing portable branch and any
+Wasm-specific equivalent on upstream assertions, warmed throughput, and code
+size. The same test cases and result precision apply to every candidate.
+Reserve low-demand ports that need a replacement for native assembly or
+floating-point state for the last batch. Keep useful kernels eligible for an
+earlier batch when an equivalent, qualified Wasm path exists.
 
 ## Primary references
 
