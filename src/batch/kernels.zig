@@ -59,6 +59,11 @@ extern fn cr_sinh(f64) f64;
 extern fn cr_tanh(f64) f64;
 extern fn cr_erf(f64) f64;
 extern fn cr_exp10(f64) f64;
+extern fn cr_erfc(f64) f64;
+extern fn cr_exp2m1(f64) f64;
+extern fn cr_exp10m1(f64) f64;
+extern fn cr_log2p1(f64) f64;
+extern fn cr_log10p1(f64) f64;
 extern fn cr_sinf16(u32) u32;
 extern fn cr_cosf16(u32) u32;
 extern fn cr_tanf16(u32) u32;
@@ -157,17 +162,11 @@ pub inline fn unary(comptime Float: type, op: p.Word, value: Float) Float {
         .tanh => if (Float == f32) cr_tanhf(value) else cr_tanh(value),
         .erf => if (Float == f32) cr_erff(value) else cr_erf(value),
         .exp10 => if (Float == f32) cr_exp10f(value) else cr_exp10(value),
-        else => unreachable,
-    };
-}
-
-pub inline fn unaryF32(op: p.Word, value: f32) f32 {
-    return switch (op) {
-        .erfc => cr_erfcf(value),
-        .exp2m1 => cr_exp2m1f(value),
-        .exp10m1 => cr_exp10m1f(value),
-        .log2p1 => cr_log2p1f(value),
-        .log10p1 => cr_log10p1f(value),
+        .erfc => if (Float == f32) cr_erfcf(value) else cr_erfc(value),
+        .exp2m1 => if (Float == f32) cr_exp2m1f(value) else cr_exp2m1(value),
+        .exp10m1 => if (Float == f32) cr_exp10m1f(value) else cr_exp10m1(value),
+        .log2p1 => if (Float == f32) cr_log2p1f(value) else cr_log2p1(value),
+        .log10p1 => if (Float == f32) cr_log10p1f(value) else cr_log10p1(value),
         else => unreachable,
     };
 }

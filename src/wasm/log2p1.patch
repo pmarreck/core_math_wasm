@@ -1,0 +1,9 @@
+--- a/upstream/src/binary64/log2p1/log2p1.c
++++ b/upstream/src/binary64/log2p1/log2p1.c
+@@ -36 +35,0 @@
+-#include <math.h> // for log2
+--- a/upstream/src/binary64/log2p1/dint_log2p1.h
++++ b/upstream/src/binary64/log2p1/dint_log2p1.h
+@@ -39,2 +38,0 @@
+-#include <stdio.h>
+-#include <inttypes.h>

@@ -39,7 +39,7 @@ entry point or initialization call. Exported scalar functions are:
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
 | `cm_fma64` | f64, f64, f64 | f64 | Zig compiler-rt support primitive |
 
-The `memory` export has a fixed eight-page (512 KiB) ceiling. Scalar calls allocate
+The `memory` export has a fixed nine-page (576 KiB) ceiling. Scalar calls allocate
 no caller-owned buffers and need no deallocation; internal stack/scratch belongs
 to the instance. Use an instance serially. There are no arbitrary-byte APIs yet.
 JavaScript callers pass numbers; Wasm rounds f32 arguments to binary32 on entry.
@@ -504,14 +504,19 @@ nix run .#check-upstream-binary64 -- \
 
 ## Binary32 and binary64 hyperbolic, error, and base-specific functions
 
-The typed runtime supports `acosh`, `asinh`, `atanh`, `cosh`, `sinh`,
-`tanh`, `erf`, and `exp10` on f32 and f64 stacks. The f32 stack also
-supports `erfc`, `exp2m1`, `exp10m1`, `log2p1`, and `log10p1`. Direct
-exports use the CORE-MATH C names, with an `f` suffix for binary32.
+The f32 and f64 stacks support `acosh`, `asinh`, `atanh`, `cosh`, `sinh`,
+`tanh`, `erf`, `erfc`, `exp10`, `exp2m1`, `exp10m1`, `log2p1`, and
+`log10p1`. Direct exports use the CORE-MATH C names, with an `f` suffix
+for binary32.
 
 The ports keep the upstream calculations. Both `exp10` precisions use
 Wasm nearest for range reduction. Binary32 `acosh` returns a freestanding
 quiet NaN for a domain error.
+
+The binary64 `exp2m1`, `exp10m1`, and `erfc` ports also use Wasm nearest
+for range reduction. The freestanding power-of-two scaling in `exp2m1`
+and `erfc` uses the musl sequence bundled with the pinned Zig, including
+its handling of subnormal results.
 
 The eight binary64 kernels matched MPFR on 5,603,032 inputs, covering
 every pinned worst-case row, its declared symmetries, and boundary and
@@ -519,11 +524,14 @@ seeded inputs. The local suite also checks samples through each Wasm
 profile and the batch runtime. The binary32 native fixtures cover all
 four C rounding directions. The Wasm exports use nearest-even.
 
+The additional five binary64 exports matched MPFR on 6,158,156 inputs
+under the same full-corpus check.
+
 ## Full library coverage
 
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
-each function's input and output counts and whether it is selected. Eighty-one
+each function's input and output counts and whether it is selected. Eighty-six
 declarations are selected in this increment.
 
 | Upstream precision | Declarations | Selected |
@@ -531,7 +539,7 @@ declarations are selected in this increment.
 | binary16 | 43 | 11 |
 | bfloat16 | 43 | 11 |
 | binary32 | 42 | 32 |
-| binary64 | 41 | 27 |
+| binary64 | 41 | 32 |
 | binary80 | 8 | 0 |
 | binary128 | 16 | 0 |
 

@@ -1,0 +1,7 @@
+--- a/upstream/src/binary64/exp10m1/exp10m1.c
++++ b/upstream/src/binary64/exp10m1/exp10m1.c
+@@ -31 +30,0 @@
+-#include <math.h> // needed to define exp10m1() since glibc does not have it
+@@ -43 +42 @@
+-#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__))
++#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__) || defined(__wasm__))

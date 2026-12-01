@@ -1,0 +1,12 @@
+--- a/upstream/src/binary64/exp2m1/exp2m1.c
++++ b/upstream/src/binary64/exp2m1/exp2m1.c
+@@ -27,0 +28 @@
++#include "scale.h"
+@@ -31 +31,0 @@
+-#include <math.h> // needed to define exp2m1() since glibc does not have it yet
+@@ -43 +43 @@
+-#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__))
++#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__) || defined(__wasm__))
+@@ -1012 +1012 @@
+-	: -1.0 + __builtin_ldexp (1.0, i);
++	: -1.0 + cm_scale_binary64 (1.0, i);

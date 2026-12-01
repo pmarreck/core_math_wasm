@@ -9,7 +9,7 @@ const wasm = new WebAssembly.Instance(module, {}).exports;
 const wat = fs.readFileSync(`${product}/share/core-math/module.wat`, 'utf8');
 assert(!wat.includes('relaxed_'));
 assert.equal(wat.includes('f64x2.mul'), simd === 'simd', 'verify actual standard SIMD lowering');
-assert.equal(wasm.memory.buffer.byteLength, 51 * 65536);
+assert.equal(wasm.memory.buffer.byteLength, 52 * 65536);
 assert.throws(() => wasm.memory.grow(1), RangeError);
 
 const batch = new Batch(module);

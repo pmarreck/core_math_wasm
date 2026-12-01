@@ -199,7 +199,7 @@ from `/dev/urandom`. See [the RNG words and curves](docs/batch-runtime.md#seeded
 ```
 
 The import-free scalar module uses pinned upstream C sources and Zig 0.17.1.
-It exports 32 binary32 and 27 binary64 kernels, including trig, inverse
+It exports 32 binary32 and 32 binary64 kernels, including trig, inverse
 trig, hyperbolic, error, exponential, and logarithmic functions. The module
 also exports `cm_fma32` and `cm_fma64`. The batch runtime uses binary64 by
 default and selects matching binary32 kernels under `f32 stacktypes` where
