@@ -16,7 +16,7 @@ pub fn encode(program: *const p.Program, buffer: *[p.max_source]u8) usize {
     @memcpy(buffer[0..magic.len], magic);
     std.mem.writeInt(u16, buffer[4..6], program.count, .little);
     buffer[6] = program.arity;
-    buffer[7] = 0;
+    buffer[7] = @bitCast(program.types);
     for (buffer[header_len..][0..program.arity], program.kinds[0..program.arity]) |*dest, kind| {
         dest.* = @backingInt(kind);
     }
@@ -41,9 +41,11 @@ pub fn encode(program: *const p.Program, buffer: *[p.max_source]u8) usize {
 }
 
 pub fn decode(program: *p.Program, bytes: []const u8) p.Status {
-    if (bytes.len < header_len or !std.mem.eql(u8, bytes[0..magic.len], magic) or bytes[7] != 0) {
+    if (bytes.len < header_len or !std.mem.eql(u8, bytes[0..magic.len], magic)) {
         return .invalid_template;
     }
+    const types: p.StackTypes = @bitCast(bytes[7]);
+    if (types.reserved != 0) return .invalid_template;
     const count = std.mem.readInt(u16, bytes[4..6], .little);
     const arity = bytes[6];
     const first = header_len + @as(usize, arity);
@@ -51,11 +53,8 @@ pub fn decode(program: *p.Program, bytes: []const u8) p.Status {
         bytes.len != first + @as(usize, count) * instruction_len) return .invalid_template;
 
     for (bytes[header_len..first], program.kinds[0..arity]) |kind, *dest| {
-        dest.* = switch (kind) {
-            @backingInt(p.Kind.int) => .int,
-            @backingInt(p.Kind.float) => .float,
-            else => return .invalid_template,
-        };
+        dest.* = std.enums.fromInt(p.Kind, kind) orelse return .invalid_template;
+        if (!types.allows(dest.*)) return .invalid_template;
     }
     var linker: flow.Linker = .{};
     for (program.instructions[0..count], 0..) |*instruction, index| {
@@ -63,10 +62,14 @@ pub fn decode(program: *p.Program, bytes: []const u8) p.Status {
         const bits = std.mem.readInt(u64, bytes[offset + 1 ..][0..8], .little);
         instruction.* = switch (bytes[offset]) {
             @backingInt(Opcode.word) => .{ .word = std.enums.fromInt(p.Word, bits) orelse return .invalid_template },
-            @backingInt(Opcode.int) => .{ .int = @bitCast(bits) },
+            @backingInt(Opcode.int) => blk: {
+                const value: i64 = @bitCast(bits);
+                if (!types.containsInt(value)) return .invalid_template;
+                break :blk .{ .int = value };
+            },
             @backingInt(Opcode.float) => blk: {
                 const value: f64 = @bitCast(bits);
-                if (!std.math.isFinite(value)) return .invalid_template;
+                if (!types.containsFloat(value)) return .invalid_template;
                 break :blk .{ .float = value };
             },
             @backingInt(Opcode.param) => blk: {
@@ -93,5 +96,6 @@ pub fn decode(program: *p.Program, bytes: []const u8) p.Status {
     if (linker.depth != 0) return .invalid_template;
     program.count = count;
     program.arity = arity;
+    program.types = types;
     return .ok;
 }

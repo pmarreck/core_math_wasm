@@ -16,6 +16,7 @@ export class BatchError extends Error {
 
 const encoder = new TextEncoder();
 const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+const cellTags = Object.freeze({i64:1, f64:2, u32:3, f32:4});
 
 function check(status) {
   if (status !== 0) throw new BatchError(status);
@@ -53,16 +54,16 @@ export class Batch {
     }
   }
 
-  #handle(program) {
-    const handle = this.#handles.get(program);
-    if (handle === undefined) throw new BatchError(6);
-    return handle;
+  #entry(program) {
+    const entry = this.#handles.get(program);
+    if (entry === undefined) throw new BatchError(6);
+    return entry;
   }
 
-  #register(handle) {
+  #register(handle, schema) {
     if (!handle) check(this.#wasm.batch_status());
     const program = Object.freeze({});
-    this.#handles.set(program, handle);
+    this.#handles.set(program, {handle, schema});
     return program;
   }
 
@@ -72,16 +73,18 @@ export class Batch {
     const offset = this.#offsets[0];
     const {read, written} = encoder.encodeInto(source, this.#bytes.subarray(offset, offset + 65536));
     if (read !== source.length) throw new BatchError(1);
-    for (let i = 0; i < schema.length; ++i) {
-      const tag = schema[i] === 'i64' ? 1 : schema[i] === 'f64' ? 2 : 0;
-      if (!tag) throw new BatchError(8);
-      this.#bytes[this.#offsets[1] + i] = tag;
+    const tags = new Uint8Array(schema.length);
+    for (let i = 0; i < tags.length; ++i) {
+      const kind = schema[i];
+      if (!Object.hasOwn(cellTags, kind)) throw new BatchError(8);
+      tags[i] = cellTags[kind];
     }
-    return this.#register(this.#wasm.batch_compile(written, schema.length));
+    this.#bytes.set(tags, this.#offsets[1]);
+    return this.#register(this.#wasm.batch_compile(written, tags.length), tags);
   }
 
   exportTemplate(program) {
-    const size = this.#wasm.batch_export_template(this.#handle(program));
+    const size = this.#wasm.batch_export_template(this.#entry(program).handle);
     if (!size) check(this.#wasm.batch_status());
     return this.#bytes.slice(this.#offsets[0], this.#offsets[0] + size);
   }
@@ -89,26 +92,37 @@ export class Batch {
   installTemplate(bytes) {
     if (!(bytes instanceof Uint8Array)) throw new TypeError('expected a Uint8Array template');
     if (bytes.length > 65536) throw new BatchError(1);
-    this.#bytes.set(bytes, this.#offsets[0]);
-    return this.#register(this.#wasm.batch_install_template(bytes.length));
+    const offset = this.#offsets[0];
+    this.#bytes.set(bytes, offset);
+    const handle = this.#wasm.batch_install_template(bytes.length);
+    // The guest validates the header and all schema bytes before publishing.
+    const arity = handle ? this.#bytes[offset + 6] : 0;
+    return this.#register(handle, this.#bytes.slice(offset + 8, offset + 8 + arity));
   }
 
   bind(program, args = []) {
-    const handle = this.#handle(program);
+    const {handle, schema} = this.#entry(program);
     if (args.length > 64) throw new BatchError(1);
     for (let i = 0; i < args.length; ++i) {
       const value = args[i];
-      const kind = kindOf(value);
+      let kind = kindOf(value);
+      if (schema[i] === 3 && kind === 1) {
+        if (BigInt.asUintN(32, value) !== value) throw new TypeError('expected an unsigned 32-bit bigint');
+        kind = 3;
+      } else if (schema[i] === 4 && kind === 2) kind = 4;
       this.#bytes[this.#offsets[1] + i] = kind;
       const at = this.#offsets[2] + 8 * i;
-      if (kind === 1) this.#view.setBigInt64(at, value, true);
-      else this.#view.setFloat64(at, value, true);
+      if (kind === 1 || kind === 3) this.#view.setBigInt64(at, value, true);
+      else if (kind === 4) {
+        this.#view.setFloat32(at, value, true);
+        this.#view.setUint32(at + 4, 0, true);
+      } else this.#view.setFloat64(at, value, true);
     }
     check(this.#wasm.batch_bind(handle, args.length));
   }
 
   release(program) {
-    check(this.#wasm.batch_release(this.#handle(program)));
+    check(this.#wasm.batch_release(this.#entry(program).handle));
     this.#handles.delete(program);
   }
 
@@ -135,8 +149,9 @@ export class Batch {
     const values = new Array(count);
     for (let i = 0; i < count; ++i) {
       const at = this.#offsets[6] + 16 * i;
-      values[i] = this.#bytes[at + 8] === 1
-        ? this.#view.getBigInt64(at, true) : this.#view.getFloat64(at, true);
+      const kind = this.#bytes[at + 8];
+      values[i] = kind === 1 || kind === 3 ? this.#view.getBigInt64(at, true)
+        : kind === 4 ? this.#view.getFloat32(at, true) : this.#view.getFloat64(at, true);
     }
     return values;
   }

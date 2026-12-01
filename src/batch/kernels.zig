@@ -1,0 +1,41 @@
+const p = @import("program.zig");
+const sincos = @import("../sincos.zig");
+
+extern fn cr_sinf(f32) f32;
+extern fn cr_cosf(f32) f32;
+extern fn cr_expf(f32) f32;
+extern fn cr_logf(f32) f32;
+extern fn cr_atan2(f64, f64) f64;
+extern fn cr_sin(f64) f64;
+extern fn cr_cos(f64) f64;
+extern fn cr_acos(f64) f64;
+extern fn cr_asin(f64) f64;
+extern fn cr_atan(f64) f64;
+extern fn cr_acosf(f32) f32;
+extern fn cr_asinf(f32) f32;
+extern fn cr_atanf(f32) f32;
+
+pub const angle = cr_atan2;
+pub const log32 = cr_logf;
+
+pub inline fn unary(comptime Float: type, op: p.Word, value: Float) Float {
+    return switch (op) {
+        .sin32 => @floatCast(cr_sinf(@floatCast(value))),
+        .cos32 => @floatCast(cr_cosf(@floatCast(value))),
+        .exp32 => @floatCast(cr_expf(@floatCast(value))),
+        .log32 => @floatCast(cr_logf(@floatCast(value))),
+        .sin => if (Float == f32) cr_sinf(value) else cr_sin(value),
+        .cos => if (Float == f32) cr_cosf(value) else cr_cos(value),
+        .acos => if (Float == f32) cr_acosf(value) else cr_acos(value),
+        .asin => if (Float == f32) cr_asinf(value) else cr_asin(value),
+        .atan => if (Float == f32) cr_atanf(value) else cr_atan(value),
+        else => unreachable,
+    };
+}
+
+pub inline fn paired(comptime Float: type, input: Float, sine: *Float, cosine: *Float) void {
+    if (Float == f32) {
+        sine.* = cr_sinf(input);
+        cosine.* = cr_cosf(input);
+    } else sincos.evaluate(input, sine, cosine);
+}

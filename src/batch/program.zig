@@ -2,6 +2,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const text = @import("source.zig");
 const flow = @import("flow.zig");
+const stacks = @import("stack-types.zig");
 
 pub const packing = @import("options").packing;
 pub const pack_expressions = packing != .none and builtin.cpu.arch == .wasm32 and
@@ -18,8 +19,9 @@ pub const max_data = 8192;
 pub const max_output = 4096;
 pub const max_results = max_repeats;
 
-pub const Kind = enum(u8) { int = 1, float = 2 };
-pub const Value = union(Kind) { int: i64, float: f64 };
+pub const Kind = stacks.Kind;
+pub const Value = stacks.Value;
+pub const StackTypes = stacks.Types;
 
 pub const Status = enum(u32) {
     ok,
@@ -172,20 +174,19 @@ pub const Program = struct {
     arity: u8 = 0,
     pairings: if (pack_expressions) [max_instructions]Pairing else void = undefined,
     has_pairings: bool = false,
+    types: StackTypes = .{},
 
     pub fn compile(self: *Program, source: []const u8, schema: []const u8) Status {
         self.count = 0;
         self.arity = @intCast(schema.len);
-        for (schema, self.kinds[0..schema.len]) |kind, *dest| {
-            dest.* = switch (kind) {
-                1 => .int,
-                2 => .float,
-                else => return .arg_type,
-            };
-        }
         var lexer: text.Lexer = .{ .input = source };
-        const rounding = readRounding(&lexer) catch return .syntax;
-        var compiler: Compiler = .{ .program = self, .input = source, .rounding = rounding };
+        const config = readConfiguration(&lexer) catch return .syntax;
+        self.types = config.types;
+        for (schema, self.kinds[0..schema.len]) |kind, *dest| {
+            dest.* = std.enums.fromInt(Kind, kind) orelse return .arg_type;
+            if (!self.types.allows(dest.*)) return .arg_type;
+        }
+        var compiler: Compiler = .{ .program = self, .input = source, .rounding = config.rounding };
         const plain = compiler.compilePlain(source[lexer.cursor..]);
         if (plain == .ok) return .ok;
         // Plain words cannot contain '(' or ':'. Retry only when the source
@@ -198,15 +199,30 @@ pub const Program = struct {
 
 const rounding_word = "integer_rounding";
 
-fn readRounding(lexer: *text.Lexer) error{Syntax}!IntegerRounding {
+fn readConfiguration(lexer: *text.Lexer) error{Syntax}!struct { types: StackTypes, rounding: IntegerRounding } {
+    var types: ?StackTypes = null;
+    var rounding: ?IntegerRounding = null;
+    for (0..2) |_| {
+        if (try stacks.read(lexer)) |configured| {
+            if (types != null) return error.Syntax;
+            types = configured;
+        } else if (try readRounding(lexer)) |mode| {
+            if (rounding != null) return error.Syntax;
+            rounding = mode;
+        } else break;
+    }
+    return .{ .types = types orelse .{}, .rounding = rounding orelse .toward_zero };
+}
+
+fn readRounding(lexer: *text.Lexer) error{Syntax}!?IntegerRounding {
     var lookahead = lexer.*;
-    const first = try lookahead.next() orelse return .toward_zero;
+    const first = try lookahead.next() orelse return null;
     const mode = if (std.mem.eql(u8, first, rounding_word)) blk: {
         // Keep the original prefix spelling accepted by older source programs.
         const mode = try lookahead.next() orelse return error.Syntax;
         break :blk std.meta.stringToEnum(IntegerRounding, mode) orelse return error.Syntax;
     } else blk: {
-        const mode = std.meta.stringToEnum(IntegerRounding, first) orelse return .toward_zero;
+        const mode = std.meta.stringToEnum(IntegerRounding, first) orelse return null;
         const next = try lookahead.next() orelse return error.Syntax;
         if (!std.mem.eql(u8, next, rounding_word)) return error.Syntax;
         break :blk mode;
@@ -255,7 +271,7 @@ const Compiler = struct {
         const name = (lexer.next() catch return .syntax) orelse return .syntax;
         if (wordFor(name) != null or flowWord(name) != null or booleanLiteral(name) != null or
             std.meta.stringToEnum(IntegerRounding, name) != null or
-            std.mem.eql(u8, name, rounding_word)) return .syntax;
+            std.mem.eql(u8, name, rounding_word) or stacks.reserved(name)) return .syntax;
         const definition = self.dictionary.find(self.input, name) orelse return .syntax;
         var body = text.Lexer.within(self.input, definition.body);
         lexer.cursor = @as(usize, definition.body.end) + 1;
@@ -330,7 +346,7 @@ const Compiler = struct {
             const operation = self.linker.link(&self.program.instructions, count, self.linker.sourceWord(word, scope)) catch |problem| return compileStatus(problem);
             break :blk Instruction{ .control = operation };
         };
-        if (instruction == .word) instruction.word = optimizeBoolean(instruction.word, self.program.instructions[0..count]);
+        if (instruction == .word) instruction.word = optimizeBoolean(instruction.word, self.program.instructions[0..count], self.program.types.trueValue());
         self.program.instructions[count] = instruction;
         self.program.count += 1;
         return .ok;
@@ -343,17 +359,24 @@ const Compiler = struct {
             return .{ .param = index };
         }
         if (wordFor(token)) |word| return .{ .word = self.rounding.resolve(word) };
-        if (booleanLiteral(token)) |value| return .{ .int = value };
-        return parseLiteral(token);
+        if (booleanLiteral(token)) |value| return .{ .int = if (value == 0) 0 else self.program.types.trueValue() };
+        return parseLiteral(token, self.program.types);
     }
 };
 
-noinline fn parseLiteral(token: []const u8) error{Syntax}!Instruction {
+noinline fn parseLiteral(token: []const u8, types: StackTypes) error{Syntax}!Instruction {
     if (token.len > 64) return error.Syntax;
     const digits = if (token[0] == '-' or token[0] == '+') token[1..] else token;
-    if (decimal(u64, digits) != null) return .{ .int = std.fmt.parseInt(i64, token, 10) catch return error.Syntax };
+    if (decimal(u64, digits) != null) {
+        const value = std.fmt.parseInt(i64, token, 10) catch return error.Syntax;
+        if (!types.containsInt(value)) return error.Syntax;
+        return .{ .int = value };
+    }
     if (!decimalFloat(token)) return error.Syntax;
-    const value = std.fmt.parseFloat(f64, token) catch return error.Syntax;
+    const value: f64 = if (types.single_float)
+        std.fmt.parseFloat(f32, token) catch return error.Syntax
+    else
+        std.fmt.parseFloat(f64, token) catch return error.Syntax;
     if (!std.math.isFinite(value)) return error.Syntax;
     return .{ .float = value };
 }
@@ -380,17 +403,17 @@ fn booleanLiteral(token: []const u8) ?i64 {
     return null;
 }
 
-fn optimizeBoolean(word: Word, previous: []const Instruction) Word {
+fn optimizeBoolean(word: Word, previous: []const Instruction, true_value: i64) Word {
     const size = previous.len;
     switch (word) {
-        .not => if (size >= 1 and canonical(previous[size - 1])) return .bnot,
+        .not => if (size >= 1 and canonical(previous[size - 1], true_value)) return .bnot,
         .@"and", .@"or", .xor => if (size >= 2) {
             const first = previous[size - 2];
             const second = previous[size - 1];
             // A comparison or a checked logical operation leaves a canonical
             // flag after a successful run. The next dup supplies it twice.
-            const duplicated = second == .word and second.word == .dup and canonical(first);
-            const literals = first == .int and canonical(first) and second == .int and canonical(second);
+            const duplicated = second == .word and second.word == .dup and canonical(first, true_value);
+            const literals = first == .int and canonical(first, true_value) and second == .int and canonical(second, true_value);
             if (duplicated or literals) return switch (word) {
                 .@"and" => .band,
                 .@"or" => .bor,
@@ -403,9 +426,9 @@ fn optimizeBoolean(word: Word, previous: []const Instruction) Word {
     return word;
 }
 
-fn canonical(instruction: Instruction) bool {
+fn canonical(instruction: Instruction, true_value: i64) bool {
     return switch (instruction) {
-        .int => |value| value == 0 or value == -1,
+        .int => |value| value == 0 or value == true_value,
         .word => |word| switch (word) {
             .@"<", .@">", .@"<>", .@"=", .@"0<>", .@"and", .@"or", .xor, .not => true,
             else => false,

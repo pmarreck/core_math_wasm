@@ -1,4 +1,4 @@
-export type CellKind = 'i64' | 'f64';
+export type CellKind = 'i64' | 'u32' | 'f64' | 'f32';
 export type Cell = bigint | number;
 
 declare const handle: unique symbol;

@@ -85,8 +85,9 @@ installation, so keep a pool alive between sweeps.
 Words are case-sensitive. Separate them with ASCII spaces, tabs, carriage
 returns, or line feeds. Quoted CLI programs and programs read from stdin can
 span multiple lines.
-Use decimal literals with a point or exponent for finite f64 values and
-decimal integer literals for signed i64 values. Source supports literals,
+Use decimal literals with a point or exponent for finite floating-point values
+and decimal integer literals for integers. The default types are f64 and i64.
+Source supports literals,
 positional parameters, built-in words, and inline definitions.
 
 ### Comments and inline definitions
@@ -119,9 +120,9 @@ and parameter schema, so a worker can run them with its own arguments.
 ### Parameters and stack words
 
 Each `$0` through `$63` reads one position from the schema passed to `compile`
-or `TemplatePool.create` and pushes it on that type's stack. Supply `i64`
-arguments as signed 64-bit JavaScript `bigint`s and `f64` arguments as JavaScript
-`number`s. Every binding must match the schema's arity and types, including
+or `TemplatePool.create` and pushes it on that type's stack. Supply integer
+arguments as JavaScript `bigint`s and float arguments as JavaScript `number`s.
+Every binding must match the schema's arity and selected types, including
 positions the program never reads. Each run starts and must finish with both
 stacks empty. A leftover value on either stack returns `final_shape`.
 
@@ -129,25 +130,25 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 
 | Words | Stack effect |
 | --- | --- |
-| `add sub mul div` or `+ - * /` | i64 `a b → result`, with `a` the left operand |
-| `dup swap drop` | i64 `a → a a`, `a b → b a`, `a → empty` respectively |
-| `.` | Pops one i64 and appends it to the result array |
+| `add sub mul div` or `+ - * /` | Integer `a b → result`, with `a` the left operand |
+| `dup swap drop` | Integer `a → a a`, `a b → b a`, `a → empty` respectively |
+| `.` | Pops one integer and appends it to the result array |
 | `expect` | Integer `( actual expected -- actual )`. Requires equal values |
-| `fadd fsub fmul fdiv` | f64 `a b → result`, with `a` the left operand |
-| `fdup fswap fdrop` | f64 `a → a a`, `a b → b a`, `a → empty` respectively |
-| `f.` | Pops one f64 and appends it to the result array |
-| `to_float` | Pops one i64 and pushes one f64 |
-| `to_int` | Pops one f64 and pushes one i64 |
-| `sin32 cos32 exp32 log32` | f64 `x → result` using the binary32 kernel |
-| `sin cos` | f64 `radians → result` using the binary64 kernels |
-| `acos asin atan` | f64 `x → radians` using the binary64 kernels |
-| `sincos` | Float `( radians -- cosine sine )` using the paired binary64 kernel |
+| `fadd fsub fmul fdiv` | Float `a b → result`, with `a` the left operand |
+| `fdup fswap fdrop` | Float `a → a a`, `a b → b a`, `a → empty` respectively |
+| `f.` | Pops one float and appends it to the result array |
+| `to_float` | Pops one integer and pushes one float |
+| `to_int` | Pops one float and pushes one integer |
+| `sin32 cos32 exp32 log32` | Float `x → result` using a binary32 kernel |
+| `sin cos` | Float `radians → result` at the selected precision |
+| `acos asin atan` | Float `x → radians` at the selected precision |
+| `sincos` | Float `( radians -- cosine sine )` at the selected precision |
 | `atan2` | f64 `y x → radians`, using the binary64 CORE-MATH kernel |
-| `repeat … end` | Pops one i64 count and runs the body |
-| `dot` | Pops three i64 values and pushes one f64 |
-| `matmul` | Pops five i64 values and pushes the i64 output element count |
-| `prng_bits csprng_bits` | Push one i64 draw |
-| `prng csprng` and curve words | Push one f64 draw |
+| `repeat … end` | Pops one integer count and runs the body |
+| `dot` | Pops three integers and pushes one float |
+| `matmul` | Pops five integers and pushes the integer output element count |
+| `prng_bits csprng_bits` | Push one integer draw |
+| `prng csprng` and curve words | Push one float draw |
 
 Integer arithmetic reports overflow and division by zero. By default `div` truncates
 toward zero, so `5 2 div` returns `2` and `-5 2 div` returns `-2`. `fdiv`
@@ -156,11 +157,10 @@ returns `2.5`. There is no implicit conversion between stacks. If the two
 operands are on the float stack, `div` reports `underflow` when the integer
 stack has fewer than two cells.
 
-`to_float` moves an i64 to the float stack and can round. `to_int` moves an
-f64 to the integer stack, truncates toward zero by default, and rejects values
-outside the signed range and nonfinite inputs. A word ending in `32` explicitly demotes
-its argument to binary32, calls the upstream kernel and promotes the result
-to f64.
+`to_float` converts to the selected float type and can round. `to_int`
+truncates toward zero by default and rejects nonfinite values or results
+outside the selected integer range. A word ending in `32` calls the binary32
+kernel and moves its result to the selected float stack.
 
 ### Booleans, bitwise words, and integer powers
 
@@ -225,31 +225,39 @@ and [`+LOOP`](https://forth-standard.org/standard/core/PlusLOOP).
 
 ### Program stack types
 
-Planned syntax is `u32 f32 stacktypes` at the start of the source. The
-declaration accepts one or both types in either order, with at most one type
-per stack. A stack omitted from the declaration keeps its current default
-of `i64` or `f64`. Each stack keeps its selected type for the entire program,
-including across loops and expanded word definitions. The compiler can bind
-numeric words to the declared widths once and include the types in each
-reusable template.
+Write `u32 f32 stacktypes` at the start of the source. Use one or both
+types in either order. You can also declare `i64` and `f64` explicitly. An
+omitted stack keeps its default type. If you use `integer_rounding`, either
+directive may come first. Each stack's type applies throughout the program,
+including definitions and loops, and travels with its compiled template.
 
-The first new types are `u32` and `f32`. The approved float choices also
-include `b16` (IEEE binary16), `bf16` (bfloat16), `b80` (extended binary80),
-and `b128` (IEEE binary128). Other integer widths and signedness remain open.
-`true` is all bits set in the selected integer type, and `false` is zero.
-Specializing a template for `f32` also makes four-lane `f32x4` arithmetic
-possible, alongside the existing two-lane `f64x2` path. The number of lanes
-helps when the program has independent operations to pack. Each lane still
-uses the declared type's IEEE rounding. Kernel calls and wider formats need
-their own qualification before packing.
-Exact standalone kernel access at the upstream precision is part of the
-[scalar coverage goal](scalar-contract.md#full-library-coverage).
+```sh
+./bin/linux-amd64/core-math-wasm --json 'u32 f32 stacktypes {0} true band . {1} sincos f. f.' 4294967295 0.0
+# {"values":[{"kind":"u32","value":"4294967295"},{"kind":"f32","value":0},{"kind":"f32","value":1}],"output":[]}
+```
 
-`sincos` currently uses the binary64 kernel. It leaves sine on top, so
-`0.0 sincos f. f.` emits `0` followed by `1`. When more float stack types are
-available, the program's float type will select the upstream kernel at that
-precision. Typed positional parameters and emitted results need exact bit
-transport for the new formats, including memory records for `b80` and `b128`.
+Use `['u32', 'f32']` as the schema for those positional arguments in JS.
+`u32` uses `0` through `4294967295`, checked arithmetic, unsigned comparisons,
+and shift counts from 0 through 31. `true` sets every bit in the selected
+type, so it emits `4294967295` with `u32` and `-1` with `i64`. `false` is zero
+in both. `u32` loop indices wrap modulo 2³², and `+loop` steps are positive.
+Matrix buffers and computation use f64. `dot` rounds the final result to
+the float stack type. A `u32` matrix offset uses its signed 32-bit bit
+pattern, so `4294967295` addresses element zero of the last matrix output.
+
+The `f32` interpreter rounds arithmetic to binary32. Source literals round
+directly from decimal. Positional values arrive as JS numbers and round on
+binding. The CLI parses positional decimal arguments as JS numbers before
+binding. Uniform draws use the top 24 bits in `f32` programs and the top 53
+in `f64` programs. `u32` draws from `prng_bits` and `csprng_bits` keep the
+low 32 bits. The current automatic SIMD pairing pass applies to `f64`.
+
+`sincos` leaves cosine below sine, so `f. f.` emits sine first. It uses the
+paired upstream kernel for `f64` and the individual upstream sine and cosine
+kernels for `f32`. `atan2` currently requires `f64` and returns `arg_type`
+in an `f32` program. The planned float types are `b16` (IEEE binary16),
+`bf16` (bfloat16), `b80` (extended binary80), and `b128` (IEEE binary128).
+Other integer types remain open.
 
 ### Widened integer intermediates
 
@@ -488,7 +496,9 @@ Regions 0 through 6 contain source bytes (65536), schema or argument kind
 bytes (64), little-endian argument payloads (64 × u64), input data
 (8192 × f64), seed bytes (32), matrix output (4096 × f64), and emitted results
 (65536 × 16 bytes), respectively.
-Kind 1 is i64 and kind 2 is f64. Use only designated staging ranges.
+Kind 1 is i64, 2 is f64, 3 is u32, and 4 is f32. For kinds 3 and 4, the
+payload contains the 32-bit representation in its low half and zero in its
+high half. Use only designated staging ranges.
 The raw memory export is for a cooperating host. Treat the compiled program
 source, argument values and dimensions as untrusted at the guest boundary.
 
@@ -501,7 +511,7 @@ kind-checked payloads. `batch_run(dataElements, seedBits, streamBits, seedBytes)
 executes the active binding. Seed length is either zero or 32. Run and bind
 invalidate previous outputs. After a successful run, `batch_result_count()`
 gives the number of valid records in region 6. Each record begins with a
-little-endian u64 payload carrying the full i64 or f64 bit pattern. A
+little-endian u64 payload carrying the selected type's bit pattern. A
 little-endian u64 kind follows at byte offset 8. Read `batch_output_count()`
 for the number of valid matrix elements in region 5. On failure both counts
 are zero.

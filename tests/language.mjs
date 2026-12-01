@@ -175,6 +175,33 @@ assert.deepEqual(run('65536 repeat -7 . end'), new Array(65536).fill(-7n));
 run('32769 repeat 1 . 2.0 f. end', [], {}, 'result_limit');
 assert.deepEqual(run('1 .'), [1n]);
 
+assert.deepEqual(run('u32 f32 stacktypes true . false . 16777216.0 1.0 fadd 16777216.0 fsub f.'),
+  [4294967295n, 0n, 0]);
+assert.deepEqual(run('f32 stacktypes 1.0000000596046447753906250000000001 f.'), [1.0000001192092896]);
+assert.deepEqual(run('u32 stacktypes 4294967295 31 >> . 1 2 < true and . 7 0 do i . 2 +loop'),
+  [1n, 4294967295n, 0n, 2n, 4n, 6n]);
+assert.deepEqual(run('nearest_even integer_rounding f32 u32 stacktypes 7 2 / . 4.5 to_int .'), [4n, 4n]);
+assert.deepEqual(run('u32 stacktypes 0 4 2 2 2 matmul drop 4294967295 4294967295 2 dot f.', [],
+  {dataLength:batch.setData(Float64Array.of(1,2,3,4,5,6,7,8))}), [845]);
+run('u32 stacktypes 4294967295 1 + .', [], {}, 'overflow');
+run('u32 stacktypes 1 32 << .', [], {}, 'shift_range');
+run('u32 stacktypes -1.0 to_int .', [], {}, 'conversion');
+run('f32 stacktypes 1.0 1.0 atan2 f.', [], {}, 'arg_type');
+for (const source of ['u32 i64 stacktypes 1 .', 'f64 f32 stacktypes 1 .', 'u32 stacktypes f32 stacktypes 1 .',
+  '1 u32 stacktypes .', 'u32 stacktypes -1 .', 'u32 stacktypes 4294967296 .', 'f32 stacktypes 1e39 f.']) {
+  assert.throws(() => batch.compile(source), err('syntax'), source);
+}
+assert.throws(() => batch.compile('u32 stacktypes $0 .', ['i64']), err('arg_type'));
+assert.throws(() => batch.compile('f32 stacktypes $0 f.', ['f64']), err('arg_type'));
+const typed = batch.compile('f32 u32 stacktypes $0 true = . $1 sincos f. f.', ['u32','f32']);
+const installed = batch.installTemplate(batch.exportTemplate(typed));
+assert.throws(() => batch.bind(installed, [-1n, 0]), TypeError);
+assert.throws(() => batch.bind(installed, [0n, 0n]), err('arg_type'));
+batch.bind(installed, [4294967295n, 0.25]);
+assert.deepEqual(batch.run(), [4294967295n, wasm.cr_sinf(0.25), wasm.cr_cosf(0.25)]);
+batch.release(installed);
+batch.release(typed);
+
 for (const [source, status] of [
   ['', 'syntax'], ['end', 'syntax'], ['1 repeat', 'syntax'], ['blah', 'syntax'],
   ['2.1.1', 'syntax'], ['1e999', 'syntax'], ['0x10', 'syntax'], ['1\0', 'syntax'],

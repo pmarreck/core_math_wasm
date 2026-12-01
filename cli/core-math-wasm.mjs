@@ -7,11 +7,12 @@ const help = `Usage: core-math-wasm [OPTIONS] 'PROGRAM' [ARG ...]
 
 Run a bounded Forth-like CORE-MATH program. Use spaces, tabs, or line breaks.
 Use {0}, {1}, ... to select zero-based arguments, or {} for successive arguments.
-Integers are signed i64. A decimal point or exponent selects f64.
+The defaults are i64 for integers and f64 for decimals with a point or exponent.
+Start with u32 f32 stacktypes to select unsigned integers and binary32 floats.
 Start with nearest_even integer_rounding to round integer results to even on ties.
 Define inline words with : name ... ; and add comments in parentheses.
 Use if ... else ... then (or ?? ... :: ... ;;) to branch on an integer flag.
-Use . to emit an i64 and f. to emit an f64. Finish with both stacks empty.
+Use . to emit an integer and f. to emit a float. Finish with both stacks empty.
 Use - as PROGRAM to read the program from stdin.
 
   -h, --help                Show this help
@@ -76,15 +77,17 @@ function parseOptions(args) {
 const integer = /^[+-]?[0-9]+$/u;
 const decimal = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/u;
 
-function cell(token, position) {
+function cell(token, position, types) {
   if (integer.test(token)) {
     const value = BigInt(token);
-    if (BigInt.asIntN(64, value) === value) return value;
+    const checked = types.int === 'u32' ? BigInt.asUintN(32, value) : BigInt.asIntN(64, value);
+    if (checked === value) return value;
   } else if (decimal.test(token)) {
     const value = Number(token);
-    if (Number.isFinite(value)) return value;
+    if (Number.isFinite(types.float === 'f32' ? Math.fround(value) : value)) return value;
   }
-  throw new UsageError(`argument ${position} must be a signed i64 integer or finite f64 decimal`);
+  const integers = types.int === 'u32' ? 'an unsigned u32' : 'a signed i64';
+  throw new UsageError(`argument ${position} must be ${integers} integer or finite ${types.float} decimal`);
 }
 
 function u64(token, option) {
@@ -97,6 +100,18 @@ function u64(token, option) {
 }
 
 const sourceTokens = /\([^)]*(?:\)|$)|[^ \t\r\n():;]+/gu;
+
+function stackTypes(source) {
+  const prefix = [];
+  for (const [token] of source.matchAll(sourceTokens)) {
+    if (token.startsWith('(')) continue;
+    prefix.push(token);
+    if (prefix.length === 5) break;
+  }
+  const index = prefix.indexOf('stacktypes');
+  const types = index === -1 ? [] : prefix.slice(0,index);
+  return {int:types.includes('u32') ? 'u32' : 'i64', float:types.includes('f32') ? 'f32' : 'f64'};
+}
 
 function sourceFor(source) {
   let next = 0;
@@ -197,14 +212,15 @@ async function main(product, version, argv) {
     throw new UsageError('stdin can supply only one input');
   }
   if (args.length > 64) throw new UsageError('expected at most 64 arguments');
-  const values = args.map(cell);
-  const schema = values.map(value => typeof value === 'bigint' ? 'i64' : 'f64');
   const seed = u64(options.get('--seed'), '--seed');
   const stream = u64(options.get('--stream'), '--stream');
   const source = programText === '-' ? readInput('-', 'PROGRAM').toString('utf8') : programText;
   // Preserve the guest source limit even when brace substitution shrinks the input.
   if (Buffer.byteLength(source) > 65536) throw new UsageError('program exceeds 64 KiB');
   const sourceText = sourceFor(source);
+  const types = stackTypes(sourceText);
+  const values = args.map((arg, index) => cell(arg, index, types));
+  const schema = values.map(value => typeof value === 'bigint' ? types.int : types.float);
   if (options.has('--show-program')) {
     console.error(`core-math-wasm: program ${JSON.stringify(sourceText)}`);
     console.error(`core-math-wasm: argument types [${schema.join(', ')}]`);
@@ -223,7 +239,7 @@ async function main(product, version, argv) {
   batch.bind(program, values);
   const results = batch.run({dataLength:batch.setData(data), seed, stream, secureSeed});
   if (options.has('--json')) {
-    const emitted = results.map(value => ({kind:typeof value === 'bigint' ? 'i64' : 'f64', value:jsonCell(value)}));
+    const emitted = results.map(value => ({kind:typeof value === 'bigint' ? types.int : types.float, value:jsonCell(value)}));
     console.log(JSON.stringify({values:emitted, output:Array.from(batch.output(), jsonCell)}));
   } else {
     if (results.length) console.log(results.map(scalarText).join('\n'));

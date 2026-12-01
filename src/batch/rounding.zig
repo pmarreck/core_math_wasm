@@ -1,7 +1,7 @@
 const p = @import("program.zig");
 
 // The caller checks zero divisors and minInt / -1 before either operation.
-pub fn divide(a: i64, b: i64, op: p.Word) i64 {
+pub fn divide(a: anytype, b: @TypeOf(a), op: p.Word) @TypeOf(a) {
     const quotient = @divTrunc(a, b);
     const remainder = @rem(a, b);
     if (remainder == 0) return quotient;
