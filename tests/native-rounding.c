@@ -7,23 +7,33 @@
 #define KERNEL32(symbol) extern float symbol(float);
 #define KERNEL64_UNARY(symbol) extern double symbol(double);
 #define KERNEL64_BINARY(symbol) extern double symbol(double, double);
+#define KERNEL64_PAIR(symbol) extern void symbol(double, double *, double *);
 #include "kernels.h"
 #undef KERNEL32
 #undef KERNEL64_UNARY
 #undef KERNEL64_BINARY
+#undef KERNEL64_PAIR
 
 static const struct {
   const char *name;
   size_t input_size;
-  union { float (*unary32)(float); double (*unary64)(double); double (*binary64)(double, double); } call;
+  size_t output_size;
+  union {
+    float (*unary32)(float);
+    double (*unary64)(double);
+    double (*binary64)(double, double);
+    void (*pair64)(double, double *, double *);
+  } call;
 } kernels[] = {
-#define KERNEL32(symbol) {#symbol, 4, {.unary32 = symbol}},
-#define KERNEL64_UNARY(symbol) {#symbol, 8, {.unary64 = symbol}},
-#define KERNEL64_BINARY(symbol) {#symbol, 16, {.binary64 = symbol}},
+#define KERNEL32(symbol) {#symbol, 4, 4, {.unary32 = symbol}},
+#define KERNEL64_UNARY(symbol) {#symbol, 8, 8, {.unary64 = symbol}},
+#define KERNEL64_BINARY(symbol) {#symbol, 16, 8, {.binary64 = symbol}},
+#define KERNEL64_PAIR(symbol) {#symbol, 8, 16, {.pair64 = symbol}},
 #include "kernels.h"
 #undef KERNEL32
 #undef KERNEL64_UNARY
 #undef KERNEL64_BINARY
+#undef KERNEL64_PAIR
 };
 
 static const struct { const char *name; int direction; } modes[] = {
@@ -57,23 +67,27 @@ int main(int argc, char **argv) {
   _Static_assert(sizeof(float) == sizeof(uint32_t), "requires binary32 float");
   _Static_assert(sizeof(double) == sizeof(uint64_t), "requires binary64 double");
   const size_t input_size = kernels[kernel].input_size;
-  const size_t output_size = input_size == 4 ? 4 : 8;
+  const size_t output_size = kernels[kernel].output_size;
   unsigned char bytes[16];
   size_t count;
   while ((count = fread(bytes, 1, input_size, stdin)) == input_size) {
-    uint64_t result;
+    uint64_t result[2];
     if (input_size == 4) {
       uint32_t bits = (uint32_t)read_bits(bytes, 4);
       float value;
       memcpy(&value, &bits, sizeof(bits));
       value = kernels[kernel].call.unary32(value);
       memcpy(&bits, &value, sizeof(bits));
-      result = bits;
+      result[0] = bits;
     } else {
       const uint64_t first_bits = read_bits(bytes, 8);
       double first, value;
       memcpy(&first, &first_bits, sizeof(first));
-      if (input_size == 8) {
+      if (output_size == 16) {
+        double cosine;
+        kernels[kernel].call.pair64(first, &value, &cosine);
+        memcpy(&result[1], &cosine, sizeof(cosine));
+      } else if (input_size == 8) {
         value = kernels[kernel].call.unary64(first);
       } else {
         const uint64_t second_bits = read_bits(bytes + 8, 8);
@@ -81,9 +95,9 @@ int main(int argc, char **argv) {
         memcpy(&second, &second_bits, sizeof(second));
         value = kernels[kernel].call.binary64(first, second);
       }
-      memcpy(&result, &value, sizeof(result));
+      memcpy(&result[0], &value, sizeof(value));
     }
-    for (size_t i = 0; i < output_size; ++i) bytes[i] = (unsigned char)(result >> (8 * i));
+    for (size_t i = 0; i < output_size; ++i) bytes[i] = (unsigned char)(result[i / 8] >> (8 * (i % 8)));
     if (fwrite(bytes, 1, output_size, stdout) != output_size) return 1;
   }
   if (count || ferror(stdin) || fflush(stdout)) return 1;

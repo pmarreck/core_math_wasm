@@ -5,6 +5,7 @@ const random = @import("random.zig");
 const rounding = @import("rounding.zig");
 const packing = @import("packing.zig");
 const integer = @import("integer.zig");
+const sincos = @import("../sincos.zig");
 
 extern fn cr_sinf(f32) f32;
 extern fn cr_cosf(f32) f32;
@@ -353,6 +354,13 @@ const Machine = struct {
                 if (self.nf == 0) return .underflow;
                 const top = &self.floats[self.nf - 1];
                 top.* = if (op == .sin) cr_sin(top.*) else cr_cos(top.*);
+            },
+            .sincos => {
+                if (self.nf == 0) return .underflow;
+                if (self.nf == p.max_stack) return .overflow;
+                const cosine = &self.floats[self.nf - 1];
+                sincos.evaluate(cosine.*, &self.floats[self.nf], cosine);
+                self.nf += 1;
             },
             .fdup, .fdrop, .fswap => {
                 if (self.nf < (if (op == .fswap) @as(usize, 2) else 1)) return .underflow;

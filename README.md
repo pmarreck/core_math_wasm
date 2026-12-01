@@ -172,18 +172,25 @@ from `/dev/urandom`. See [the RNG words and curves](docs/batch-runtime.md#seeded
 
 The import-free scalar module uses pinned upstream C sources and Zig 0.17.1.
 It exports binary32 `cr_sinf`, `cr_cosf`, `cr_expf`, and `cr_logf`, binary64
-`cr_sin`, `cr_cos`, and `cr_atan2(y, x)`, and the `cm_fma32` and `cm_fma64`
-support primitives. The batch words `sin`, `cos`, and `atan2` use binary64.
+`cr_sin`, `cr_cos`, `cr_sincos`, and `cr_atan2(y, x)`, and the `cm_fma32` and
+`cm_fma64` support primitives. The batch words `sin`, `cos`, `sincos`, and
+`atan2` use binary64.
 With Node.js:
 
 ```js
 import { readFileSync } from 'node:fs';
 const bytes = readFileSync('.nix-out/wasm32-freestanding/ReleaseFast/lib/core-math.wasm');
 const { instance } = await WebAssembly.instantiate(bytes, {});
-const { cr_sin, cr_cos, cr_atan2 } = instance.exports;
+const { cr_sincos, cm_sincos64_buffer, cr_atan2, memory } = instance.exports;
+const offset = cm_sincos64_buffer();
+const values = new DataView(memory.buffer, offset, 16);
 const angle = cr_atan2(1, -1);
-console.log([cr_cos(angle), cr_sin(angle)]); // [-0.7071067811865475, 0.7071067811865476]
+cr_sincos(angle, offset, offset + 8);
+console.log([values.getFloat64(0, true), values.getFloat64(8, true)]);
+// [0.7071067811865476, -0.7071067811865475]
 ```
+
+The CLI equivalent is `core-math-wasm '1.0 -1.0 atan2 sincos f. f.'`.
 
 The Wasm contract uses round-to-nearest, ties-to-even, with subnormals and signed
 zero. The native C rounding environment can produce different result bits.

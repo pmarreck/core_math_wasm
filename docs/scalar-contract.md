@@ -20,6 +20,8 @@ entry point or initialization call. Exported scalar functions are:
 | `cr_logf` | f32 | f32 | CORE-MATH binary32 logarithm |
 | `cr_sin` | f64 radians | f64 | CORE-MATH binary64 sine |
 | `cr_cos` | f64 radians | f64 | CORE-MATH binary64 cosine |
+| `cr_sincos` | f64 radians, i32 sine address, i32 cosine address | Writes two f64 values | CORE-MATH paired binary64 sine and cosine |
+| `cm_sincos64_buffer` | none | i32 | Address of two aligned f64 result cells |
 | `cr_atan2` | f64 `y`, f64 `x` | f64 | CORE-MATH binary64 quadrant-aware angle in radians |
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
 | `cm_fma64` | f64, f64, f64 | f64 | Zig compiler-rt support primitive |
@@ -86,6 +88,50 @@ two warm-up replays. These local wall times include worker transport. The
 Node native run produced a different world digest, so its median is a timing
 baseline for the original behavior.
 
+An alternating-order rerun gave a median paired gap of +98 ms in Node and
+−12 ms in Chromium. Chromium's five paired gaps ranged from −41 to +168 ms.
+Each replay called `sin` 971,140 times, `cos` 566,295 times, and `atan2` 23,661
+times. Timing those exact operands separately estimates 67 ms of added
+kernel and host-call time in Node and 66 ms in Chromium. The original replay
+wall-time gaps include worker and host variation beyond those calls.
+
+## Binary64 paired sine and cosine
+
+Call `cm_sincos64_buffer()` once per instance to get 16 bytes of aligned
+guest storage. Call `cr_sincos(radians, offset, offset + 8)` and read sine
+from the first f64 cell and cosine from the second. The next writes to that
+buffer replace those values. The same ABI is available in the scalar and
+batch products. A JavaScript worker can use a single view for its lifetime.
+
+```js
+const { cr_sincos, cm_sincos64_buffer, memory } = instance.exports;
+const offset = cm_sincos64_buffer();
+const values = new DataView(memory.buffer, offset, 16);
+cr_sincos(Math.PI / 4, offset, offset + 8);
+const sine = values.getFloat64(0, true);
+const cosine = values.getFloat64(8, true);
+```
+
+The Quiet Depths recon replay called sine and cosine back to back for the same
+angle 239,299 times. Both paired outputs matched the separate Wasm kernels on
+every one of those angles. The following are medians from nine warmed trials
+on one CPU. Both Wasm paths include the JavaScript calls and reading both
+outputs. Chromium's native results matched Wasm on the measured angles.
+
+| Engine | Native `Math.sin` + `Math.cos` | Separate Wasm | Paired Wasm |
+| --- | ---: | ---: | ---: |
+| Node 24.22.3 | 21.0 ns | 116.9 ns | 94.7 ns |
+| Chromium 158 | 38.0 ns | 117.9 ns | 97.3 ns |
+
+A replay variant used the paired call in three places in the shipped Elm
+surface-motion function: boat heading, wave phase, and the fore-aft wave
+term. The rest of the worker used the same deterministic scalar exports.
+Both versions matched at all 1,962 comparisons and produced final digest
+`2crsisr3cld` in both engines. Five alternating warmed trials gave median
+paired wall-time changes of −75 ms in Node and −83 ms in Chromium. These
+end-to-end observations include worker and host variation. The isolated
+angle timings above measure the cost of the paired kernel and its API.
+
 ## Native C compatibility
 
 Native CORE-MATH uses the C floating-point environment to select rounding.
@@ -112,8 +158,9 @@ package builds the selected, unchanged C sources for Linux amd64 using the
 pinned toolchain and C library. It reads raw little-endian operands on stdin
 and emits the native result bits on stdout. `cr_atan2` reads consecutive
 binary64 `(y, x)` pairs and emits one binary64 result per pair. Unary kernels
-read and write one value per record at their declared precision. The first argument
-selects the hardware rounding direction with `fesetround`. Its second
+read one value per record at their declared precision. `cr_sincos` writes
+two binary64 values per record, sine first. The first argument selects the
+hardware rounding direction with `fesetround`. Its second
 argument names the kernel. For example:
 
 ```sh
@@ -206,11 +253,17 @@ sampled upstream hard cases and their sign mirrors, edge values and deterministi
 random bit patterns. The Wasm port uses `f64.nearest` for range reduction and
 keeps explicit FMA. The batch words use the same kernels.
 
+The binary64 `sincos` check compares both outputs from each of 167,276 inputs
+against directed MPFR intervals and pinned native C, across all six Wasm
+builds. It covers the pinned hard-case file, sign mirrors, edge cases, and
+random input bit patterns. Template, stack-bound, and CLI checks verify the
+two-result word and its emission order.
+
 ## Full library coverage
 
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
-each function's input and output counts and whether it is selected. Seven
+each function's input and output counts and whether it is selected. Eight
 declarations are selected in this increment.
 
 | Upstream precision | Declarations | Selected |
@@ -218,7 +271,7 @@ declarations are selected in this increment.
 | binary16 | 43 | 0 |
 | bfloat16 | 43 | 0 |
 | binary32 | 42 | 4 |
-| binary64 | 41 | 3 |
+| binary64 | 41 | 4 |
 | binary80 | 8 | 0 |
 | binary128 | 16 | 0 |
 

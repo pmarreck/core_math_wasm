@@ -117,6 +117,7 @@ pub const Word = enum(u8) {
     expect,
     sin,
     cos,
+    sincos,
 };
 
 const IntegerRounding = enum {

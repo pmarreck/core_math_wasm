@@ -11,11 +11,11 @@ const batching = mode === 'batch';
 const scalarNames = kernels.map(k => k.symbol);
 const support = batching
   ? JSON.parse(fs.readFileSync(new URL('../batch-exports.json', import.meta.url)))
-  : ['cm_fma32', 'cm_fma64'];
+  : ['cm_fma32', 'cm_fma64', 'cm_sincos64_buffer'];
 const expected = [...scalarNames, ...support, 'memory'];
 // Binary64 kernels are exercised across these same packages in binary64.mjs.
 const unary32 = kernels.filter(k => k.precision === 'binary32');
-const numeric = [...unary32.map(k => k.symbol), ...(!batching ? support : [])];
+const numeric = [...unary32.map(k => k.symbol), ...(!batching ? ['cm_fma32', 'cm_fma64'] : [])];
 assert.deepEqual(exports.map(e => e.name).sort(), expected.sort(), 'exact export coverage');
 assert(!bytes.includes(Buffer.from('/nix/store/')), 'no build-machine store paths');
 const wasm = new WebAssembly.Instance(module).exports;

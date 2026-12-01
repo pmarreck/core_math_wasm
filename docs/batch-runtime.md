@@ -140,6 +140,7 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | `to_int` | Pops one f64 and pushes one i64 |
 | `sin32 cos32 exp32 log32` | f64 `x → result` using the binary32 kernel |
 | `sin cos` | f64 `radians → result` using the binary64 kernels |
+| `sincos` | Float `( radians -- cosine sine )` using the paired binary64 kernel |
 | `atan2` | f64 `y x → radians`, using the binary64 CORE-MATH kernel |
 | `repeat … end` | Pops one i64 count and runs the body |
 | `dot` | Pops three i64 values and pushes one f64 |
@@ -243,12 +244,11 @@ their own qualification before packing.
 Exact standalone kernel access at the upstream precision is part of the
 [scalar coverage goal](scalar-contract.md#full-library-coverage).
 
-A `sincos` word can replace one angle with two values of the selected float
-type, sine below cosine. `sincos fswap f. f.` would emit sine followed by
-cosine. The program's float type selects the upstream kernel when one exists
-at that precision. Typed positional parameters and emitted results need exact
-bit transport for the new formats, including memory records for `b80` and
-`b128`.
+`sincos` currently uses the binary64 kernel. It leaves sine on top, so
+`0.0 sincos f. f.` emits `0` followed by `1`. When more float stack types are
+available, the program's float type will select the upstream kernel at that
+precision. Typed positional parameters and emitted results need exact bit
+transport for the new formats, including memory records for `b80` and `b128`.
 
 ### Widened integer intermediates
 

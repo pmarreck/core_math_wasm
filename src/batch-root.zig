@@ -6,6 +6,7 @@ const packing = @import("batch/packing.zig");
 
 comptime {
     _ = @import("atan2-fallback.zig");
+    _ = @import("sincos.zig");
 }
 
 const Slot = struct {

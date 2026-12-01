@@ -92,11 +92,16 @@ static int atan2_vectors(const char *path) {
 
 static void unary64_case(const char *name, unary f, uint64_t bits) {
   const uint64_t result = certify_binary64(name, f, bits, 0);
-  printf("%016" PRIx64 " %016" PRIx64 "\n", bits, result);
+  printf("%016" PRIx64 " %016" PRIx64, bits, result);
+  if (!strcmp(name, "sincos")) {
+    printf(" %016" PRIx64, certify_binary64(name, mpfr_cos, bits, 0));
+  }
+  putchar('\n');
 }
 
 static int unary64_vectors(const char *name, const char *path) {
-  unary f = !strcmp(name, "sin") ? mpfr_sin : !strcmp(name, "cos") ? mpfr_cos : NULL;
+  const int pair = !strcmp(name, "sincos");
+  unary f = pair || !strcmp(name, "sin") ? mpfr_sin : !strcmp(name, "cos") ? mpfr_cos : NULL;
   if (!f) return 2;
   FILE *source = fopen(path, "r");
   if (!source) { perror(path); return 2; }
@@ -120,7 +125,7 @@ static int unary64_vectors(const char *name, const char *path) {
     while (isspace((unsigned char)*start)) ++start;
     if (!*start || *start == '#') continue;
     const size_t index = rows++;
-    if (index >= 128 && index % 1021 != 0) continue;
+    if (!pair && index >= 128 && index % 1021 != 0) continue;
     const uint64_t bits = parse_binary64(start, &rest);
     while (isspace((unsigned char)*rest)) ++rest;
     if (*rest && *rest != '#') { fputs("Unexpected data after unary operand\n", stderr); return 2; }

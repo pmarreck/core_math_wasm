@@ -2,6 +2,7 @@ const options = @import("options");
 
 comptime {
     _ = @import("atan2-fallback.zig");
+    _ = @import("sincos.zig");
 }
 
 // These support exports exercise the same compiler-rt FMA lowering used by C.

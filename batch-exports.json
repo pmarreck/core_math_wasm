@@ -8,5 +8,6 @@
   "batch_run",
   "batch_status",
   "batch_result_count",
-  "batch_output_count"
+  "batch_output_count",
+  "cm_sincos64_buffer"
 ]

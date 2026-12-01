@@ -29,12 +29,13 @@ pub fn build(b: *std.Build) void {
         headers: []const []const u8 = &.{},
         wasmPatch: ?[]const u8 = null,
         arity: u8 = 1,
+        results: u8 = 1,
     };
     const parsed = std.json.parseFromSlice([]Kernel, b.allocator, @embedFile("kernels.json"), .{}) catch @panic("invalid kernels.json");
     const extras = if (batch)
         (std.json.parseFromSlice([][]const u8, b.allocator, @embedFile("batch-exports.json"), .{}) catch @panic("invalid batch-exports.json")).value
     else
-        &[_][]const u8{ "cm_fma32", "cm_fma64" };
+        &[_][]const u8{ "cm_fma32", "cm_fma64", "cm_sincos64_buffer" };
     const names = b.allocator.alloc([]const u8, parsed.value.len + extras.len) catch @panic("out of memory");
     for (parsed.value, 0..) |kernel, i| {
         names[i] = kernel.symbol;

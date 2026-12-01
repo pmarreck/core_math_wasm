@@ -20,7 +20,7 @@
         inherit version;
         src = pkgs.lib.fileset.toSource {
           root = ./.;
-          fileset = pkgs.lib.fileset.unions ([ ./LICENSE ./build.zig ./build.zig.zon ./kernels.json ./batch-exports.json ./tests/inventory.mjs ./src/wasm ./src/atan2-fallback.zig ]
+          fileset = pkgs.lib.fileset.unions ([ ./LICENSE ./build.zig ./build.zig.zon ./kernels.json ./batch-exports.json ./tests/inventory.mjs ./src/wasm ./src/atan2-fallback.zig ./src/sincos.zig ]
             ++ (if lang then [ ./src/batch-root.zig ./src/batch ./host ] else [ ./src/root.zig ]));
         };
         nativeBuildInputs = [ pkgs.zig_0_17 pkgs.nodejs pkgs.wabt ];
@@ -199,7 +199,7 @@
       '';
       trigVectors = pkgs.runCommand "core-math-trig-mpfr-vectors" {} ''
         mkdir -p "$out"
-        for kernel in sin cos; do
+        for kernel in sin cos sincos; do
           '${oracle}/bin/oracle' --unary64 "$kernel" "${core-math}/src/binary64/$kernel/$kernel.wc" > "$out/$kernel.txt"
         done
       '';
@@ -212,6 +212,7 @@
         buildPhase = ''
           cp '${pkgs.writeText "kernels.h" (nixpkgs.lib.concatMapStringsSep "\n" (k:
             if k.precision == "binary32" && (k.arity or 1) == 1 then "KERNEL32(${k.symbol})"
+            else if k.precision == "binary64" && (k.arity or 1) == 1 && (k.results or 1) == 2 then "KERNEL64_PAIR(${k.symbol})"
             else if k.precision == "binary64" && (k.arity or 1) == 1 then "KERNEL64_UNARY(${k.symbol})"
             else if k.precision == "binary64" && (k.arity or 1) == 2 then "KERNEL64_BINARY(${k.symbol})"
             else throw "native reference signature missing for ${k.symbol}") kernels)}' kernels.h

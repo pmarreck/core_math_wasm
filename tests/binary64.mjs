@@ -125,3 +125,53 @@ for (const [word, count] of [['sin', 8300], ['cos', 6598]]) {
   }
   console.log(`Binary64 ${word} matches MPFR and pinned native C on ${vectors.length} rows across all six Wasm builds`);
 }
+
+const paired = readFileSync(join(trig, 'sincos.txt'), 'utf8').trimEnd().split('\n').map(line => {
+  const words = line.split(' ');
+  assert.equal(words.length, 3);
+  return words.map(bits => BigInt(`0x${bits}`));
+});
+const pairCorpus = readFileSync(join(upstream, 'src/binary64/sincos/sincos.wc'), 'utf8').split('\n');
+const pairRows = pairCorpus.filter(line => /^[^#\s]/u.test(line.trimStart())).length;
+assert.equal(paired.length, 78 + 2 * pairRows + 4096);
+const nativePairs = nativeResult('cr_sincos', paired, 1);
+assert.equal(nativePairs.status, 0, nativePairs.stderr.toString());
+assert.equal(nativePairs.stdout.length, 16 * paired.length);
+const pairedPaths = scalarPaths.map(({root, wasm}) => {
+  const offset = wasm.cm_sincos64_buffer();
+  assert.equal(offset % 8, 0, root);
+  const memory = new DataView(wasm.memory.buffer, offset, 16);
+  return {root, wasm, offset, memory};
+});
+for (const [i, [input, sine, cosine]] of paired.entries()) {
+  same(nativePairs.stdout.readBigUInt64LE(i * 16), sine, () => `native sincos sine(${input.toString(16)})`);
+  same(nativePairs.stdout.readBigUInt64LE(i * 16 + 8), cosine, () => `native sincos cosine(${input.toString(16)})`);
+  const angle = asNumber(input);
+  for (const {root, wasm, offset, memory} of pairedPaths) {
+    wasm.cr_sincos(angle, offset, offset + 8);
+    same(memory.getBigUint64(0, true), sine, () => `${root} sincos sine(${input.toString(16)})`);
+    same(memory.getBigUint64(8, true), cosine, () => `${root} sincos cosine(${input.toString(16)})`);
+  }
+}
+for (const root of [batch, batchSafe, simd]) {
+  const {Batch, module} = await loadProduct(root);
+  const client = new Batch(module);
+  const handle = client.compile('$0 sincos f. f.', ['f64']);
+  const copy = client.installTemplate(client.exportTemplate(handle));
+  client.release(handle);
+  for (const [input, sine, cosine] of [...paired.slice(0, 78), ...paired.filter((_, i) => i % 1021 === 0)]) {
+    client.bind(copy, [asNumber(input)]);
+    const actual = client.run();
+    assert.equal(actual.length, 2);
+    same(asBits(actual[0]), sine, () => `${root} Forth sincos sine(${input.toString(16)})`);
+    same(asBits(actual[1]), cosine, () => `${root} Forth sincos cosine(${input.toString(16)})`);
+  }
+  client.release(copy);
+  for (const [source, code] of [['sincos f. f.', 'underflow'], ['256 repeat 0.0 end sincos', 'overflow']]) {
+    const invalid = client.compile(source);
+    client.bind(invalid);
+    assert.throws(() => client.run(), {code});
+    client.release(invalid);
+  }
+}
+console.log(`Binary64 sincos matches MPFR and pinned native C for both outputs on ${paired.length} rows across all six Wasm builds`);
