@@ -1,5 +1,6 @@
 const p = @import("program.zig");
 const sincos = @import("../sincos.zig");
+const short = @import("short-float.zig");
 
 extern fn cr_sinf(f32) f32;
 extern fn cr_cosf(f32) f32;
@@ -50,15 +51,27 @@ extern fn cr_powf16(u32, u32) u32;
 extern fn cr_asin_bf16(u32) u32;
 extern fn cr_acos_bf16(u32) u32;
 extern fn cr_atan_bf16(u32) u32;
+extern fn cr_sin_bf16(u32) u32;
+extern fn cr_cos_bf16(u32) u32;
+extern fn cr_tan_bf16(u32) u32;
+extern fn cr_exp_bf16(u32) u32;
+extern fn cr_log_bf16(u32) u32;
+extern fn cr_hypot_bf16(u32, u32) u32;
+extern fn cr_pow_bf16(u32, u32) u32;
 
 pub const log32 = cr_logf;
 pub const paired = sincos.evaluate;
 
-pub inline fn inverseTrigBfloat16(op: p.Word, bits: u16) u16 {
+pub inline fn unaryBfloat16(op: p.Word, bits: u16) u16 {
     return @intCast(switch (op) {
         .asin => cr_asin_bf16(bits),
         .acos => cr_acos_bf16(bits),
         .atan => cr_atan_bf16(bits),
+        .sin => cr_sin_bf16(bits),
+        .cos => cr_cos_bf16(bits),
+        .tan => cr_tan_bf16(bits),
+        .exp => cr_exp_bf16(bits),
+        .log => cr_log_bf16(bits),
         else => unreachable,
     });
 }
@@ -77,12 +90,15 @@ pub inline fn unaryBinary16(op: p.Word, bits: u16) u16 {
     });
 }
 
-pub inline fn binary(comptime Float: type, op: p.Word, a: Float, b: Float) Float {
-    if (Float == u16) return @intCast(switch (op) {
-        .hypot => cr_hypotf16(a, b),
-        .pow => cr_powf16(a, b),
+pub inline fn binaryShort(format: short.Format, op: p.Word, a: u16, b: u16) u16 {
+    return @intCast(switch (op) {
+        .hypot => if (format == .b16) cr_hypotf16(a, b) else cr_hypot_bf16(a, b),
+        .pow => if (format == .b16) cr_powf16(a, b) else cr_pow_bf16(a, b),
         else => unreachable,
     });
+}
+
+pub inline fn binary(comptime Float: type, op: p.Word, a: Float, b: Float) Float {
     return switch (op) {
         .atan2, .atan2_nan => if (Float == f32) cr_atan2f(a, b) else cr_atan2(a, b),
         .hypot => if (Float == f32) cr_hypotf(a, b) else cr_hypot(a, b),

@@ -1,0 +1,25 @@
+--- a/upstream/src/binaryb16/exp/exp_bf16.c
++++ b/upstream/src/binaryb16/exp/exp_bf16.c
+@@ -27,0 +28,2 @@
++
++typedef union {float f; uint32_t u;} cm_bfloat_carrier;
+@@ -31 +32,0 @@
+-#include <math.h> // only used during performance tests
+@@ -38 +38,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -40 +39,0 @@
+-typedef union {__bf16 f; uint16_t u;} b16u16_u;
+@@ -220,2 +219,2 @@
+-  b16u16_u v = {.f = x};
+-  uint16_t u = v.u, au = u & 0x7fff;
++  cm_bfloat_carrier v = {.f = x};
++  uint16_t u = v.u >> 16, au = u & 0x7fff;
+@@ -225 +224 @@
+-    if (au == 0) return 1.0f16; // x = +0 or -0
++    if (au == 0) return 1.0f; // x = +0 or -0
+@@ -252,5 +250,0 @@
+-
+-// dummy function since GNU libc does not provide it
+-__bf16 exp_bf16 (__bf16 x) {
+-  return (__bf16) expf ((float) x);
+-}

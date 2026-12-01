@@ -1,0 +1,46 @@
+--- a/upstream/src/binaryb16/sin/sin_bf16.c
++++ b/upstream/src/binaryb16/sin/sin_bf16.c
+@@ -27,0 +28,2 @@
++
++typedef union {float f; uint32_t u;} cm_bfloat_carrier;
+@@ -31 +32,0 @@
+-#include <math.h> // only used during performance tests
+@@ -38 +38,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -40 +39,0 @@
+-typedef union {__bf16 f; uint16_t u;} b16u16_u;
+@@ -45 +44,10 @@
+-static const float S1[] = {
++#define S1 cm_bfloat16_trig_s1
++extern const float S1[];
++#define C1 cm_bfloat16_trig_c1
++extern const float C1[];
++#define S2 cm_bfloat16_trig_s2
++extern const float S2[];
++#define C2 cm_bfloat16_trig_c2
++extern const float C2[];
++
++const float S1[] = {
+@@ -103 +111 @@
+-static const float C1[] = {
++const float C1[] = {
+@@ -163 +171 @@
+-static const float S2[] = {
++const float S2[] = {
+@@ -196 +204 @@
+-static const float C2[] = {
++const float C2[] = {
+@@ -291,2 +299,2 @@
+-  b16u16_u v = {.f = x};
+-  uint16_t u = v.u, au = u & 0x7fff;
++  cm_bfloat_carrier v = {.f = x};
++  uint16_t u = v.u >> 16, au = u & 0x7fff;
+@@ -323 +331 @@
+-    b16u16_u qnan = {.u = 0x7fc0};
++    cm_bfloat_carrier qnan = {.u = 0x7fc00000};
+@@ -344,5 +351,0 @@
+-
+-// dummy function since GNU libc does not provide it
+-__bf16 sin_bf16 (__bf16 x) {
+-  return (__bf16) sinf ((float) x);
+-}

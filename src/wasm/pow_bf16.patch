@@ -1,0 +1,123 @@
+--- a/upstream/src/binaryb16/pow/pow_bf16.c
++++ b/upstream/src/binaryb16/pow/pow_bf16.c
+@@ -31,3 +30,0 @@
+-#include <fenv.h> // for fexcept_t, fegetexceptflag, FE_INEXACT
+-#include <math.h> // only used during performance tests
+-#include <stdio.h>
+@@ -40 +36,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -42 +38 @@
+-typedef union {__bf16 f; uint16_t u;} b16u16_u;
++typedef union {float f; uint32_t u;} bfloat_carrier;
+@@ -44,11 +40,9 @@
+-static const b16u16_u poszero = {.u = 0x0000};
+-static const b16u16_u negzero = {.u = 0x8000};
+-static const b16u16_u one = {.u = 0x3f80};
+-static const b16u16_u neginf = {.u = 0xff80};
+-static const b16u16_u posinf = {.u = 0x7f80};
+-
+-// don't use the MXCSR register since it is not affected by __bf16 operations
+-static fexcept_t get_flag (void) {
+-  fexcept_t flag;
+-  fegetexceptflag (&flag, FE_INEXACT);
+-  return flag;
++static const bfloat_carrier poszero = {.u = 0x00000000};
++static const bfloat_carrier negzero = {.u = 0x80000000};
++static const bfloat_carrier one = {.u = 0x3f800000};
++static const bfloat_carrier neginf = {.u = 0xff800000};
++static const bfloat_carrier posinf = {.u = 0x7f800000};
++
++static inline int isint(uint16_t bits) {
++  if (!(bits & 0x7fff)) return 1;
++  return (bits & 0x7fff) >> 7 >= 134 - __builtin_ctz(0x80 | bits);
+@@ -57,12 +51,3 @@
+-static void set_flag (fexcept_t flag) {
+-  fesetexceptflag (&flag, FE_INEXACT);
+-}
+-
+-static inline int isint(b16u16_u v) {
+-  if (v.f == 0.0f) return 1;
+-  return (v.u & 0x7fff) >> 7 >= 134 - __builtin_ctz(0x80 | v.u);
+-}
+-
+-static inline int isodd(b16u16_u v) {
+-  if (v.f == 0.0f) return 0;
+-  return (v.u & 0x7fff) >> 7 == 134 - __builtin_ctz(0x80 | v.u);
++static inline int isodd(uint16_t bits) {
++  if (!(bits & 0x7fff)) return 0;
++  return (bits & 0x7fff) >> 7 == 134 - __builtin_ctz(0x80 | bits);
+@@ -321,2 +306,2 @@
+-static __bf16
+-exp_accurate (double ylogx, uint64_t sign, fexcept_t flag)
++static double
++exp_accurate (double ylogx, uint64_t sign)
+@@ -356,7 +340,0 @@
+-#ifdef CORE_MATH_SUPPORT_ERRNO
+-  int u = (expr.f > 0) ? 1.0f - 0x1p-25f == 1.0f // true for rndn/rndu
+-    : -1.0f + 0x1p-25f == -1.0f;
+-  int v = (expr.f > 0) ? 1.0f + 0x1p-25f != 1.0f // true for rndu
+-    : -1.0f - 0x1p-25f != -1.0f;
+-  int exact = 0;
+-#endif
+@@ -367,3 +344,0 @@
+-#ifdef CORE_MATH_SUPPORT_ERRNO
+-    exact = 1;
+-#endif
+@@ -371 +345,0 @@
+-    set_flag (flag); // restore flags
+@@ -373,17 +347 @@
+-  __bf16 ret = expr.f;
+-#ifdef CORE_MATH_SUPPORT_ERRNO
+-  // in the underflow domain, expr might be exact, but still truncated
+-  exact = exact && ret == expr.f;
+-  double t = __builtin_fabs (expr.f);
+-  /* for rndz/rndd, we have underflow for t < 0x1p-126;
+-     for rndn, we have underflow for t < 0x1.ffp-127;
+-     for rndu, we have underflow for t <= 0x1.fep-127 */
+-  if (!exact && (t <= 0x1.fep-127 || (t < 0x1.ffp-127 && !v) || (t < 0x1p-126 && !u)))
+-    errno = ERANGE; // underflow
+-  /* for rndz/rndd, we have overflow for t >= 0x1p+128;
+-     for rndn, we have overflow for t >= 0x1.ffp+127;
+-     for rndu, we have overflow for t > 0x1.fep+127 */
+-  if (t >= 0x1p+128 || (t >= 0x1.ffp+127 && u) || (t > 0x1.fep+127 && v))
+-    errno = ERANGE; // overflow
+-#endif
+-  return ret;
++  return expr.f;
+@@ -392,4 +350,3 @@
+-__bf16 cr_pow_bf16(__bf16 x, __bf16 y){
+-  volatile fexcept_t flag = get_flag ();
+-  b16u16_u vx = {.f = x}, vy = {.f = y};
+-  uint16_t ux = vx.u, uy = vy.u;
++double cr_pow_bf16(__bf16 x, __bf16 y){
++  bfloat_carrier vx = {.f = x}, vy = {.f = y};
++  uint16_t ux = vx.u >> 16, uy = vy.u >> 16;
+@@ -401 +358 @@
+-      if (isint(vy)) return (isodd(vy)) ? vx.f : -vx.f;
++      if (isint(uy)) return (isodd(uy)) ? vx.f : -vx.f;
+@@ -432 +389 @@
+-      if (isodd(vy) && ux >> 1) return neginf.f;
++      if (isodd(uy) && ux >> 1) return neginf.f;
+@@ -435 +392 @@
+-      if (isodd(vy) && ux >> 1) return negzero.f;
++      if (isodd(uy) && ux >> 1) return negzero.f;
+@@ -442 +399 @@
+-      if (!isodd(vy)) ux &= 0x7fff; // y even -> ret will be positive
++      if (!isodd(uy)) ux &= 0x7fff; // y even -> ret will be positive
+@@ -444 +401 @@
+-      vx.u = ux;
++      vx.u = (uint32_t) ux << 16;
+@@ -449 +406 @@
+-    if (!isint(vy)) {
++    if (!isint(uy)) {
+@@ -455 +412 @@
+-    else if (isodd(vy)) sign = 1ull << 63;
++    else if (isodd(uy)) sign = 1ull << 63;
+@@ -461,6 +418 @@
+-  return exp_accurate (ylogx, sign, flag);
+-}
+-
+-// dummy function since GNU libc does not provide it
+-__bf16 pow_bf16 (__bf16 x, __bf16 y) {
+-	return (__bf16) powf ((float) x, (float) y);
++  return exp_accurate (ylogx, sign);

@@ -1,0 +1,38 @@
+--- a/upstream/src/binaryb16/cos/cos_bf16.c
++++ b/upstream/src/binaryb16/cos/cos_bf16.c
+@@ -28 +28,2 @@
+-#include <math.h> // only used during performance tests
++
++typedef union {float f; uint32_t u;} cm_bfloat_carrier;
+@@ -35 +35,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -37 +36,0 @@
+-typedef union {__bf16 f; uint16_t u;} b16u16_u;
+@@ -41,0 +41,10 @@
++#define S1 cm_bfloat16_trig_s1
++extern const float S1[];
++#define C1 cm_bfloat16_trig_c1
++extern const float C1[];
++#define S2 cm_bfloat16_trig_s2
++extern const float S2[];
++#define C2 cm_bfloat16_trig_c2
++extern const float C2[];
++
++#if 0 /* The tables above S3 are shared with the sine kernel. */
+@@ -224,0 +234,2 @@
++#endif
++
+@@ -287,2 +298,2 @@
+-  b16u16_u v = {.f = x};
+-  uint16_t u = v.u, au = u & 0x7fff;
++  cm_bfloat_carrier v = {.f = x};
++  uint16_t u = v.u >> 16, au = u & 0x7fff;
+@@ -308 +319 @@
+-    b16u16_u qnan = {.u = 0x7fc0};
++    cm_bfloat_carrier qnan = {.u = 0x7fc00000};
+@@ -329,5 +339,0 @@
+-
+-// dummy function since GNU libc does not provide it
+-__bf16 cos_bf16 (__bf16 x) {
+-  return (__bf16) cosf ((float) x);
+-}

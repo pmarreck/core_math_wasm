@@ -5,15 +5,25 @@ import assert from 'node:assert/strict';
 const [upstream, selectedFile, destination] = process.argv.slice(2);
 const selected = JSON.parse(fs.readFileSync(selectedFile));
 assert.equal(new Set(selected.map(k=>k.symbol)).size, selected.length);
-// These two Wasm ports share the upstream fine cosine table in sinf16.c.
-function fineCosineTable(symbol) {
+function kernelTables(symbol, type, names) {
   const {source} = selected.find(kernel => kernel.symbol === symbol);
   const code = fs.readFileSync(path.join(upstream,source),'utf8');
-  const table = code.match(/^static const b32u32_u C2\[\] = \{([\s\S]*?)^\};/m);
-  assert(table, `missing fine cosine table for ${symbol}`);
-  return table[1].replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,'').replace(/\s+/g,'').replace(/,$/,'');
+  return names.map(name => {
+    const table = code.match(new RegExp(`^static const ${type} ${name}\\[\\] = \\{([\\s\\S]*?)^\\};`,'m'));
+    assert(table, `missing ${name} table for ${symbol}`);
+    return table[1].replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,'').replace(/\s+/g,'').replace(/,$/,'');
+  });
 }
-assert(fineCosineTable('cr_sinf16') === fineCosineTable('cr_tanf16'), 'shared binary16 fine cosine tables differ');
+function checkSharedTables(owner, consumers, type, names) {
+  const expected = kernelTables(owner,type,names);
+  for (const symbol of consumers) {
+    const tables = kernelTables(symbol,type,names);
+    for (const [i,name] of names.entries())
+      assert(tables[i] === expected[i], `shared ${name} table differs between ${owner} and ${symbol}`);
+  }
+}
+checkSharedTables('cr_sinf16',['cr_tanf16'],'b32u32_u',['C2']);
+checkSharedTables('cr_sin_bf16',['cr_cos_bf16','cr_tan_bf16'],'float',['S1','C1','S2','C2']);
 const rows = [];
 function walk(dir) {
   for (const entry of fs.readdirSync(dir, {withFileTypes:true})) {

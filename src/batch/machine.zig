@@ -204,19 +204,23 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     y.* = result;
                 },
                 .hypot => {
-                    if (is_wide or (Float == u16 and self.short_format != .b16)) return .arg_type;
+                    if (is_wide) return .arg_type;
                     if (self.nf < 2) return .underflow;
                     self.nf -= 1;
                     const x = &self.floats[self.nf - 1];
-                    x.* = kernels.binary(Float, .hypot, x.*, self.floats[self.nf]);
+                    const y = self.floats[self.nf];
+                    x.* = if (Float == u16) kernels.binaryShort(self.short_format, .hypot, x.*, y) else kernels.binary(Float, .hypot, x.*, y);
                 },
                 .pow => {
-                    if (is_wide or (Float == u16 and self.short_format != .b16)) return .arg_type;
+                    if (is_wide) return .arg_type;
                     if (self.nf < 2) return .underflow;
                     self.nf -= 1;
                     const exponent = self.floats[self.nf];
                     const base = &self.floats[self.nf - 1];
-                    const result = kernels.binary(Float, .pow, base.*, exponent);
+                    const result = if (Float == u16)
+                        kernels.binaryShort(self.short_format, .pow, base.*, exponent)
+                    else
+                        kernels.binary(Float, .pow, base.*, exponent);
                     if (Float == f64 and std.math.isNan(result)) {
                         @branchHint(.unlikely);
                         if (std.math.isFinite(base.*) and std.math.isFinite(exponent) and
@@ -236,18 +240,12 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     const value = &self.floats[self.nf - 1];
                     value.* = kernels.unary(Float, op, value.*);
                 },
-                .sin, .cos, .tan, .exp, .log => {
-                    if (is_wide or (Float == u16 and self.short_format != .b16)) return .arg_type;
-                    if (self.nf == 0) return .underflow;
-                    const value = &self.floats[self.nf - 1];
-                    value.* = if (Float == u16) kernels.unaryBinary16(op, value.*) else kernels.unary(Float, op, value.*);
-                },
-                .acos, .asin, .atan => {
+                .sin, .cos, .tan, .exp, .log, .acos, .asin, .atan => {
                     if (is_wide) return .arg_type;
                     if (self.nf == 0) return .underflow;
                     const value = &self.floats[self.nf - 1];
                     value.* = if (Float == u16)
-                        (if (self.short_format == .b16) kernels.unaryBinary16(op, value.*) else kernels.inverseTrigBfloat16(op, value.*))
+                        (if (self.short_format == .b16) kernels.unaryBinary16(op, value.*) else kernels.unaryBfloat16(op, value.*))
                     else
                         kernels.unary(Float, op, value.*);
                 },

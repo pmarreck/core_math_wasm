@@ -4,6 +4,13 @@ extern fn cr_sqrtf16(bits: u32) u32;
 extern fn coremath_cr_asin_bf16(f32) f32;
 extern fn coremath_cr_acos_bf16(f32) f32;
 extern fn coremath_cr_atan_bf16(f32) f32;
+extern fn coremath_cr_sin_bf16(f32) f32;
+extern fn coremath_cr_cos_bf16(f32) f32;
+extern fn coremath_cr_tan_bf16(f32) f32;
+extern fn coremath_cr_exp_bf16(f32) f32;
+extern fn coremath_cr_log_bf16(f32) f32;
+extern fn coremath_cr_hypot_bf16(f32, f32) f64;
+extern fn coremath_cr_pow_bf16(f32, f32) f64;
 
 // The upstream short-format square roots widen exactly to f32, take sqrtf,
 // then round once to the selected destination format.
@@ -31,4 +38,32 @@ export fn cr_acos_bf16(bits: u32) u32 {
 
 export fn cr_atan_bf16(bits: u32) u32 {
     return bfloat.fromF32(coremath_cr_atan_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_sin_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_sin_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_cos_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_cos_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_tan_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_tan_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_exp_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_exp_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_log_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_log_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_hypot_bf16(x: u32, y: u32) u32 {
+    return bfloat.fromFloat(coremath_cr_hypot_bf16(bfloat.toF32(@truncate(x)), bfloat.toF32(@truncate(y))));
+}
+
+export fn cr_pow_bf16(base: u32, exponent: u32) u32 {
+    return bfloat.fromFloat(coremath_cr_pow_bf16(bfloat.toF32(@truncate(base)), bfloat.toF32(@truncate(exponent))));
 }

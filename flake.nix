@@ -246,6 +246,7 @@
             if k.precision == "binary16" && (k.arity or 1) == 1 && (k.results or 1) == 1 then "KERNEL16(${k.symbol})"
             else if k.precision == "binary16" && (k.arity or 1) == 2 && (k.results or 1) == 1 then "KERNEL16_BINARY(${k.symbol})"
             else if k.precision == "binaryb16" && (k.arity or 1) == 1 && (k.results or 1) == 1 then "KERNELBF16(${k.symbol})"
+            else if k.precision == "binaryb16" && (k.arity or 1) == 2 && (k.results or 1) == 1 then "KERNELBF16_BINARY(${k.symbol})"
             else if k.precision == "binary32" && (k.results or 1) == 2 then "KERNEL32_PAIR(${k.symbol})"
             else if k.precision == "binary32" && (k.arity or 1) == 2 then "KERNEL32_BINARY(${k.symbol})"
             else if k.precision == "binary32" && (k.arity or 1) == 1 then "KERNEL32(${k.symbol})"

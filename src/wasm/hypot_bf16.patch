@@ -1,0 +1,55 @@
+--- a/upstream/src/binaryb16/hypot/hypot_bf16.c
++++ b/upstream/src/binaryb16/hypot/hypot_bf16.c
+@@ -31 +30,0 @@
+-#include <math.h> // only used during performance tests
+@@ -38 +36,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -41 +39 @@
+-typedef union {__bf16 f; uint16_t u;} b16u16_u;
++typedef union {float f; uint32_t u;} bfloat_carrier;
+@@ -46,2 +44,2 @@
+-  b16u16_u u = {.f = f};
+-  return u.u;
++  bfloat_carrier u = {.f = f};
++  return u.u >> 16;
+@@ -64,2 +62 @@
+-__bf16 cr_hypot_bf16(__bf16 x, __bf16 y){
+-  b16u16_u sx = {.f = x}, sy = {.f = y};
++double cr_hypot_bf16(__bf16 x, __bf16 y){
+@@ -73,2 +70,2 @@
+-  if (is_inf (sx.u) && is_qnan (sy.u)) return tx.f * tx.f;
+-  if (is_inf (sy.u) && is_qnan (sx.u)) return ty.f * ty.f;
++  if (is_inf (asuint (x)) && is_qnan (asuint (y))) return tx.f * tx.f;
++  if (is_inf (asuint (y)) && is_qnan (asuint (x))) return ty.f * ty.f;
+@@ -76,30 +73 @@
+-  __bf16 ret = z;
+-#ifdef CORE_MATH_SUPPORT_ERRNO
+-  /* there is underflow for z < 0x1p-126 for rndz/rndd,
+-     for z < 0x1.ffp-127 for rndn and
+-     for z <= 0x1.fep-127 for rndu
+-     (there is no underflow if z is exact) */
+-  if (z != 0 && (double) ret != z && z < 0x1p-126) {
+-    int t = 1.0f + 0x1p-24f > 1.0f; // true for rndu only
+-    int u = 1.0f - 0x1p-25f < 1.0f; // true for rndz/rndd only
+-    if (u || (z < 0x1.ffp-127 && !t) || (z <= 0x1.fep-127 && t))
+-      errno = ERANGE; // underflow
+-  }
+-  /* there is overflow for z >= 0x1p+128 for rndu,
+-     for z >= 0x1.ffp+127 for rndn and
+-     for z > 0x1.fep+127 for rndz/rndd.
+-     We limit z to 2^129, otherwise for x,y=inf,0x0p+0 we get a spurious
+-     inexact due to the computation of t and u. */
+-  if (z > 0x1.fep+127 && z < 0x1p129) {
+-    int t = 1.0f + 0x1p-24f > 1.0f; // true for rndu only
+-    int u = 1.0f - 0x1p-25f < 1.0f; // true for rndz/rndd only
+-    if (t || (z >= 0x1.ffp+127 && !u) || (z >= 0x1p+128 && u))
+-      errno = ERANGE; // overflow
+-  }
+-#endif
+-  return ret;
+-}
+-
+-// dummy function since GNU libc does not provide it
+-__bf16 hypot_bf16 (__bf16 x, __bf16 y) {
+-	return (__bf16) hypotf ((float) x, (float) y);
++  return z;

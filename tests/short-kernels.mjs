@@ -12,21 +12,25 @@ const batches = await Promise.all(roots.slice(-3).map(async root => {
   return new Batch(module);
 }));
 const formats = {
-  binary16:{kind:'b16',infinity:0x7c00,quiet:0x7e00},
-  binaryb16:{kind:'bf16',infinity:0x7f80,quiet:0x7fc0},
+  binary16:{kind:'b16',one:0x3c00,infinity:0x7c00,quiet:0x7e00},
+  binaryb16:{kind:'bf16',one:0x3f80,infinity:0x7f80,quiet:0x7fc0},
 };
 const kernels = JSON.parse(readFileSync(new URL('../kernels.json',import.meta.url)));
 const unaryInput = Buffer.alloc(65536*2);
 for (let bits=0; bits<65536; ++bits) unaryInput.writeUInt16LE(bits,bits*2);
 
-function binaryInputs(edges, reference, name) {
+function binaryInputs(edges, reference, name, kind) {
   const pairs = edges.flatMap(a => edges.map(b => [a,b]));
-  if (name === 'pow') {
+  if (name === 'pow' && kind === 'b16') {
     const source = readFileSync(join(upstream,reference),'utf8');
     const hard = Array.from(source.matchAll(/vx\.u == (0x[0-9a-f]+) && vy\.u == (0x[0-9a-f]+)/g),
       ([,a,b]) => [Number(a),Number(b)]);
     assert(hard.length > 0,'pinned binary16 pow hard cases');
     pairs.push(...hard);
+  }
+  if (name === 'pow' && kind === 'bf16') {
+    // Upstream exp_accurate documents these midpoint-sensitive pairs.
+    pairs.push([0x2010,0x3fc0],[0x2c10,0x4020]);
   }
   let state = 0x69b38c4d;
   function next() {
@@ -45,11 +49,11 @@ function binaryInputs(edges, reference, name) {
 for (const {symbol,mpfr,source,precision,arity=1,results=1} of kernels) {
   if (!(precision in formats) || results !== 1) continue;
   assert(arity === 1 || arity === 2,symbol);
-  const {kind,infinity,quiet} = formats[precision];
-  const edges = [0,1,0x2000,0x3c00,0x4000,0x4200,0x4400,0x8000,0x8001,
-    0xbc00,infinity-1,infinity,infinity+1,quiet,infinity|0x8000,0xffff];
+  const {kind,one,infinity,quiet} = formats[precision];
+  const edges = [0,1,0x2000,one,0x4000,0x4200,0x4400,0x8000,0x8001,
+    one|0x8000,infinity-1,infinity,infinity+1,quiet,infinity|0x8000,0xffff];
   const two = arity === 2;
-  const {pairs,input} = two ? binaryInputs(edges,source,mpfr) : {input:unaryInput};
+  const {pairs,input} = two ? binaryInputs(edges,source,mpfr,kind) : {input:unaryInput};
   const count = input.length / (2*arity);
   const oracleResult = spawnSync(oracle,[two ? '--short-binary' : '--short-unary',kind,mpfr],two ? {input} : {});
   assert.ifError(oracleResult.error);

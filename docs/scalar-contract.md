@@ -34,10 +34,12 @@ entry point or initialization call. Exported scalar functions are:
 | `cr_hypotf16`, `cr_powf16` | two i32 values with binary16 encodings in the low 16 bits | i32 with an encoded binary16 | CORE-MATH binary16 magnitude and power |
 | `cr_sqrt_bf16` | i32 with the bfloat16 encoding in the low 16 bits | i32 with an encoded bfloat16 | Equivalent Zig operations |
 | `cr_asin_bf16`, `cr_acos_bf16`, `cr_atan_bf16` | i32 with the bfloat16 encoding in the low 16 bits | i32 with an encoded bfloat16 | CORE-MATH bfloat16 inverse trig |
+| `cr_sin_bf16`, `cr_cos_bf16`, `cr_tan_bf16`, `cr_exp_bf16`, `cr_log_bf16` | i32 with the bfloat16 encoding in the low 16 bits | i32 with an encoded bfloat16 | CORE-MATH bfloat16 trig, exponential, and logarithm |
+| `cr_hypot_bf16`, `cr_pow_bf16` | two i32 values with bfloat16 encodings in the low 16 bits | i32 with an encoded bfloat16 | CORE-MATH bfloat16 magnitude and power |
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
 | `cm_fma64` | f64, f64, f64 | f64 | Zig compiler-rt support primitive |
 
-The `memory` export has a fixed six-page (384 KiB) ceiling. Scalar calls allocate
+The `memory` export has a fixed seven-page (448 KiB) ceiling. Scalar calls allocate
 no caller-owned buffers and need no deallocation; internal stack/scratch belongs
 to the instance. Use an instance serially. There are no arbitrary-byte APIs yet.
 JavaScript callers pass numbers; Wasm rounds f32 arguments to binary32 on entry.
@@ -195,6 +197,20 @@ The same binary32-to-bfloat16 conversion reduced raw bfloat16 square-root
 time from 15.1 ns to 9.6 ns on Linux amd64. Three fresh Node 24.22.1 processes
 on one logical CPU each ran 16 warmups and 12 paired samples across every
 nonnegative finite encoding. The finite result bits matched throughout.
+
+## Bfloat16 trig, exponential, logarithm, magnitude, and power
+
+The bfloat16 sine, cosine, tangent, exponential, and natural logarithm use
+the upstream binary32 calculations with exact bfloat16 input encodings and
+one rounding to bfloat16. Sine, cosine, and tangent share four identical
+upstream lookup tables. The build verifies their equality and stores one
+copy, saving 6 KiB of duplicate table data.
+
+`cr_hypot_bf16` and `cr_pow_bf16` keep the upstream binary64 calculations
+through the final rounding to bfloat16. The batch words use these same
+kernels on a `bf16` stack. The suite checks all 65,536 encodings for each
+unary function and 33,024 magnitude and 33,026 power input pairs against
+MPFR and pinned native C across six packaged Wasm builds.
 
 ## Binary32 tangent, roots, and base-10 logarithm
 
@@ -490,13 +506,13 @@ nix run .#check-upstream-binary64 -- \
 
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
-each function's input and output counts and whether it is selected. Fifty-eight
+each function's input and output counts and whether it is selected. Sixty-five
 declarations are selected in this increment.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
 | binary16 | 43 | 11 |
-| bfloat16 | 43 | 4 |
+| bfloat16 | 43 | 11 |
 | binary32 | 42 | 24 |
 | binary64 | 41 | 19 |
 | binary80 | 8 | 0 |
