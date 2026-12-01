@@ -373,6 +373,13 @@ MPFR on 1,403,351 inputs across both kernels. The local suite also checks
 every exponential table product against native FMA and verifies the
 scaled square residual on structured and seeded operand pairs.
 
+Two alternative `exp` implementations were measured on the same inputs.
+Extracting the range-reduction index from the rounded significand took
+18.2 ns versus 18.4 ns for the shipped port in a paired M4 Max run.
+Precombining the exponential tables took 17.9 ns versus 18.1 ns on the M4
+Max and 37.9 ns versus 37.4 ns on Linux. That table added 65,496 bytes to
+the scalar module. The shipped port computes the product error on demand.
+
 #### Two loop-carried coordinates
 
 The program below advances two coordinates by independent increments. Each
