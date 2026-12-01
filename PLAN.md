@@ -8,8 +8,6 @@ Coverage: 4 of 193 inventoried upstream declarations selected; the other 189 rem
 
 ## Proposed extensions
 
-- [x] Propose the bounded Forth subset with separate stacks, private guest-decremented counters, total work limits and exactly one final value; semantics remain proposals (context: docs/batching-proposal.md; done 2026-11-30 16:18 EST; commit 8089d9b).
-- [x] Design reusable typed positional-parameter programs with arity/type checks and guest bounds; recommend generation-checked instance handles while lifetime/portability decisions remain open (context: docs/batching-proposal.md; done 2026-11-30 16:18 EST; commit 8089d9b).
 - [x] Evaluate integer widths and tags: full i64 payload cannot carry an in-band two-bit tag without lost range; i128/u128 require limb/memory ABI and software costs; no extra types selected (context: docs/batching-proposal.md; done 2026-11-30 16:18 EST; commit 8089d9b).
 - [x] Propose bounded row-major dot products and versioned xoshiro256++ seed/state behavior; matrix ownership, generator and seed semantics remain open (context: docs/batching-proposal.md; done 2026-11-30 16:18 EST; commit 8089d9b).
 
@@ -22,5 +20,5 @@ Coverage: 4 of 193 inventoried upstream declarations selected; the other 189 rem
 - [x] Measure the compile pass, binding, execution, reuse, matrix SIMD and seeded RNG, retaining JSON and rendering Markdown through ./bm (context: docs/boundary-benchmark.md; done 2026-11-30 19:49 EST; commit cadf3d0).
 - [x] Type-check a Node consumer of the packaged Wasm runtime and benchmark equal workloads in native JS, direct Wasm and precompiled Wasm with JSON and Markdown reports (context: docs/boundary-benchmark.md; done 2026-11-30 19:57 EST; commit ebe5e9b).
 - [x] Verify and benchmark a multi-step covariance forecast through native JS, direct scalar Wasm, precompiled Wasm and precompiled SIMD (context: docs/boundary-benchmark.md; done 2026-11-30 21:35 EST; commit 974a8ae).
-- [ ] Share compiled templates across Node workers, verify ordered job results and measure one-versus-twelve-worker covariance throughput (context: docs/batch-runtime.md).
-- [ ] Package the bounded program CLI with quoted positional placeholders, structured output and packaged contract tests (context: README.md).
+- [x] Share compiled templates across Node workers, verify ordered job results and measure one-versus-twelve-worker covariance throughput. Twelve workers finished 256 forecasts in 12.298 ms versus 45.997 ms with one worker (context: docs/boundary-benchmark.md; done 2026-11-30 21:51 EST; commit ec92e14).
+- [x] Package the bounded program CLI with quoted positional placeholders, structured output and packaged contract tests (context: README.md; done 2026-11-30 21:51 EST; commit f32bd6f).
