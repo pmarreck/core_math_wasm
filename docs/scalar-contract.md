@@ -33,7 +33,7 @@ entry point or initialization call. Exported scalar functions are:
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
 | `cm_fma64` | f64, f64, f64 | f64 | Zig compiler-rt support primitive |
 
-The `memory` export has a fixed three-page (192 KiB) ceiling. Scalar calls allocate
+The `memory` export has a fixed four-page (256 KiB) ceiling. Scalar calls allocate
 no caller-owned buffers and need no deallocation; internal stack/scratch belongs
 to the instance. Use an instance serially. There are no arbitrary-byte APIs yet.
 JavaScript callers pass numbers; Wasm rounds f32 arguments to binary32 on entry.
@@ -132,9 +132,8 @@ nearest-even and makes status-flag operations inert. The compiler can fold
 the fixed rounding mode and keep the upstream arithmetic, including explicit
 FMA. The tangent source patch removes a freestanding-incompatible header used
 by disabled debug output. The reciprocal square root uses a quiet NaN constant
-for its negative domain. Tangent's tables bring the scalar instance to three
-fixed pages. The pinned native reference uses the system floating-point
-environment and each kernel's platform branch.
+for its negative domain. The pinned native reference uses the system
+floating-point environment and each kernel's platform branch.
 
 The batch words take and return f64 for these kernels. `hypot` consumes
 two components. `rsqrt` computes the reciprocal square root in a single kernel
@@ -155,6 +154,25 @@ samples. Every case matched directed MPFR bounds.
 
 ```sh
 nix run .#check-upstream-binary64 -- cr_hypot cr_rsqrt cr_cbrt cr_tan
+```
+
+## Binary64 exponential and logarithm kernels
+
+`cr_exp`, `cr_exp2`, `cr_expm1`, `cr_log`, `cr_log2`, `cr_log10`, and
+`cr_log1p` export the pinned CORE-MATH algorithms. The Wasm build gives `exp`
+and `exp2` the nearest-even environment described above. The `log` and
+`log10` header patches remove dependencies used by disabled debug output.
+The additional tables bring scalar linear memory to four fixed pages.
+The batch words use the selected f32 or f64 kernel where available. `log10`
+currently takes f64.
+
+All 2,288,702 results matched MPFR over the pinned hard cases, their declared
+symmetries, boundary values, and seeded samples. The local suite also checks
+sampled cases against the pinned native reference across all six Wasm builds.
+
+```sh
+nix run .#check-upstream-binary64 -- \
+  cr_exp cr_exp2 cr_expm1 cr_log cr_log2 cr_log10 cr_log1p
 ```
 
 ## Binary64 paired sine and cosine
@@ -347,7 +365,7 @@ nix run .#check-upstream-binary64 -- \
 
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
-each function's input and output counts and whether it is selected. Twenty-seven
+each function's input and output counts and whether it is selected. Thirty-four
 declarations are selected in this increment.
 
 | Upstream precision | Declarations | Selected |
@@ -355,7 +373,7 @@ declarations are selected in this increment.
 | binary16 | 43 | 0 |
 | bfloat16 | 43 | 0 |
 | binary32 | 42 | 16 |
-| binary64 | 41 | 7 |
+| binary64 | 41 | 18 |
 | binary80 | 8 | 0 |
 | binary128 | 16 | 0 |
 

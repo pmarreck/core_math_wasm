@@ -152,6 +152,8 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | `acos asin atan` | Float `x → radians` at the selected precision |
 | `tan cbrt rsqrt` | f64 `x → result` using tangent, cube root, or reciprocal square root |
 | `hypot` | f64 `x y → magnitude` |
+| `exp exp2 expm1 log log2 log1p` | Float `x → result` at the selected f32 or f64 precision. `log` is natural log |
+| `log10` | f64 `x → base-10 logarithm` |
 | `sincos` | Float `( radians -- cosine sine )` at the selected precision |
 | `atan2` | f64 `y x → radians`, using the binary64 CORE-MATH kernel |
 | `repeat … end` | Pops one integer count and runs the body |

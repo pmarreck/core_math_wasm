@@ -12,6 +12,7 @@ Start with u32 f32 stacktypes to select unsigned integers and binary32 floats.
 The b16, bf16, b80, and b128 stacks take positional floats as exact hexadecimal bit patterns.
 Start with nearest_even integer_rounding to round integer results to even on ties.
 Use nan atan2_failure in the prelude to emit NaN if atan2 cannot certify rounding.
+The policy value accepts nan, NAN, and NaN.
 Define inline words with : name ... ; and add comments in parentheses.
 Built-in words accept lowercase, uppercase, and an initial capital. Your definitions use exact case.
 Use if ... else ... then (or ?? ... :: ... ;;) to branch on an integer flag.

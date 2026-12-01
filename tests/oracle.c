@@ -250,7 +250,7 @@ static unary unary_function(const char *name) {
     {"acos", mpfr_acos}, {"asin", mpfr_asin}, {"asinh", mpfr_asinh},
     {"atan", mpfr_atan}, {"atanh", mpfr_atanh}, {"cbrt", mpfr_cbrt}, {"cos", mpfr_cos},
     {"cosh", mpfr_cosh}, {"exp", mpfr_exp}, {"exp2", mpfr_exp2},
-    {"expm1", mpfr_expm1}, {"log", mpfr_log}, {"log1p", mpfr_log1p},
+    {"expm1", mpfr_expm1}, {"log", mpfr_log}, {"log1p", mpfr_log1p}, {"log10", mpfr_log10},
     {"log2", mpfr_log2}, {"rsqrt", mpfr_rec_sqrt}, {"sin", mpfr_sin}, {"sinh", mpfr_sinh},
     {"tan", mpfr_tan}, {"tanh", mpfr_tanh},
   };

@@ -8,6 +8,7 @@
 #define FE_UPWARD 2
 #define FE_TOWARDZERO 3
 #define FE_INVALID 1
+#define FE_UNDERFLOW 16
 #define FE_ALL_EXCEPT 31
 
 typedef unsigned fexcept_t;

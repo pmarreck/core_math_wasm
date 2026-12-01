@@ -1,0 +1,7 @@
+--- a/upstream/src/binary64/log/dint.h
++++ b/upstream/src/binary64/log/dint.h
+@@ -38,4 +38,3 @@
+ #include <stdint.h>
+-#include <inttypes.h>
+
+ /*

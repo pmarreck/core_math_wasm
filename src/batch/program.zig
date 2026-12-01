@@ -139,6 +139,13 @@ pub const Word = enum(u8) {
     cbrt,
     rsqrt,
     hypot,
+    exp,
+    exp2,
+    expm1,
+    log,
+    log2,
+    log10,
+    log1p,
 
     pub fn scaledOptions(self: Word) struct { mode: Word, remainder: bool } {
         const slot = @backingInt(self) - @backingInt(Word.@"*/");
