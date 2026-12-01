@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
 import {batch, run} from './language.mjs';
 
+function scalar(source, options) {
+  const values = run(source, [], options);
+  assert.equal(values.length, 1);
+  return values[0];
+}
+
 function checkMatrix(m, k, n, a, b) {
   const dataLength = batch.setData([...a, ...b]);
-  assert.equal(run(`0 ${a.length} ${m} ${k} ${n} matmul`, [], {dataLength}), BigInt(m*n));
+  assert.equal(scalar(`0 ${a.length} ${m} ${k} ${n} matmul .`, {dataLength}), BigInt(m*n));
   // Independent indexing via transposed column slices. This also locks the
   // ascending k evaluation order for fractional and cancellation cases.
   const columns = Array.from({length: n}, (_, col) =>
@@ -27,11 +33,13 @@ checkMatrix(2,2,2,[-0,0,Infinity,1],[1,-0,0,2]);
 
 const inputs = [1,2,3,4,5,6,7,8];
 let dataLength = batch.setData(inputs);
-assert.equal(run('0 4 4 dot', [], {dataLength}), 70);
-assert.equal(run('0 4 2 2 2 matmul drop -1 0 4 dot', [], {dataLength}), 392);
-assert.equal(run('0 4 2 2 2 matmul drop -1 0 2 2 2 matmul', [], {dataLength}), 4n);
+assert.equal(scalar('0 4 4 dot f.', {dataLength}), 70);
+assert.equal(scalar('0 4 2 2 2 matmul drop -1 0 4 dot f.', {dataLength}), 392);
+assert.equal(scalar('0 4 2 2 2 matmul drop -1 0 2 2 2 matmul .', {dataLength}), 4n);
 assert.deepEqual([...batch.output()], [85,126,193,286]);
-run('0 4 2 2 2 matmul 2', [], {dataLength}, 'final_shape');
+assert.deepEqual(run('0 4 2 2 2 matmul drop', [], {dataLength}), []);
+assert.deepEqual([...batch.output()], [19,22,43,50]);
+run('0 4 2 2 2 matmul . 2', [], {dataLength}, 'final_shape');
 assert.equal(batch.output().length, 0);
 run('0 4 65 1 1 matmul', [], {dataLength}, 'matrix_bounds');
 run('-1 4 2 2 2 matmul', [], {dataLength}, 'matrix_bounds');
@@ -48,26 +56,26 @@ const secureVectors = [
   0xbc37918f2d80b165n, 0xde86896c76f7d4d5n,
 ];
 for (const [index, value] of secureVectors.entries()) {
-  assert.equal(run(`${index} repeat csprng_bits drop end csprng_bits`, [], {secureSeed:seed42}),
+  assert.equal(scalar(`${index} repeat csprng_bits drop end csprng_bits .`, {secureSeed:seed42}),
     BigInt.asIntN(64, value));
 }
 run('csprng', [], {}, 'missing_seed');
 const fastVectors = [0xd0764d4f4476689fn, 0x519e4174576f3791n, 0xfbe07cfb0c24ed8cn, 0xb37d9f600cd835b8n];
 for (const [index, value] of fastVectors.entries()) {
-  assert.equal(run(`${index} repeat prng_bits drop end prng_bits`, [], {seed:42n}),
+  assert.equal(scalar(`${index} repeat prng_bits drop end prng_bits .`, {seed:42n}),
     BigInt.asIntN(64, value));
 }
-assert.notEqual(run('csprng_bits', [], {secureSeed:seed42,stream:1n}),
-  run('csprng_bits', [], {secureSeed:seed42,stream:2n}));
+assert.notEqual(scalar('csprng_bits .', {secureSeed:seed42,stream:1n}),
+  scalar('csprng_bits .', {secureSeed:seed42,stream:2n}));
 for (const secure of [false, true]) {
   const family = secure ? 'csprng' : 'prng';
   const options = {seed:42n, secureSeed:seed42, stream:7n};
   const uniforms = Array.from({length:12}, (_, n) =>
-    run(`${n} repeat ${family} fdrop end ${family}`, [], options));
+    scalar(`${n} repeat ${family} fdrop end ${family} f.`, options));
   assert(uniforms.every(x => x >= 0 && x < 1));
-  assert.equal(run(`${family}_triangular`, [], options), (uniforms[0]+uniforms[1])/2);
-  assert.equal(run(`${family}_beta22`, [], options), uniforms.slice(0,3).sort((a,b)=>a-b)[1]);
-  assert.equal(run(`${family}_normal12`, [], options), uniforms.reduce((a,b)=>a+b)-6);
-  assert(run(`${family}_exp`, [], options) >= 0);
+  assert.equal(scalar(`${family}_triangular f.`, options), (uniforms[0]+uniforms[1])/2);
+  assert.equal(scalar(`${family}_beta22 f.`, options), uniforms.slice(0,3).sort((a,b)=>a-b)[1]);
+  assert.equal(scalar(`${family}_normal12 f.`, options), uniforms.reduce((a,b)=>a+b)-6);
+  assert(scalar(`${family}_exp f.`, options) >= 0);
 }
 console.log('Bounded language, reusable handles, matrices and both seeded RNG families passed');

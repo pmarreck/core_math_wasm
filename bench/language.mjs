@@ -21,11 +21,11 @@ const seed = {seed:42n, stream:5n, secureSeed};
 
 function prepare(size) {
   if (kind === 'compile') {
-    const source = '$0 drop '.repeat(size) + '$1';
+    const source = '$0 drop '.repeat(size) + '$1 .';
     const schema = ['i64','i64'];
     const program = client.compile(source, schema);
     client.bind(program, [45n, 78n]);
-    assert.equal(client.run(), 78n);
+    assert.deepEqual(client.run(), [78n]);
     client.release(program);
     return {run() {
       for (let i = 0; i < repetitions; ++i) client.release(client.compile(source, schema));
@@ -33,15 +33,15 @@ function prepare(size) {
   }
   if (kind === 'bind') {
     const args = Array.from({length:size}, (_, i) => BigInt(i));
-    const program = client.compile(`$${size - 1}`, args.map(()=>'i64'));
+    const program = client.compile(`$${size - 1} .`, args.map(()=>'i64'));
     client.bind(program, args);
-    assert.equal(client.run(), args.at(-1));
+    assert.deepEqual(client.run(), [args.at(-1)]);
     return {run() {
       for (let i = 0; i < repetitions; ++i) client.bind(program, args);
-    }, verify: () => assert.equal(client.run(), args.at(-1)), close: () => client.release(program)};
+    }, verify: () => assert.deepEqual(client.run(), [args.at(-1)]), close: () => client.release(program)};
   }
   if (kind === 'reuse') {
-    const source = '0 $0 repeat $1 add end';
+    const source = '0 $0 repeat $1 add end .';
     const schema = ['i64','i64'];
     const args = Array.from({length:repetitions}, (_, i) => [BigInt(size),BigInt(i & 31)]);
     const expected = args.reduce((sum,[count,delta]) => sum + count*delta, 0n);
@@ -51,7 +51,7 @@ function prepare(size) {
       for (const values of args) {
         const program = recompile ? client.compile(source, schema) : handle;
         client.bind(program, values);
-        total += client.run();
+        total += client.run()[0];
         if (recompile) client.release(program);
       }
       assert.equal(total,expected);
@@ -62,7 +62,7 @@ function prepare(size) {
   if (kind.startsWith('matrix')) {
     const dimension = Number(kind.slice('matrix'.length));
     const values = Array.from({length:2*dimension*dimension}, (_, i)=>(i*23%59-29)/8);
-    const src = `$0 repeat 0 ${dimension**2} ${dimension} ${dimension} ${dimension} matmul drop end 1`;
+    const src = `$0 repeat 0 ${dimension**2} ${dimension} ${dimension} ${dimension} matmul drop end 1 .`;
     const other = load(vector);
     const programs = [client,other].map(variant => {
       const dataLength = variant.setData(values);
@@ -72,7 +72,7 @@ function prepare(size) {
     });
     function run({variant,options}) {
       let result = 0n;
-      for (let i=0; i<repetitions; ++i) result += variant.run(options);
+      for (let i=0; i<repetitions; ++i) result += variant.run(options)[0];
       assert.equal(result,BigInt(repetitions));
     }
     return {
@@ -84,16 +84,16 @@ function prepare(size) {
     };
   }
   const rng = kind === 'prng' || kind === 'csprng';
-  const source = rng ? `0.0 $0 repeat ${kind} fadd end` : '0 $0 repeat $1 add end';
+  const source = rng ? `0.0 $0 repeat ${kind} fadd end f.` : '0 $0 repeat $1 add end .';
   assert(rng || kind === 'execute');
   const program = client.compile(source, rng ? ['i64'] : ['i64','i64']);
   client.bind(program, rng ? [BigInt(size)] : [BigInt(size),3n]);
   const options = rng ? seed : {};
-  const expected = rng ? client.run(options) : BigInt(size)*3n;
+  const expected = rng ? client.run(options)[0] : BigInt(size)*3n;
   if (rng) assert(expected >= 0 && expected < size);
   return {run() {
     let result = rng ? 0 : 0n;
-    for (let i = 0; i < repetitions; ++i) result += client.run(options);
+    for (let i = 0; i < repetitions; ++i) result += client.run(options)[0];
     // Exact sequential sum of per-execution results.
     return result;
   }, verify(result) {

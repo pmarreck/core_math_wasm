@@ -17,7 +17,7 @@ const labels = {native:'native JavaScript', simd:'serial precompiled Wasm SIMD',
 const rotations = [['native','simd','pool'], ['simd','pool','native'], ['pool','native','simd']];
 
 function result({likelihood, covariance}) {
-  return {value:likelihood, output:covariance};
+  return {values:[likelihood], output:covariance};
 }
 
 async function measure(size) {

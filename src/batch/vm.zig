@@ -9,6 +9,23 @@ extern fn cr_cosf(f32) f32;
 extern fn cr_expf(f32) f32;
 extern fn cr_logf(f32) f32;
 
+pub const ResultCell = extern struct {
+    bits: u64,
+    kind: u64,
+};
+
+pub const Results = struct {
+    cells: [p.max_results]ResultCell = undefined,
+    count: usize = 0,
+
+    fn emit(self: *Results, kind: p.Kind, bits: u64) p.Status {
+        if (self.count == self.cells.len) return .result_limit;
+        self.cells[self.count] = .{ .kind = @backingInt(kind), .bits = bits };
+        self.count += 1;
+        return .ok;
+    }
+};
+
 pub const Matrices = struct {
     buffers: [2][p.max_output]f64 = undefined,
     active: u1 = 0,
@@ -35,11 +52,12 @@ pub fn evaluate(
     seed: u64,
     stream: u64,
     secure_seed: ?*const [32]u8,
-    result: *p.Value,
+    results: *Results,
 ) p.Status {
     var vm: Machine = .{
         .data = data,
         .matrices = matrices,
+        .results = results,
         .seed = seed,
         .stream = stream,
         .secure_seed = secure_seed,
@@ -86,14 +104,13 @@ pub fn evaluate(
             },
         }
     }
-    if (vm.ni + vm.nf != 1) return .final_shape;
-    result.* = if (vm.ni == 1) .{ .int = vm.ints[0] } else .{ .float = vm.floats[0] };
-    return .ok;
+    return if (vm.ni == 0 and vm.nf == 0) .ok else .final_shape;
 }
 
 const Machine = struct {
     data: []const f64,
     matrices: *Matrices,
+    results: *Results,
     seed: u64,
     stream: u64,
     secure_seed: ?*const [32]u8,
@@ -137,6 +154,15 @@ const Machine = struct {
     fn word(self: *Machine, op: p.Word) p.Status {
         @setFloatMode(.strict);
         switch (op) {
+            .@"." => {
+                if (self.ni == 0) return .underflow;
+                return self.results.emit(.int, @bitCast(self.popInt()));
+            },
+            .@"f." => {
+                if (self.nf == 0) return .underflow;
+                self.nf -= 1;
+                return self.results.emit(.float, @bitCast(self.floats[self.nf]));
+            },
             .add, .sub, .mul => {
                 if (self.ni < 2) return .underflow;
                 const b = self.popInt();

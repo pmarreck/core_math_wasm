@@ -25,6 +25,6 @@ export class Batch {
   bind(program: CompiledProgram, args?: readonly Cell[]): void;
   release(program: CompiledProgram): void;
   setData(values: ArrayLike<number>): number;
-  run(options?: RunOptions): Cell;
+  run(options?: RunOptions): Cell[];
   output(): Float64Array;
 }

@@ -6,7 +6,7 @@ export interface TemplateJob extends Omit<RunOptions, 'dataLength'> {
 }
 
 export interface TemplateResult {
-  readonly value: Cell;
+  readonly values: Cell[];
   readonly output: Float64Array;
 }
 

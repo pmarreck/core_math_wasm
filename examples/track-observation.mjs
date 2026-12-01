@@ -24,10 +24,10 @@ const jobs = tracks.map((track, i) => forecastJob(pack(
 const pool = await TemplatePool.create(module, source, forecastSchema, {workers:3});
 try {
   const results = await pool.run(jobs);
-  const ranked = results.map(({value, output}, i) => ({
+  const ranked = results.map(({values:[likelihood], output}, i) => ({
     track:tracks[i].id,
     predictedPosition:predictedPositions[i],
-    likelihood:value,
+    likelihood,
     covariance:[...output],
   })).sort((a, b) => b.likelihood - a.likelihood);
   console.log(JSON.stringify({observation, bestMatch:ranked[0].track, candidates:ranked}, null, 2));

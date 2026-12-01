@@ -7,4 +7,4 @@ end
 $3 $1 dot $5 fadd
 fdup log32 fswap
 $6 fdup fmul fswap fdiv
-fadd -0.5 fmul exp32
+fadd -0.5 fmul exp32 f.

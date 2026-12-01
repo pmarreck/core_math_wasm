@@ -9,19 +9,20 @@ Run a bounded Forth-like CORE-MATH program. Separate instructions with spaces.
 Use {0}, {1}, ... to select zero-based arguments, or {} for successive arguments.
 Integers are signed i64. A decimal point or exponent selects f64.
 Start with integer_rounding nearest_even to round integer results to even on ties.
+Use . to emit an i64 and f. to emit an f64. Finish with both stacks empty.
 Use - as PROGRAM to read the program from stdin.
 
   -h, --help                Show this help
       --about               Show version, description, platform, and build
   -V, --version             Show the release version
-      --json                Write typed scalar and matrix output as JSON
+      --json                Write emitted values and matrix output as JSON
       --data FILE           Read a JSON array of f64 inputs, or - for stdin
       --seed N              Set the unsigned 64-bit PRNG seed (default 0)
       --stream N            Set the unsigned 64-bit random stream (default 0)
       --secure-seed FILE    Read 32 seed bytes for CSPRNG words, or - for stdin
       --                    End option parsing
 
-Example: core-math-wasm '0 {0} repeat {1} add end' 7 9
+Example: core-math-wasm '0 {0} repeat {1} add end .' 7 9
 `;
 
 class UsageError extends Error {}
@@ -161,12 +162,12 @@ async function main(product, version, argv) {
   const batch = new Batch(module);
   const program = batch.compile(sourceText, values.map(value => typeof value === 'bigint' ? 'i64' : 'f64'));
   batch.bind(program, values);
-  const value = batch.run({dataLength:batch.setData(data), seed, stream, secureSeed});
+  const results = batch.run({dataLength:batch.setData(data), seed, stream, secureSeed});
   if (options.has('--json')) {
-    const kind = typeof value === 'bigint' ? 'i64' : 'f64';
-    console.log(JSON.stringify({kind, value:jsonCell(value), output:Array.from(batch.output(), jsonCell)}));
+    const emitted = results.map(value => ({kind:typeof value === 'bigint' ? 'i64' : 'f64', value:jsonCell(value)}));
+    console.log(JSON.stringify({values:emitted, output:Array.from(batch.output(), jsonCell)}));
   } else {
-    console.log(scalarText(value));
+    if (results.length) console.log(results.map(scalarText).join('\n'));
   }
 }
 

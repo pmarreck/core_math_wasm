@@ -16,6 +16,7 @@ Coverage: 4 of 193 inventoried upstream declarations selected; the other 189 rem
 
 ## Batching runtime
 
+- [ ] Emit ordered i64 and f64 values, require empty stacks, and verify the new raw ABI, CLI and worker result arrays (context: docs/batch-runtime.md#emitting-results).
 - [x] Select initial stack formats, execution ceilings and compiled handle contract. Answer: checked full-width i64 and f64, proposed guest limits, and runtime-only instance handles with typed positional parameters (context: docs/batch-runtime.md; done 2026-11-30 19:49 EST; commit cadf3d0).
 - [x] Implement bounded programs, small-matrix and SIMD paths, deterministic PRNG and CSPRNG curve words, with packaged-runtime tests (context: docs/batch-runtime.md; done 2026-11-30 19:49 EST; commit cadf3d0).
 - [x] Measure the compile pass, binding, execution, reuse, matrix SIMD and seeded RNG, retaining JSON and rendering Markdown through ./bm (context: docs/boundary-benchmark.md; done 2026-11-30 19:49 EST; commit cadf3d0).

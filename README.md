@@ -42,9 +42,9 @@ valid `UNBASELINED` observations, which return exit status 3. See the
 
 ```sh
 ./build --cli
-./bin/linux-amd64/core-math-wasm '0 {0} repeat {1} add end' 7 9  # 63
-./bin/linux-amd64/core-math-wasm --json '{} {} fadd' 1.25 2.5
-# {"kind":"f64","value":3.75,"output":[]}
+./bin/linux-amd64/core-math-wasm '0 {0} repeat {1} add end .' 7 9  # 63
+./bin/linux-amd64/core-math-wasm --json '{0} {1} div . {2} {3} fadd f.' 5 2 1.25 2.5
+# {"values":[{"kind":"i64","value":"2"},{"kind":"f64","value":3.75}],"output":[]}
 ```
 
 Quote the space-separated program. `{0}`, `{1}`, and so on select zero-based
@@ -56,8 +56,10 @@ uses the float stack, and `to_float` explicitly moves an integer there. Add
 for `div` and `to_int`.
 [Division examples for the CLI and ABI](docs/batch-runtime.md#division-in-the-cli-and-abi)
 
-Use `--json` to retrieve the scalar and any row-major matrix
-output. The JSON encodes i64 values as decimal strings to preserve all bits.
+Use `.` to emit an integer result and `f.` to emit a float. A program can emit
+up to 65,536 values and must finish with both stacks empty. The CLI prints
+one result per line. Use `--json` for a typed result array and any row-major
+matrix output. JSON encodes i64 values as decimal strings to preserve all bits.
 It also uses strings for `NaN`, infinities, and negative zero. `--data FILE`
 accepts a JSON number array, and `-` reads from stdin in place of a filename
 or the program. Run `--help` for seeded random inputs and `--about` for the
@@ -69,8 +71,8 @@ per column. Read the rotated points down the columns of `output`.
 
 ```sh
 printf '%s\n' '[0,-1,1,0,2,1,1,3]' | \
-  ./bin/linux-amd64/core-math-wasm --data - --json '0 4 2 2 2 matmul'
-# {"kind":"i64","value":"4","output":[-1,-3,2,1]}
+  ./bin/linux-amd64/core-math-wasm --data - --json '0 4 2 2 2 matmul .'
+# {"values":[{"kind":"i64","value":"4"}],"output":[-1,-3,2,1]}
 ```
 
 Apply repeatable game spawn jitter around 100 ms. The triangular draw favors
@@ -79,7 +81,7 @@ to replay the same result even if jobs run in a different order.
 
 ```sh
 ./bin/linux-amd64/core-math-wasm --seed 42 --stream 7 \
-  '{0} prng_triangular 0.5 fsub {1} fmul fadd' 0.1 0.05
+  '{0} prng_triangular 0.5 fsub {1} fmul fadd f.' 0.1 0.05
 # 0.09001187993283831 seconds
 ```
 
@@ -88,9 +90,9 @@ Use `nix run .#core-math-wasm -- --help` to invoke the same packaged CLI.
 ### Try the random generators
 
 ```sh
-./bin/linux-amd64/core-math-wasm --seed 42 --stream 7 'prng fdrop prng'
+./bin/linux-amd64/core-math-wasm --seed 42 --stream 7 'prng fdrop prng f.'
 # 0.5473657907258048
-head -c 32 /dev/zero | ./bin/linux-amd64/core-math-wasm --secure-seed - --stream 7 'csprng_normal12'
+head -c 32 /dev/zero | ./bin/linux-amd64/core-math-wasm --secure-seed - --stream 7 'csprng_normal12 f.'
 # -0.8558998091598395
 ```
 
@@ -140,7 +142,7 @@ each result's rounding order. Find examples, limits and raw ABI details in
 
 The packaged `TemplatePool` compiles one program, shares the compiled template
 and runs independent argument sets on Node workers with private Wasm state.
-Call `pool.run(jobs)` to collect scalar and matrix results in submission order.
+Call `pool.run(jobs)` to collect typed result arrays and matrices in submission order.
 The package includes TypeScript declarations. The
 [worker pool reference](docs/batch-runtime.md#node-worker-pool) shows setup
 and shutdown, and the [language reference](docs/batch-runtime.md#language)

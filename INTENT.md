@@ -30,8 +30,8 @@ call. Reduced host-boundary overhead is a hypothesis to measure.
 - Every loop requires a reasonable finite counter that the guest itself
   decrements. Execution must remain bounded within Wasm rather than relying
   only on a cooperative host.
-- Successful completion leaves exactly one value in total: one integer and
-  no floats, or one float and no integers. Every other final stack shape errors.
+- Programs explicitly emit zero or more typed values in order. Both stacks
+  must be empty on successful completion. Failed runs publish no results.
 - Compile readable programs into instance-owned handles. Bind typed positional
   arguments and reuse the compiled program without reparsing it. Handles live
   for the caller's Wasm instance.

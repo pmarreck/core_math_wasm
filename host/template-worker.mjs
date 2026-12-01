@@ -11,8 +11,8 @@ parentPort.on('message', ({jobs, start}) => {
       const {args, data, seed, stream, secureSeed} = jobs[i];
       const dataLength = data === undefined ? 0 : client.setData(data);
       client.bind(program, args);
-      const value = client.run({dataLength, seed, stream, secureSeed});
-      values.push({value, output:client.output()});
+      const emitted = client.run({dataLength, seed, stream, secureSeed});
+      values.push({values:emitted, output:client.output()});
     } catch (error) {
       parentPort.postMessage({failure:{index:start + i, message:error.message, code:error.code}});
       return;

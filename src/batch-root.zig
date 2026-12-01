@@ -20,7 +20,7 @@ var seed_bytes: [32]u8 = undefined;
 var matrices: vm.Matrices = .{};
 var output: [p.max_output]f64 = undefined;
 var output_count: usize = 0;
-var result: ?p.Value = null;
+var results: vm.Results = .{};
 var status: p.Status = .ok;
 
 fn setStatus(new: p.Status) u32 {
@@ -34,7 +34,7 @@ fn resolve(handle: u32) ?*Slot {
 }
 
 fn clearResult() void {
-    result = null;
+    results.count = 0;
     output_count = 0;
 }
 
@@ -46,6 +46,7 @@ export fn batch_buffer(region: u32) usize {
         3 => @intFromPtr(&data),
         4 => @intFromPtr(&seed_bytes),
         5 => @intFromPtr(&output),
+        6 => @intFromPtr(&results.cells),
         else => 0,
     };
 }
@@ -123,7 +124,6 @@ export fn batch_run(data_len: u32, seed: u64, stream: u64, secure_seed_len: u32)
     if (data_len > data.len or (secure_seed_len != 0 and secure_seed_len != seed_bytes.len)) return setStatus(.input_limit);
     const slot = resolve(bound) orelse return setStatus(.not_bound);
     matrices.count = 0;
-    var value: p.Value = undefined;
     const outcome = vm.evaluate(
         &slot.program,
         arguments[0..slot.program.arity],
@@ -132,14 +132,13 @@ export fn batch_run(data_len: u32, seed: u64, stream: u64, secure_seed_len: u32)
         seed,
         stream,
         if (secure_seed_len == 0) null else &seed_bytes,
-        &value,
+        &results,
     );
     if (outcome == .ok) {
-        result = value;
         const values = matrices.output();
         @memcpy(output[0..values.len], values);
         output_count = values.len;
-    }
+    } else clearResult();
     return setStatus(outcome);
 }
 
@@ -147,17 +146,8 @@ export fn batch_status() u32 {
     return @backingInt(status);
 }
 
-export fn batch_result_kind() u32 {
-    const value = result orelse return 0;
-    return @backingInt(std.meta.activeTag(value));
-}
-
-export fn batch_result_bits() u64 {
-    const value = result orelse return 0;
-    return switch (value) {
-        .int => |n| @bitCast(n),
-        .float => |n| @bitCast(n),
-    };
+export fn batch_result_count() usize {
+    return results.count;
 }
 
 export fn batch_output_count() usize {

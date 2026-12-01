@@ -1,7 +1,7 @@
 const std = @import("std");
 const p = @import("program.zig");
 
-const magic = "CMB\x01";
+const magic = "CMB\x02";
 const header_len = 8;
 const instruction_len = 9;
 const Opcode = enum(u8) { word = 0, int = 1, float = 2, param = 3, repeat = 4, end = 5 };

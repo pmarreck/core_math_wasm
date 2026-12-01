@@ -121,8 +121,9 @@ function wasmEvaluate(module: WebAssembly.Module, implementation: typeof Batch, 
       const {args, data} = forecastJob(input);
       const dataLength = client.setData(data);
       client.bind(handle, args);
-      const likelihood = client.run({dataLength});
-      if (typeof likelihood !== 'number') throw new TypeError('expected a floating likelihood');
+      const values = client.run({dataLength});
+      const [likelihood] = values;
+      if (values.length !== 1 || typeof likelihood !== 'number') throw new TypeError('expected one floating likelihood');
       return {likelihood, covariance:client.output()};
     },
     release() {

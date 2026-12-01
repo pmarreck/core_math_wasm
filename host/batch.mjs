@@ -2,7 +2,7 @@ const names = [
   'ok', 'input_limit', 'syntax', 'nesting', 'instruction_limit', 'storage_full',
   'invalid_handle', 'arity', 'arg_type', 'not_bound', 'underflow', 'overflow',
   'divide_zero', 'conversion', 'loop_limit', 'work_limit', 'final_shape', 'matrix_bounds',
-  'missing_seed', 'invalid_template',
+  'missing_seed', 'invalid_template', 'result_limit',
 ];
 
 export class BatchError extends Error {
@@ -14,7 +14,6 @@ export class BatchError extends Error {
 }
 
 const encoder = new TextEncoder();
-const resultView = new DataView(new ArrayBuffer(8));
 
 function check(status) {
   if (status !== 0) throw new BatchError(status);
@@ -43,7 +42,7 @@ export class Batch {
     this.#wasm = new WebAssembly.Instance(module, {}).exports;
     this.#view = new DataView(this.#wasm.memory.buffer);
     this.#bytes = new Uint8Array(this.#view.buffer);
-    this.#offsets = Array.from({length: 6}, (_, i) => this.#wasm.batch_buffer(i));
+    this.#offsets = Array.from({length: 7}, (_, i) => this.#wasm.batch_buffer(i));
   }
 
   #handle(program) {
@@ -120,10 +119,14 @@ export class Batch {
       this.#bytes.set(secureSeed, this.#offsets[4]);
     }
     check(this.#wasm.batch_run(dataLength, seed, stream, secureSeed === undefined ? 0 : 32));
-    const bits = this.#wasm.batch_result_bits();
-    if (this.#wasm.batch_result_kind() === 1) return bits;
-    resultView.setBigInt64(0, bits, true);
-    return resultView.getFloat64(0, true);
+    const count = this.#wasm.batch_result_count();
+    const values = new Array(count);
+    for (let i = 0; i < count; ++i) {
+      const at = this.#offsets[6] + 16 * i;
+      values[i] = this.#bytes[at + 8] === 1
+        ? this.#view.getBigInt64(at, true) : this.#view.getFloat64(at, true);
+    }
+    return values;
   }
 
   output() {

@@ -7,7 +7,6 @@
   "batch_bind",
   "batch_run",
   "batch_status",
-  "batch_result_kind",
-  "batch_result_bits",
+  "batch_result_count",
   "batch_output_count"
 ]

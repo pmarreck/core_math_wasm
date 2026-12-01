@@ -1,4 +1,4 @@
-import type {Batch, Cell} from '../host/batch.mjs';
+import type {Batch} from '../host/batch.mjs';
 
 export interface Input {
   readonly steps: number;
@@ -29,7 +29,7 @@ export function createPaths(module: WebAssembly.Module, implementation: typeof B
   if (typeof cr_sinf !== 'function') throw new TypeError('expected a cr_sinf export');
   const sin = cr_sinf as (value: number) => number;
   const client = new implementation(module);
-  const program = client.compile('$1 $0 repeat sin32 $2 fadd end', ['i64', 'f64', 'f64']);
+  const program = client.compile('$1 $0 repeat sin32 $2 fadd end f.', ['i64', 'f64', 'f64']);
 
   return {
     native,
@@ -42,8 +42,9 @@ export function createPaths(module: WebAssembly.Module, implementation: typeof B
     },
     compiled(input: Input): number {
       client.bind(program, input.args);
-      const result: Cell = client.run();
-      if (typeof result !== 'number') throw new TypeError('expected a floating result');
+      const values = client.run();
+      const [result] = values;
+      if (values.length !== 1 || typeof result !== 'number') throw new TypeError('expected one floating result');
       return result;
     },
     release() {

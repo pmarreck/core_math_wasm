@@ -14,11 +14,11 @@ import {Batch} from './.nix-out/wasm32-freestanding/Batch/share/core-math/batch.
 
 const bytes = readFileSync('.nix-out/wasm32-freestanding/Batch/lib/core-math.wasm');
 const batch = new Batch(new WebAssembly.Module(bytes));
-const program = batch.compile('0 $0 repeat $1 add end', ['i64', 'i64']);
+const program = batch.compile('0 $0 repeat $1 add end .', ['i64', 'i64']);
 batch.bind(program, [7n, 9n]);
-console.log(batch.run()); // 63n
+console.log(batch.run()); // [63n]
 batch.bind(program, [3n, -4n]);
-console.log(batch.run()); // -12n
+console.log(batch.run()); // [-12n]
 batch.release(program);
 ```
 
@@ -42,11 +42,11 @@ import {TemplatePool} from './.nix-out/wasm32-freestanding/BatchSIMD/share/core-
 
 const bytes = readFileSync('.nix-out/wasm32-freestanding/BatchSIMD/lib/core-math.wasm');
 const module = new WebAssembly.Module(bytes);
-const pool = await TemplatePool.create(module, '0 $0 repeat $1 add end', ['i64', 'i64'], {workers: 3});
+const pool = await TemplatePool.create(module, '0 $0 repeat $1 add end .', ['i64', 'i64'], {workers: 3});
 try {
   const jobs = [{args: [7n, 9n]}, {args: [3n, -4n]}, {args: [12n, 7n]}];
   const results = await pool.run(jobs);
-  console.log(results.map(result => result.value)); // [63n, -12n, 84n]
+  console.log(results.map(result => result.values)); // [[63n], [-12n], [84n]]
 } finally {
   await pool.close();
 }
@@ -62,7 +62,7 @@ Node schedules blocks of independent jobs, and `await pool.run(jobs)` joins
 them in submission order. A single Wasm job runs on one worker.
 
 Each job takes optional `args`, `data`, `seed`, `stream`, and `secureSeed`
-and returns a `value` and a `Float64Array` named `output`. Ordinary input arrays
+and returns a typed `values` array and a `Float64Array` named `output`. Ordinary input arrays
 are copied by Node. Output buffers are transferred to the caller. Use a stable
 logical `stream` for deterministic random work across different worker counts.
 Pools support 1–32 workers and one active sweep of up to 256 jobs at a time.
@@ -91,9 +91,8 @@ Each `$0` through `$63` reads one position from the schema passed to `compile`
 or `TemplatePool.create` and pushes it on that type's stack. Supply `i64`
 arguments as signed 64-bit JavaScript `bigint`s and `f64` arguments as JavaScript
 `number`s. Every binding must match the schema's arity and types, including
-positions the program never reads. Each run starts with empty stacks and
-succeeds only with one scalar across both stacks. Matrix output is additional.
-Underflow, stack overflow, and an invalid final stack shape are runtime errors.
+positions the program never reads. Each run starts and must finish with both
+stacks empty. A leftover value on either stack returns `final_shape`.
 
 Stack effects are shown with the top on the right. Lower items stay in place.
 
@@ -101,8 +100,10 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | --- | --- |
 | `add sub mul div` | i64 `a b → result`, with `a` the left operand |
 | `dup swap drop` | i64 `a → a a`, `a b → b a`, `a → empty` respectively |
+| `.` | Pops one i64 and appends it to the result array |
 | `fadd fsub fmul fdiv` | f64 `a b → result`, with `a` the left operand |
 | `fdup fswap fdrop` | f64 `a → a a`, `a b → b a`, `a → empty` respectively |
+| `f.` | Pops one f64 and appends it to the result array |
 | `to_float` | Pops one i64 and pushes one f64 |
 | `to_int` | Pops one f64 and pushes one i64 |
 | `sin32 cos32 exp32 log32` | f64 `x → result` using the binary32 kernel |
@@ -125,20 +126,45 @@ outside the signed range and nonfinite inputs. A word ending in `32` explicitly 
 its argument to binary32, calls the upstream kernel and promotes the result
 to f64.
 
+### Emitting results
+
+`.` and `f.` append values to the same array in execution order. They take
+values from the integer and float stacks respectively. Either word reports
+`underflow` when its stack is empty. Use `drop` or `fdrop` to discard a value.
+A successful program can emit zero values, for example when the caller only
+needs the last matrix. Any run error, including leftover stack values, discards
+the entire emitted array and matrix output.
+
+```sh
+./bin/linux-amd64/core-math-wasm --json '{0} {1} div . {2} {3} fdiv f.' 5 2 5.0 2.0
+# {"values":[{"kind":"i64","value":"2"},{"kind":"f64","value":2.5}],"output":[]}
+./bin/linux-amd64/core-math-wasm '3 repeat 7 . end'
+# 7
+# 7
+# 7
+```
+
+`Batch.run()` returns the emitted array as JavaScript `bigint` and `number`
+values. The CLI prints one value per line. With `--json`, it returns typed
+entries in `values` and the last matrix in `output`. To migrate a previously
+single-result program, add `.` or `f.` after its final operation and have
+the consumer read the single array element. The template version changes
+from 1 to 2, so recompile existing templates from their source.
+
 ### Division in the CLI and ABI
 
 ```sh
-./bin/linux-amd64/core-math-wasm --json '{0} {1} div' 5 2
-# {"kind":"i64","value":"2","output":[]}
-./bin/linux-amd64/core-math-wasm --json '{0} {1} fdiv' 5.0 2.0
-# {"kind":"f64","value":2.5,"output":[]}
-./bin/linux-amd64/core-math-wasm --json '{0} to_float {1} to_float fdiv' 5 2
-# {"kind":"f64","value":2.5,"output":[]}
+./bin/linux-amd64/core-math-wasm --json '{0} {1} div .' 5 2
+# {"values":[{"kind":"i64","value":"2"}],"output":[]}
+./bin/linux-amd64/core-math-wasm --json '{0} {1} fdiv f.' 5.0 2.0
+# {"values":[{"kind":"f64","value":2.5}],"output":[]}
+./bin/linux-amd64/core-math-wasm --json '{0} to_float {1} to_float fdiv f.' 5 2
+# {"values":[{"kind":"f64","value":2.5}],"output":[]}
 ```
 
-In the raw ABI, compile `$0 $1 div` with parameter kinds `[1, 1]` and bind
+In the raw ABI, compile `$0 $1 div .` with parameter kinds `[1, 1]` and bind
 the i64 payloads for `5` and `2`. The result kind is `1` and the result bits
-are `0x0000000000000002`. Compile `$0 $1 fdiv` with kinds `[2, 2]` and bind
+are `0x0000000000000002`. Compile `$0 $1 fdiv f.` with kinds `[2, 2]` and bind
 the f64 payloads for `5.0` and `2.0`. The result kind is `2` and the result
 bits are `0x4004000000000000`, the IEEE representation of `2.5`.
 
@@ -159,9 +185,9 @@ results. Floating-point arithmetic and CORE-MATH calls still use the
 | `nearest_even` (bankers' rounding) | 2 | -2 | 4 |
 
 ```sh
-./bin/linux-amd64/core-math-wasm 'integer_rounding nearest_even {0} {1} div' 7 2
+./bin/linux-amd64/core-math-wasm 'integer_rounding nearest_even {0} {1} div .' 7 2
 # 4
-./bin/linux-amd64/core-math-wasm 'integer_rounding floor {0} to_int' -2.5
+./bin/linux-amd64/core-math-wasm 'integer_rounding floor {0} to_int .' -2.5
 # -3
 ```
 
@@ -182,9 +208,10 @@ selection leaves the cell types, stack limits and work budget in place.
 | Stack capacity | 256 i64 cells and 256 f64 cells per execution |
 | Nested `repeat` blocks | 16 |
 | Iterations per entered `repeat` | 0–65,536 |
+| Emitted i64 and f64 values | 0–65,536 combined per execution |
 | Work budget | 1,000,000 units per execution |
-| Input and output | 8,192 input and 4,096 output f64 values |
-| Wasm linear memory | 1 MiB per instance |
+| Matrix input and output | 8,192 input and 4,096 output f64 values |
+| Wasm linear memory | 2 MiB per batch instance |
 
 Stack capacity is fixed in the shipped Wasm. Changing it requires changing
 `max_stack` in [the guest limits](../src/batch/program.zig) and rebuilding
@@ -195,6 +222,11 @@ controls how many independent executions can run concurrently.
 oversized count returns `loop_limit`. Each `end` decrements a private loop
 counter. The language has no recursion or general jumps. Source compilation
 and template installation validate block nesting and build the loop targets.
+
+The emission limit equals the per-loop iteration limit, so a single loop can
+emit once per iteration at its maximum count. The output limit is cumulative
+across loops and words. An extra emission returns `result_limit`. The result
+buffer reserves 1 MiB of the instance's fixed memory.
 
 Every instruction, including every executed `end`, spends one unit from the
 same job budget. Matrix terms and random draws consume additional units.
@@ -269,9 +301,10 @@ The host owns the memory and the input seed.
 ## Raw Wasm ABI
 
 `batch_buffer(i)` returns a byte offset in the exported fixed memory.
-Regions 0 through 5 contain source bytes (65536), schema or argument kind
+Regions 0 through 6 contain source bytes (65536), schema or argument kind
 bytes (64), little-endian argument payloads (64 × u64), input data
-(8192 × f64), seed bytes (32), and matrix output (4096 × f64).
+(8192 × f64), seed bytes (32), matrix output (4096 × f64), and emitted results
+(65536 × 16 bytes), respectively.
 Kind 1 is i64 and kind 2 is f64. Use only designated staging ranges.
 The raw memory export is for a cooperating host. Treat the compiled program
 source, argument values and dimensions as untrusted at the guest boundary.
@@ -283,13 +316,16 @@ validates that bytecode in region 0 and returns a fresh local handle. Both
 return zero on error. `batch_bind(handle, argc)` copies the
 kind-checked payloads. `batch_run(dataElements, seedBits, streamBits, seedBytes)`
 executes the active binding. Seed length is either zero or 32. Run and bind
-invalidate the previous result. Read `batch_result_kind()` and
-`batch_result_bits()` on success. Float results are returned as raw f64 bits.
-Read `batch_output_count()` for the number of valid matrix elements.
+invalidate previous outputs. After a successful run, `batch_result_count()`
+gives the number of valid records in region 6. Each record begins with a
+little-endian u64 payload carrying the full i64 or f64 bit pattern. A
+little-endian u64 kind follows at byte offset 8. Read `batch_output_count()`
+for the number of valid matrix elements in region 5. On failure both counts
+are zero.
 `batch_release(handle)` invalidates that handle and its binding, if active.
 
 Status numbers in order from zero are `ok`, `input_limit`, `syntax`,
 `nesting`, `instruction_limit`, `storage_full`, `invalid_handle`, `arity`,
 `arg_type`, `not_bound`, `underflow`, `overflow`, `divide_zero`,
 `conversion`, `loop_limit`, `work_limit`, `final_shape`, `matrix_bounds`,
-`missing_seed`, and `invalid_template`.
+`missing_seed`, `invalid_template`, and `result_limit`.

@@ -9,6 +9,7 @@ pub const max_repeats = 65536;
 pub const max_work = 1_000_000;
 pub const max_data = 8192;
 pub const max_output = 4096;
+pub const max_results = max_repeats;
 
 pub const Kind = enum(u8) { int = 1, float = 2 };
 pub const Value = union(Kind) { int: i64, float: f64 };
@@ -34,6 +35,7 @@ pub const Status = enum(u32) {
     matrix_bounds,
     missing_seed,
     invalid_template,
+    result_limit,
 };
 
 // These ordinals are used by template.zig. Bump its version if they change.
@@ -78,6 +80,8 @@ pub const Word = enum(u8) {
     to_int_floor,
     to_int_ceil,
     to_int_nearest_even,
+    @".",
+    @"f.",
 };
 
 const IntegerRounding = enum {
