@@ -1,5 +1,6 @@
 const std = @import("std");
 const text = @import("source.zig");
+const tokens = @import("tokens.zig");
 
 pub const Kind = enum(u8) { int = 1, float = 2, u32 = 3, f32 = 4 };
 pub const Value = union(enum) { int: i64, float: f64 };
@@ -39,13 +40,13 @@ pub const Types = packed struct(u8) {
 };
 
 pub fn reserved(name: []const u8) bool {
-    return std.mem.eql(u8, name, directive) or std.meta.stringToEnum(Named, name) != null;
+    return tokens.matches(name, directive) or tokens.named(Named, name) != null;
 }
 
 pub fn read(lexer: *text.Lexer) error{Syntax}!?Types {
     var probe = lexer.*;
     const first = try probe.next() orelse return null;
-    var kind = std.meta.stringToEnum(Named, first) orelse return null;
+    var kind = tokens.named(Named, first) orelse return null;
     var types: Types = .{};
     var seen_int = false;
     var seen_float = false;
@@ -63,10 +64,10 @@ pub fn read(lexer: *text.Lexer) error{Syntax}!?Types {
             },
         }
         const next = try probe.next() orelse return error.Syntax;
-        if (std.mem.eql(u8, next, directive)) {
+        if (tokens.matches(next, directive)) {
             lexer.* = probe;
             return types;
         }
-        kind = std.meta.stringToEnum(Named, next) orelse return error.Syntax;
+        kind = tokens.named(Named, next) orelse return error.Syntax;
     }
 }

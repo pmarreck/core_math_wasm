@@ -1,4 +1,5 @@
 const std = @import("std");
+const tokens = @import("tokens.zig");
 const builtin = @import("builtin");
 const text = @import("source.zig");
 const flow = @import("flow.zig");
@@ -189,12 +190,12 @@ pub const Program = struct {
             if (!self.types.allows(dest.*)) return .arg_type;
         }
         var compiler: Compiler = .{ .program = self, .input = source, .rounding = config.rounding, .atan2_failure = config.atan2_failure };
-        const plain = compiler.compilePlain(source[lexer.cursor..]);
+        const body = source[lexer.cursor..];
+        const plain = compiler.compilePlain(body);
         if (plain == .ok) return .ok;
-        // Plain words cannot contain '(' or ':'. Retry only when the source
-        // could contain comments or definitions, including after a full program.
-        if (std.mem.indexOfScalar(u8, source, '(') == null and std.mem.indexOfScalar(u8, source, ':') == null and
-            std.mem.indexOfScalar(u8, source, ';') == null) return plain;
+        // Keep simple lowercase programs on the tokenizer path. Retry for
+        // aliases, comments, or definitions only when the source can use them.
+        if (std.mem.indexOfAny(u8, body, "():;ABCDEFGHIJKLMNOPQRSTUVWXYZ") == null) return plain;
         return compiler.compileExtended(&lexer);
     }
 };
@@ -231,9 +232,10 @@ fn readConfiguration(lexer: *text.Lexer) error{Syntax}!Configuration {
 fn readAtan2Failure(lexer: *text.Lexer) error{Syntax}!?Atan2Failure {
     var lookahead = lexer.*;
     const first = try lookahead.next() orelse return null;
-    const mode = std.meta.stringToEnum(Atan2Failure, first) orelse return null;
+    if (std.mem.eql(u8, first, "Nan")) return null;
+    const mode: Atan2Failure = if (std.mem.eql(u8, first, "NaN")) .nan else tokens.named(Atan2Failure, first) orelse return null;
     const next = try lookahead.next() orelse return null;
-    if (!std.mem.eql(u8, next, atan2_failure_word)) return null;
+    if (!tokens.matches(next, atan2_failure_word)) return null;
     lexer.* = lookahead;
     return mode;
 }
@@ -241,14 +243,14 @@ fn readAtan2Failure(lexer: *text.Lexer) error{Syntax}!?Atan2Failure {
 fn readRounding(lexer: *text.Lexer) error{Syntax}!?IntegerRounding {
     var lookahead = lexer.*;
     const first = try lookahead.next() orelse return null;
-    const mode = if (std.mem.eql(u8, first, rounding_word)) blk: {
+    const mode = if (tokens.matches(first, rounding_word)) blk: {
         // Keep the original prefix spelling accepted by older source programs.
         const mode = try lookahead.next() orelse return error.Syntax;
-        break :blk std.meta.stringToEnum(IntegerRounding, mode) orelse return error.Syntax;
+        break :blk tokens.named(IntegerRounding, mode) orelse return error.Syntax;
     } else blk: {
-        const mode = std.meta.stringToEnum(IntegerRounding, first) orelse return null;
+        const mode = tokens.named(IntegerRounding, first) orelse return null;
         const next = try lookahead.next() orelse return error.Syntax;
-        if (!std.mem.eql(u8, next, rounding_word)) return error.Syntax;
+        if (!tokens.matches(next, rounding_word)) return error.Syntax;
         break :blk mode;
     };
     lexer.* = lookahead;
@@ -268,9 +270,9 @@ const Compiler = struct {
     linker: flow.Linker = .{},
 
     inline fn compilePlain(self: *Compiler, input: []const u8) Status {
-        var tokens = std.mem.tokenizeAny(u8, input, " \t\r\n");
-        while (tokens.next()) |token| {
-            const status = @call(.always_inline, append, .{ self, token, 0 });
+        var words = std.mem.tokenizeAny(u8, input, " \t\r\n");
+        while (words.next()) |token| {
+            const status = @call(.always_inline, append, .{ self, token, 0, false });
             if (status != .ok) return status;
         }
         return self.finish();
@@ -294,9 +296,9 @@ const Compiler = struct {
         if (self.linker.depth != 0) return .syntax;
         if (self.dictionary.entries.len == 0) self.dictionary = text.Dictionary.index(lexer.*) catch return .syntax;
         const name = (lexer.next() catch return .syntax) orelse return .syntax;
-        if (wordFor(name) != null or flowWord(name) != null or booleanLiteral(name) != null or
-            std.meta.stringToEnum(IntegerRounding, name) != null or
-            std.mem.eql(u8, name, rounding_word) or std.mem.eql(u8, name, atan2_failure_word) or stacks.reserved(name)) return .syntax;
+        if (wordFor(name, true) != null or flowWord(name, true) != null or booleanLiteral(name, true) != null or
+            tokens.named(IntegerRounding, name) != null or
+            tokens.matches(name, rounding_word) or tokens.matches(name, atan2_failure_word) or stacks.reserved(name)) return .syntax;
         const definition = self.dictionary.find(self.input, name) orelse return .syntax;
         var body = text.Lexer.within(self.input, definition.body);
         lexer.cursor = @as(usize, definition.body.end) + 1;
@@ -311,9 +313,9 @@ const Compiler = struct {
                 size = @min(max_instructions + 1, size + entry.instructions);
                 continue;
             }
-            _ = self.decodeValue(token) catch |err| {
+            _ = self.decodeValue(token, true) catch |err| {
                 if (err == error.Arity) return .arity;
-                const word = flowWord(token) orelse return .syntax;
+                const word = flowWord(token, true) orelse return .syntax;
                 _ = structure.link(null, 0, structure.sourceWord(word, 0)) catch |problem| return compileStatus(problem);
             };
             single = if (size == 0) .{ .start = @intCast(body.cursor - token.len), .end = @intCast(body.cursor) } else null;
@@ -332,7 +334,7 @@ const Compiler = struct {
             if (definition.instructions > max_instructions - self.program.count) return .instruction_limit;
             return self.expand(definition.body);
         }
-        return self.append(token, 0);
+        return self.append(token, 0, true);
     }
 
     fn expand(self: *Compiler, initial: text.Range) Status {
@@ -350,7 +352,7 @@ const Compiler = struct {
                     lexer = text.Lexer.within(self.input, definition.body);
                     scope = self.linker.depth;
                 } else {
-                    const status = self.append(token, scope);
+                    const status = self.append(token, scope, true);
                     if (status != .ok) return status;
                 }
             } else {
@@ -362,12 +364,12 @@ const Compiler = struct {
         }
     }
 
-    fn append(self: *Compiler, token: []const u8, scope: usize) Status {
+    fn append(self: *Compiler, token: []const u8, scope: usize, comptime allow_aliases: bool) Status {
         const count = self.program.count;
         if (count == max_instructions) return .instruction_limit;
-        var instruction = self.decodeValue(token) catch |err| blk: {
+        var instruction = self.decodeValue(token, allow_aliases) catch |err| blk: {
             if (err == error.Arity) return .arity;
-            const word = flowWord(token) orelse return .syntax;
+            const word = flowWord(token, allow_aliases) orelse return .syntax;
             const operation = self.linker.link(&self.program.instructions, count, self.linker.sourceWord(word, scope)) catch |problem| return compileStatus(problem);
             break :blk Instruction{ .control = operation };
         };
@@ -377,17 +379,17 @@ const Compiler = struct {
         return .ok;
     }
 
-    inline fn decodeValue(self: *const Compiler, token: []const u8) error{ Syntax, Arity }!Instruction {
+    inline fn decodeValue(self: *const Compiler, token: []const u8, comptime allow_aliases: bool) error{ Syntax, Arity }!Instruction {
         if (token[0] == '$') {
             const index = decimal(u8, token[1..]) orelse return error.Syntax;
             if (index >= self.program.arity) return error.Arity;
             return .{ .param = index };
         }
-        if (wordFor(token)) |word| {
+        if (wordFor(token, allow_aliases)) |word| {
             if (word == .atan2 and self.atan2_failure == .nan) return .{ .word = .atan2_nan };
             return .{ .word = self.rounding.resolve(word) };
         }
-        if (booleanLiteral(token)) |value| return .{ .int = if (value == 0) 0 else self.program.types.trueValue() };
+        if (booleanLiteral(token, allow_aliases)) |value| return .{ .int = if (value == 0) 0 else self.program.types.trueValue() };
         return parseLiteral(token, self.program.types);
     }
 };
@@ -416,18 +418,18 @@ fn compileStatus(err: error{ Syntax, Nesting }) Status {
     };
 }
 
-fn flowWord(token: []const u8) ?flow.Word {
+fn flowWord(token: []const u8, comptime allow_aliases: bool) ?flow.Word {
     if (token.len == 2) {
         if (std.mem.eql(u8, token, "??")) return .@"if";
         if (std.mem.eql(u8, token, "::")) return .@"else";
         if (std.mem.eql(u8, token, ";;")) return .then;
     }
-    return std.meta.stringToEnum(flow.Word, token);
+    return if (allow_aliases) tokens.named(flow.Word, token) else std.meta.stringToEnum(flow.Word, token);
 }
 
-fn booleanLiteral(token: []const u8) ?i64 {
-    if (std.mem.eql(u8, token, "true")) return -1;
-    if (std.mem.eql(u8, token, "false")) return 0;
+fn booleanLiteral(token: []const u8, comptime allow_aliases: bool) ?i64 {
+    if (std.mem.eql(u8, token, "true") or (allow_aliases and tokens.matches(token, "true"))) return -1;
+    if (std.mem.eql(u8, token, "false") or (allow_aliases and tokens.matches(token, "false"))) return 0;
     return null;
 }
 
@@ -465,8 +467,9 @@ fn canonical(instruction: Instruction, true_value: i64) bool {
     };
 }
 
-inline fn wordFor(token: []const u8) ?Word {
-    if (std.meta.stringToEnum(Word, token)) |word| return if (word == .atan2_nan) null else word;
+inline fn wordFor(token: []const u8, comptime allow_aliases: bool) ?Word {
+    const built_in = if (allow_aliases) tokens.named(Word, token) else std.meta.stringToEnum(Word, token);
+    if (built_in) |word| return if (word == .atan2_nan) null else word;
     if (token.len == 1) return switch (token[0]) {
         '+' => .add,
         '-' => .sub,

@@ -82,9 +82,14 @@ installation, so keep a pool alive between sweeps.
 
 ## Language
 
-Words are case-sensitive. Separate them with ASCII spaces, tabs, carriage
-returns, or line feeds. Quoted CLI programs and programs read from stdin can
-span multiple lines.
+Separate words with ASCII spaces, tabs, carriage returns, or line feeds.
+Quoted CLI programs and programs read from stdin can span multiple lines.
+Built-in words recognize exact lowercase, uppercase, and initial-capital
+spellings, such as `atan2`, `ATAN2`, and `Atan2`. Prelude directives, type
+names, rounding modes, and Boolean literals follow the same rule. The
+`atan2_failure` policy accepts exactly `nan`, `NAN`, and `NaN` for NaN.
+Names you define use exact case. For example, `AtAn2` can be your own word
+and `: Square ... ;` defines `Square` independently of `square`.
 Use decimal literals with a point or exponent for finite floating-point values
 and decimal integer literals for integers. The default types are f64 and i64.
 Source supports literals,
@@ -109,7 +114,7 @@ Define each word at the top level before its first use. A definition can use
 built-ins, literals, positional parameters, balanced control blocks,
 and earlier definitions. Names start with an ASCII letter or `_` and can
 contain letters, digits, `_`, or `-`. Choose a unique name outside the built-in
-and rounding-mode names. Nested declarations, forward references, and recursion
+spellings and reserved prelude names. Nested declarations, forward references, and recursion
 are syntax errors. An empty definition expands to zero instructions.
 
 Compilation substitutes each use with its body. Source bytes include the

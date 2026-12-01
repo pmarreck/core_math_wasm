@@ -228,6 +228,13 @@ Linux used Node 24.22.3 pinned to one logical CPU. macOS used Node
 24.21.0 with the same Wasm bytes and a single calling thread. The SIMD
 artifact grew from 189,617 to 229,983 bytes.
 
+Built-in casing aliases are resolved at compile time. In a single pinned Node
+24.22.3 process, we rotated three builds through six warmups and ten measured
+samples per size. Compiling 2,048 copies of a lowercase program with 1,026
+instructions took 65.34 ms before aliases, 69.09 ms with one alias-aware pass,
+and 65.59 ms with the shipped lowercase path. The retained compiler was
+0.4–1.0% above the baseline across the four program sizes in this paired run.
+
 ## Shared template across Node workers
 
 `./bm --case template_pool_1 --seed 42` and `./bm --case template_pool_12 --seed 42`

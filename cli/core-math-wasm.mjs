@@ -12,6 +12,7 @@ Start with u32 f32 stacktypes to select unsigned integers and binary32 floats.
 Start with nearest_even integer_rounding to round integer results to even on ties.
 Use nan atan2_failure in the prelude to emit NaN if atan2 cannot certify rounding.
 Define inline words with : name ... ; and add comments in parentheses.
+Built-in words accept lowercase, uppercase, and an initial capital. Your definitions use exact case.
 Use if ... else ... then (or ?? ... :: ... ;;) to branch on an integer flag.
 Use . to emit an integer and f. to emit a float. Finish with both stacks empty.
 Use - as PROGRAM to read the program from stdin.
@@ -109,9 +110,10 @@ function stackTypes(source) {
     prefix.push(token);
     if (prefix.length === 7) break;
   }
-  const index = prefix.indexOf('stacktypes');
+  const index = prefix.findIndex(token => token === 'stacktypes' || token === 'STACKTYPES' || token === 'Stacktypes');
   const types = index === -1 ? [] : prefix.slice(0,index);
-  return {int:types.includes('u32') ? 'u32' : 'i64', float:types.includes('f32') ? 'f32' : 'f64'};
+  return {int:types.includes('u32') || types.includes('U32') ? 'u32' : 'i64',
+    float:types.includes('f32') || types.includes('F32') ? 'f32' : 'f64'};
 }
 
 function sourceFor(source) {

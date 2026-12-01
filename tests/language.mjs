@@ -147,6 +147,23 @@ assert.deepEqual(run(`${chain} w3000 .`), [9n]);
 assert.deepEqual(run('1 . '.padEnd(65531, ' ') + ':a 2;'), [1n]);
 assert.deepEqual(run('9223372036854775807 . -9223372036854775808 .'), [9223372036854775807n, -9223372036854775808n]);
 assert.deepEqual(run('3 to_float 1.5 fdup fadd fmul f.'), [9]);
+assert.deepEqual(run(': Two 2 ; : two 20 ; Two two ADD . 5 1 DO I . 2 +LOOP'), [22n,1n,3n]);
+assert.deepEqual(run(': AtAn2 1 ; AtAn2 . 1.0 1.0 ATAN2 f.'), [1n,Math.PI / 4]);
+assert.deepEqual(run('TRUE If 1.0 1.0 Atan2 f. Else 0.0 f. Then 4 1 Do I . 2 +Loop'), [Math.PI / 4, 1n, 3n]);
+assert.deepEqual(run('F32 U32 STACKTYPES TRUE IF 7 4 SUB ELSE FALSE THEN .'), [3n]);
+assert.deepEqual(run('NEAREST_EVEN INTEGER_ROUNDING 7 2 DIV .'), [4n]);
+assert.deepEqual(run('U32 Stacktypes Nearest_even Integer_rounding True If 7 2 Div Else False Then .'), [4n]);
+const canonicalPolicy = batch.compile('nan atan2_failure 1.0 1.0 atan2 f.');
+for (const spelling of ['NaN', 'NAN']) {
+  const alias = batch.compile(`${spelling} ATAN2_FAILURE 1.0 1.0 ATAN2 f.`);
+  assert.deepEqual(batch.exportTemplate(alias), batch.exportTemplate(canonicalPolicy));
+  batch.release(alias);
+}
+batch.release(canonicalPolicy);
+for (const source of ['1.0 1.0 AtAn2 f.', 'nAn atan2_failure 1 .', 'Nan Atan2_failure 1 .', ': ATAN2 1 ; 1 .',
+  ': Atan2 1 ; 1 .', ': Two 2 ; TWO .', 'TRUE iF 1 ELSE 2 THEN .', '4 1 DO I . 2 +LoOp']) {
+  assert.throws(() => batch.compile(source), err('syntax'), source);
+}
 assert.deepEqual(run('31.95 2e0 fswap fdiv to_int .'), [0n]);
 assert.deepEqual(run('-0.0 f.'), [-0]);
 assert.deepEqual(run('1.0 0.0 fdiv f.'), [Infinity]);
