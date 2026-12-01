@@ -19,6 +19,9 @@ export class BatchError extends Error {
 export class Batch {
   constructor(module: WebAssembly.Module);
   compile(source: string, schema?: readonly CellKind[]): CompiledProgram;
+  /** Internal, runtime-only transport between instances of the same build. */
+  exportTemplate(program: CompiledProgram): Uint8Array;
+  installTemplate(bytes: Uint8Array): CompiledProgram;
   bind(program: CompiledProgram, args?: readonly Cell[]): void;
   release(program: CompiledProgram): void;
   setData(values: ArrayLike<number>): number;

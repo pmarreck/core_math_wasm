@@ -1,6 +1,8 @@
 [
   "batch_buffer",
   "batch_compile",
+  "batch_export_template",
+  "batch_install_template",
   "batch_release",
   "batch_bind",
   "batch_run",

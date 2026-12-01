@@ -46,7 +46,7 @@
           mv "$out/bin/core-math.wasm" "$out/lib/core-math.wasm"
           rmdir "$out/bin"
           cp kernels.json "$out/share/core-math/"
-          ${pkgs.lib.optionalString lang ''cp host/batch.mjs host/batch.d.mts "$out/share/core-math/"''}
+          ${pkgs.lib.optionalString lang ''cp host/*.mjs host/*.d.mts "$out/share/core-math/"''}
           cp '${core-math}/LICENSE' "$out/share/core-math/licenses/CORE-MATH.txt"
           ${nixpkgs.lib.concatMapStringsSep "\n" (k: ''
             cp '${core-math}/${k.source}' "$out/share/core-math/licenses/${k.symbol}.c"
@@ -112,6 +112,13 @@
           exec node '${self}/bench/covariance.mjs' '${language}' '${languageSimd}' "$@"
         '';
       };
+      templatePoolProbe = pkgs.writeShellApplication {
+        name = "core-math-template-pool-probe";
+        runtimeInputs = [ pkgs.nodejs ];
+        text = ''
+          exec node '${self}/bench/template-pool.mjs' '${languageSimd}' "$@"
+        '';
+      };
       typescriptCheck = pkgs.runCommand "core-math-typescript-check" {
         nativeBuildInputs = [ pkgs.typescript ];
       } ''
@@ -139,7 +146,7 @@
       };
       benchmark = pkgs.symlinkJoin {
         name = "core-math-benchmark";
-        paths = [ benchmarkRunner probe languageProbe typescriptProbe covarianceProbe benchmarkReport ];
+        paths = [ benchmarkRunner probe languageProbe typescriptProbe covarianceProbe templatePoolProbe benchmarkReport ];
       };
       oracle = pkgs.stdenv.mkDerivation {
         pname = "core-math-mpfr-oracle";

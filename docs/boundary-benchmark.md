@@ -202,3 +202,20 @@ The `covariance_12` case ran the same serial program with twelve-core affinity.
 At order 32 it measured 70.394, 67.569, 34.591, and 22.392 ms in the table's
 column order. Both observations are `UNBASELINED`. JSON and Markdown reports
 contain the full size sweep, CPU times, and per-process samples.
+
+## Shared template across Node workers
+
+`./bm --case template_pool_1 --seed 42` and `./bm --case template_pool_12 --seed 42`
+measure a pool with one or twelve actual Node workers on the same number of
+eligible CPUs. Each sweep submits 32 to 256 independent order-32 covariance
+forecasts using the same fixtures and six-step program described above. Both
+cases time native JavaScript and serial precompiled Wasm SIMD alongside the
+pool so each run has local references. Each timed output includes the scalar
+likelihood and full covariance. The probe compares every result with native JS
+outside the timed intervals.
+
+Four warmup rounds precede eight timed rounds per size and process. Each case
+collects three fresh processes and reports the median native wall-time process.
+Wall time includes job dispatch, argument and input staging, guest computation,
+returning the matrix, and collecting ordered results. Workers boot and install
+the template before timing. Process CPU time sums time across threads.

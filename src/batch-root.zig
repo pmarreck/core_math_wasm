@@ -1,5 +1,6 @@
 const std = @import("std");
 const p = @import("batch/program.zig");
+const template = @import("batch/template.zig");
 const vm = @import("batch/vm.zig");
 
 const Slot = struct {
@@ -54,15 +55,43 @@ export fn batch_compile(source_len: u32, argc: u32) u32 {
         _ = setStatus(.input_limit);
         return 0;
     }
+    const index = freeSlot() orelse return 0;
+    if (setStatus(slots[index].program.compile(source[0..source_len], kinds[0..argc])) != 0) return 0;
+    return publish(index);
+}
+
+fn freeSlot() ?usize {
     for (&slots, 0..) |*slot, index| {
-        if (slot.live or slot.generation == std.math.maxInt(u28)) continue;
-        if (setStatus(slot.program.compile(source[0..source_len], kinds[0..argc])) != 0) return 0;
-        slot.generation += 1;
-        slot.live = true;
-        return (@as(u32, slot.generation) << 3) | @as(u32, @intCast(index));
+        if (!slot.live and slot.generation != std.math.maxInt(u28)) return index;
     }
     _ = setStatus(.storage_full);
-    return 0;
+    return null;
+}
+
+fn publish(index: usize) u32 {
+    const slot = &slots[index];
+    slot.generation += 1;
+    slot.live = true;
+    return (@as(u32, slot.generation) << 3) | @as(u32, @intCast(index));
+}
+
+export fn batch_export_template(handle: u32) usize {
+    const slot = resolve(handle) orelse {
+        _ = setStatus(.invalid_handle);
+        return 0;
+    };
+    _ = setStatus(.ok);
+    return template.encode(&slot.program, &source);
+}
+
+export fn batch_install_template(len: u32) u32 {
+    if (len > template.max_len) {
+        _ = setStatus(.input_limit);
+        return 0;
+    }
+    const index = freeSlot() orelse return 0;
+    if (setStatus(template.decode(&slots[index].program, source[0..len])) != 0) return 0;
+    return publish(index);
 }
 
 export fn batch_release(handle: u32) u32 {

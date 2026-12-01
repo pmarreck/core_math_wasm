@@ -31,6 +31,8 @@ call. Reduced host-boundary overhead is a hypothesis to measure.
 - Compile readable programs into instance-owned handles. Bind typed positional
   arguments and reuse the compiled program without reparsing it. Handles live
   for the caller's Wasm instance.
+- Reuse one precompiled program template across worker threads. Each job binds
+  its own arguments and data, and the caller collects results in input order.
 - Provide a fast seeded PRNG and a seeded cryptographic generator. Draw on the
   sibling random project for generator and distribution design. Reproducible
   normalization curves and independent logical streams support deterministic

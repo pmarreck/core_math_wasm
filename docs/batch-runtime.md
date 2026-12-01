@@ -30,35 +30,87 @@ another instance. The JavaScript wrapper checks ownership before passing a
 handle to Wasm. Run instances serially. Use independent instances or deterministic
 stream IDs when working concurrently.
 
-For a Node worker pool, assign a template ID to the program and parameter
-schema, then compile it once per worker. Send the template ID and each job's
-arguments and data to the chosen worker. The worker resolves its local handle
-and keeps its binding, stack, scratch buffers, random streams, and results in
-its own instance. Node can pass the compiled library's `WebAssembly.Module`
-to each worker at setup. Sharing one physical copy of the Forth instructions
-would require a separate runtime ABI for publishing immutable compiled templates
-and giving each execution private state.
-
 The adjacent `batch.d.mts` declares the wrapper API for TypeScript callers.
 The Node consumer exercised by `./test` and `./bm` is in
 [`integration/sine.mts`](../integration/sine.mts).
 
+## Node worker pool
+
+```js
+import {readFileSync} from 'node:fs';
+import {TemplatePool} from './.nix-out/wasm32-freestanding/BatchSIMD/share/core-math/template-pool.mjs';
+
+const bytes = readFileSync('.nix-out/wasm32-freestanding/BatchSIMD/lib/core-math.wasm');
+const module = new WebAssembly.Module(bytes);
+const pool = await TemplatePool.create(module, '0 $0 repeat $1 add end', ['i64', 'i64'], {workers: 3});
+try {
+  const jobs = [{args: [7n, 9n]}, {args: [3n, -4n]}, {args: [12n, 7n]}];
+  const results = await pool.run(jobs);
+  console.log(results.map(result => result.value)); // [63n, -12n, 84n]
+} finally {
+  await pool.close();
+}
+```
+
+One pool owns one program template. The parent compiles the source once and
+publishes its bytecode in a private `SharedArrayBuffer`. Workers receive the
+same compiled `WebAssembly.Module` and bytecode buffer. Each validates and
+installs the instructions once into its private Wasm instance. The bytecode
+transport stays inside the running application and targets the same build.
+Workers keep their arguments, stacks, matrix scratch, and RNG state private.
+Node schedules blocks of independent jobs, and `await pool.run(jobs)` joins
+them in submission order. A single Wasm job runs on one worker.
+
+Each job takes optional `args`, `data`, `seed`, `stream`, and `secureSeed`
+and returns a `value` and a `Float64Array` named `output`. Ordinary input arrays
+are copied by Node. Output buffers are transferred to the caller. Use a stable
+logical `stream` for deterministic random work across different worker counts.
+Pools support 1–32 workers and one active sweep of up to 256 jobs at a time.
+A failed Wasm job rejects the sweep with a `TemplateJobError` containing its
+zero-based `jobIndex` and guest status `code`. You can submit another sweep
+after handling the error. `close()` waits for an active sweep and shuts down
+the workers.
+
+The packaged `template-pool.d.mts` declares `TemplateJob`, `TemplateResult`,
+`TemplateJobError`, and `TemplatePool` for TypeScript. The [covariance program](../integration/covariance.forth)
+and its [typed argument builder](../integration/covariance.mts) show how to
+submit a different row-major input buffer per job and return a scalar along
+with the final matrix. Use independent jobs with similar work for effective
+load distribution. Pool creation includes worker startup and template
+installation, so keep a pool alive between sweeps.
+
 ## Language
 
-Tokens are case-sensitive and separated by ASCII spaces, tabs, CR or LF. Decimal
-literals with a decimal point or exponent are finite f64 values. Other decimal
-literals must fit signed i64. `$0` through `$63` select positions from an explicit
-schema. Tokens are compiled directly into internal instructions.
+Tokens are case-sensitive and separated by ASCII spaces, tabs, CR or LF.
+Use decimal literals with a point or exponent for finite f64 values and
+decimal integer literals for signed i64 values. Source supports literals,
+positional parameters, and the built-in words below. Keep comments in the
+calling code or adjacent documentation.
 
-| Stack | Words |
+Each `$0` through `$63` reads one position from the schema passed to `compile`
+or `TemplatePool.create` and pushes it on that type's stack. Supply `i64`
+arguments as signed 64-bit JavaScript `bigint`s and `f64` arguments as JavaScript
+`number`s. Every binding must match the schema's arity and types, including
+positions the program never reads. Each run starts with empty stacks and
+succeeds only with one scalar across both stacks. Matrix output is additional.
+Underflow, stack overflow, and an invalid final stack shape are runtime errors.
+
+Stack effects are shown with the top on the right. Lower items stay in place.
+
+| Words | Stack effect |
 | --- | --- |
-| Integer | `add sub mul div dup swap drop` |
-| Float | `fadd fsub fmul fdiv fdup fswap fdrop` |
-| Conversion | `to_float to_int` |
-| CORE-MATH | `sin32 cos32 exp32 log32` |
-| Counted block | `repeat … end` |
-| Matrices | `dot matmul` |
-| Random words | `prng csprng prng_bits csprng_bits` and the curve words below |
+| `add sub mul div` | i64 `a b → result`, with `a` the left operand |
+| `dup swap drop` | i64 `a → a a`, `a b → b a`, `a → empty` respectively |
+| `fadd fsub fmul fdiv` | f64 `a b → result`, with `a` the left operand |
+| `fdup fswap fdrop` | f64 `a → a a`, `a b → b a`, `a → empty` respectively |
+| `to_float` | Pops one i64 and pushes one f64 |
+| `to_int` | Pops one f64 and pushes one i64 |
+| `sin32 cos32 exp32 log32` | f64 `x → result` using the binary32 kernel |
+| `repeat … end` | Pops one i64 count and runs the body |
+| `dot` | Pops three i64 values and pushes one f64 |
+| `matmul` | Pops five i64 values and pushes the i64 output element count |
+| `prng_bits csprng_bits` | Push one i64 draw |
+| `prng csprng` and curve words | Push one f64 draw |
 
 Integer arithmetic reports overflow and division by zero. Division truncates
 toward zero. Float arithmetic follows Wasm nearest-even IEEE behavior. `to_float`
@@ -66,13 +118,44 @@ can round. `to_int` truncates toward zero and checks the signed range, including
 rejecting nonfinite inputs. A word ending in `32` explicitly demotes its argument
 to binary32, calls the upstream kernel and promotes the result to f64.
 
-`repeat` consumes an i64 count from the integer stack. Zero skips the block.
-Guest-owned loop frames decrement counters and expose no words that modify them.
-Each instruction, including a loop back edge, costs one work unit. Bounds include
-64 KiB source, 4096 instructions per program, eight live handles, 64 positional
-arguments, 256 elements per stack, 16 loop frames, 65,536 iterations per entered
-loop and 1,000,000 work units per execution. The batching module has fixed 1 MiB
-linear memory. A successful run leaves exactly one scalar across both stacks.
+## Limits and termination
+
+| Resource | Limit |
+| --- | ---: |
+| Source | 64 KiB |
+| Compiled instructions | 4,096 per template |
+| Live compiled handles | 8 per Wasm instance |
+| Positional arguments | 64 per template |
+| Stack capacity | 256 i64 cells and 256 f64 cells per execution |
+| Nested `repeat` blocks | 16 |
+| Iterations per entered `repeat` | 0–65,536 |
+| Work budget | 1,000,000 units per execution |
+| Input and output | 8,192 input and 4,096 output f64 values |
+| Wasm linear memory | 1 MiB per instance |
+
+Stack capacity is fixed in the shipped Wasm. Changing it requires changing
+`max_stack` in [the guest limits](../src/batch/program.zig) and rebuilding
+with a Wasm native stack budget that fits the larger VM frame. `workers`
+controls how many independent executions can run concurrently.
+
+`repeat` consumes its count on entry. Zero skips the body, and a negative or
+oversized count returns `loop_limit`. Each `end` decrements a private loop
+counter. The language has no recursion or general jumps. Source compilation
+and template installation validate block nesting and build the loop targets.
+
+Every instruction, including every executed `end`, spends one unit from the
+same job budget. Matrix terms and random draws consume additional units.
+Nested loops that stay within their own count limits can still hit the shared
+budget and return `work_limit`. This bounds guest execution regardless of
+worker scheduling. Host startup, message traffic and OS scheduling affect
+wall-clock time.
+
+`./test` exercises the packaged guest directly and through the worker pool.
+It checks the separate stack capacities at 256 and 257 cells, zero and maximum
+loop counts, out-of-range counts, nested loops that exceed the work budget,
+and recovery when a job fails. It also compares the full ordered covariance
+results with the native implementation and verifies seeded replay across
+different job-to-worker assignments.
 
 ## Matrices
 
@@ -140,7 +223,10 @@ The raw memory export is for a cooperating host. Treat the compiled program
 source, argument values and dimensions as untrusted at the guest boundary.
 
 `batch_compile(sourceBytes, argc)` returns a nonzero instance-local handle or
-zero. Read `batch_status()` on failure. `batch_bind(handle, argc)` copies the
+zero. Read `batch_status()` on failure. `batch_export_template(handle)` writes
+compiled bytes to region 0 and returns the length. `batch_install_template(len)`
+validates that bytecode in region 0 and returns a fresh local handle. Both
+return zero on error. `batch_bind(handle, argc)` copies the
 kind-checked payloads. `batch_run(dataElements, seedBits, streamBits, seedBytes)`
 executes the active binding. Seed length is either zero or 32. Run and bind
 invalidate the previous result. Read `batch_result_kind()` and
@@ -151,5 +237,5 @@ Read `batch_output_count()` for the number of valid matrix elements.
 Status numbers in order from zero are `ok`, `input_limit`, `syntax`,
 `nesting`, `instruction_limit`, `storage_full`, `invalid_handle`, `arity`,
 `arg_type`, `not_bound`, `underflow`, `overflow`, `divide_zero`,
-`conversion`, `loop_limit`, `work_limit`, `final_shape`, `matrix_bounds`
-and `missing_seed`.
+`conversion`, `loop_limit`, `work_limit`, `final_shape`, `matrix_bounds`,
+`missing_seed`, and `invalid_template`.

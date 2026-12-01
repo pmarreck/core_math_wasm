@@ -1,4 +1,5 @@
 import type {Batch} from '../host/batch.mjs';
+import type {TemplateJob} from '../host/template-pool.mjs';
 
 export interface ForecastInput {
   readonly order: number;
@@ -15,6 +16,18 @@ export interface Forecast {
 
 type Scalar = (value: number) => number;
 type Evaluate = (input: ForecastInput) => Forecast;
+
+export const forecastSchema = ['i64','i64','i64','i64','i64','f64','f64'] as const;
+
+export function forecastJob(input: ForecastInput) {
+  const {order, horizon, data, noise, residual} = input;
+  const n = BigInt(order);
+  const cells = n * n;
+  return {
+    args: [n, cells, 2n * cells, 3n * cells, BigInt(horizon), noise, residual],
+    data,
+  } satisfies TemplateJob;
+}
 
 export function pack(
   order: number, horizon: number, transition: ArrayLike<number>,
@@ -102,14 +115,12 @@ function hostEvaluate(log: Scalar, exp: Scalar): Evaluate {
 
 function wasmEvaluate(module: WebAssembly.Module, implementation: typeof Batch, source: string) {
   const client = new implementation(module);
-  const handle = client.compile(source, ['i64','i64','i64','i64','i64','f64','f64']);
+  const handle = client.compile(source, forecastSchema);
   return {
     run(input: ForecastInput): Forecast {
-      const {order, horizon, noise, residual} = input;
-      const n = BigInt(order);
-      const cells = n * n;
-      const dataLength = client.setData(input.data);
-      client.bind(handle, [n, cells, 2n * cells, 3n * cells, BigInt(horizon), noise, residual]);
+      const {args, data} = forecastJob(input);
+      const dataLength = client.setData(data);
+      client.bind(handle, args);
       const likelihood = client.run({dataLength});
       if (typeof likelihood !== 'number') throw new TypeError('expected a floating likelihood');
       return {likelihood, covariance:client.output()};

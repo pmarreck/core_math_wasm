@@ -18,9 +18,13 @@ for (const [name,script,args] of [
   ['benchmark-paths','benchmark.mjs',[lang,langSimd]],
   ['node-typescript','typescript-consumer.mjs',[lang,langSafe,langSimd]],
   ['covariance-program','covariance.mjs',[lang,langSimd]],
+  ['template-workers','template-pool.mjs',[lang,langSafe,langSimd]],
 ]) {
   const before = process.hrtime.bigint();
-  const child = spawnSync(process.execPath,[fileURLToPath(new URL(script,import.meta.url)),...args],{stdio:'inherit'});
+  // A loop regression must fail the threaded case even if a worker never replies.
+  const timeout = name === 'template-workers' ? 15000 : undefined;
+  const child = spawnSync(process.execPath,[fileURLToPath(new URL(script,import.meta.url)),...args],{stdio:'inherit',timeout});
+  if (child.error) console.error(`${name}:`, child.error);
   const passed = child.status === 0 && !child.error;
   if (!passed) failed = true;
   spans.push({name,passed,milliseconds:Number(process.hrtime.bigint()-before)/1e6});

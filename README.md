@@ -47,6 +47,9 @@ JavaScript, direct Wasm exports, and a precompiled program, run
 `./bm --case typescript_three_path_1` or select `typescript_three_path_12`.
 For a larger workload that returns both a multi-step forecast covariance
 and an observation likelihood, run `./bm --case covariance_1`.
+The packaged Node `TemplatePool` compiles a template once and runs it across
+workers with private Wasm state. Run `./bm --case template_pool_12` to compare
+twelve real workers with serial SIMD and native JavaScript.
 
 The scalar pins, ABI, coverage, licenses and numerical limits are in
 [the scalar contract](docs/scalar-contract.md). Benchmarks use the shared

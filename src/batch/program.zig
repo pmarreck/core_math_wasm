@@ -33,9 +33,11 @@ pub const Status = enum(u32) {
     final_shape,
     matrix_bounds,
     missing_seed,
+    invalid_template,
 };
 
-pub const Word = enum {
+// These ordinals are used by template.zig. Bump its version if they change.
+pub const Word = enum(u8) {
     add,
     sub,
     mul,

@@ -2,7 +2,7 @@ const names = [
   'ok', 'input_limit', 'syntax', 'nesting', 'instruction_limit', 'storage_full',
   'invalid_handle', 'arity', 'arg_type', 'not_bound', 'underflow', 'overflow',
   'divide_zero', 'conversion', 'loop_limit', 'work_limit', 'final_shape', 'matrix_bounds',
-  'missing_seed',
+  'missing_seed', 'invalid_template',
 ];
 
 export class BatchError extends Error {
@@ -52,6 +52,13 @@ export class Batch {
     return handle;
   }
 
+  #register(handle) {
+    if (!handle) check(this.#wasm.batch_status());
+    const program = Object.freeze({});
+    this.#handles.set(program, handle);
+    return program;
+  }
+
   compile(source, schema = []) {
     if (typeof source !== 'string') throw new TypeError('expected a source string');
     if (source.length > 65536 || schema.length > 64) throw new BatchError(1);
@@ -63,11 +70,20 @@ export class Batch {
       if (!tag) throw new BatchError(8);
       this.#bytes[this.#offsets[1] + i] = tag;
     }
-    const handle = this.#wasm.batch_compile(written, schema.length);
-    if (!handle) check(this.#wasm.batch_status());
-    const program = Object.freeze({});
-    this.#handles.set(program, handle);
-    return program;
+    return this.#register(this.#wasm.batch_compile(written, schema.length));
+  }
+
+  exportTemplate(program) {
+    const size = this.#wasm.batch_export_template(this.#handle(program));
+    if (!size) check(this.#wasm.batch_status());
+    return this.#bytes.slice(this.#offsets[0], this.#offsets[0] + size);
+  }
+
+  installTemplate(bytes) {
+    if (!(bytes instanceof Uint8Array)) throw new TypeError('expected a Uint8Array template');
+    if (bytes.length > 65536) throw new BatchError(1);
+    this.#bytes.set(bytes, this.#offsets[0]);
+    return this.#register(this.#wasm.batch_install_template(bytes.length));
   }
 
   bind(program, args = []) {
