@@ -33,3 +33,4 @@ Completed PLAN.md items retired by plan-retire, oldest retirement first.
 - [x] [Batching runtime] Implement checked widened-intermediate `*/` and `*/mod` and verify fixed-point results for all four integer rounding modes (context: docs/batch-runtime.md#widened-integer-intermediates; done 2026-12-01 13:02 EST).
 - [x] [Batching runtime] Implement exact `b16` and `bf16` stack types, bit patterns, arithmetic, CLI and worker templates (context: docs/batch-runtime.md#program-stack-types; done 2026-12-01 13:10 EST).
 - [x] [Batching runtime] Implement exact `b80` and `b128` stacks and precision-aware `sincos` dispatch for available kernels (context: docs/batch-runtime.md#program-stack-types; done 2026-12-01 13:25 EST).
+- [x] [CORE-MATH coverage in priority order] Port binary64 `acos`, `asin`, `atan`, `tan`, `hypot`, `cbrt`, and `rsqrt` and verify their pinned upstream hard cases (context: docs/scalar-contract.md#binary64-geometry-kernels; done 2026-12-01 13:43 EST).

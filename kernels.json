@@ -37,5 +37,9 @@
   {"symbol":"cr_tanf","source":"src/binary32/tan/tanf.c","wasmPatch":"src/wasm/tanf.patch","nearestFenv":true,"mpfr":"tan","precision":"binary32"},
   {"symbol":"cr_cbrtf","source":"src/binary32/cbrt/cbrtf.c","nearestFenv":true,"mpfr":"cbrt","precision":"binary32"},
   {"symbol":"cr_rsqrtf","source":"src/binary32/rsqrt/rsqrtf.c","wasmPatch":"src/wasm/rsqrtf.patch","nearestFenv":true,"mpfr":"rsqrt","precision":"binary32"},
-  {"symbol":"cr_log10f","source":"src/binary32/log10/log10f.c","nearestFenv":true,"mpfr":"log10","precision":"binary32"}
+  {"symbol":"cr_log10f","source":"src/binary32/log10/log10f.c","nearestFenv":true,"mpfr":"log10","precision":"binary32"},
+  {"symbol":"cr_atan2f","source":"src/binary32/atan2/atan2f.c","mpfr":"atan2","precision":"binary32","arity":2},
+  {"symbol":"cr_hypotf","source":"src/binary32/hypot/hypotf.c","nearestFenv":true,"mpfr":"hypot","precision":"binary32","arity":2},
+  {"symbol":"cr_powf","source":"src/binary32/pow/powf.c","wasmPatch":"src/wasm/powf.patch","nearestFenv":true,"mpfr":"pow","precision":"binary32","arity":2},
+  {"symbol":"cr_sincosf","source":"src/binary32/sincos/sincosf.c","wasmPatch":"src/wasm/sincosf.patch","mpfr":"sin_cos","precision":"binary32","results":2}
 ]

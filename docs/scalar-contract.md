@@ -137,6 +137,23 @@ nearest-even baseline and quieted every signaling binary32 NaN for each
 kernel. Reciprocal square root preserves the sign of a zero input in its
 infinity result.
 
+## Binary32 two-input and paired kernels
+
+The module exports `cr_atan2f(y, x)`, `cr_hypotf(x, y)`, and
+`cr_powf(base, exponent)`. `cr_sincosf(radians, offset, offset + 4)` stores
+sine and cosine as adjacent f32 cells. Call `cm_sincos32_buffer()` for an
+aligned eight-byte region owned by the instance. The batch words select
+the matching kernel for their stack precision. The `atan2_failure` prelude
+handles the binary64 kernel's rounding guard.
+
+The full replay matched pinned native CORE-MATH and MPFR for 540,445 inputs
+including the three binary hard-case files, their declared symmetries, and
+seeded and boundary inputs for all four kernels.
+
+```sh
+nix run .#check-upstream-binary32 -- cr_atan2f cr_hypotf cr_powf cr_sincosf
+```
+
 ## Binary64 geometry kernels
 
 The pinned C sources for `tan`, `cbrt`, `rsqrt`, and `hypot` compile through
@@ -149,7 +166,8 @@ for its negative domain. The pinned native reference uses the system
 floating-point environment and each kernel's platform branch.
 
 The batch words `tan`, `cbrt`, and `rsqrt` use the selected f32 or f64 precision.
-`hypot` consumes two f64 components. `rsqrt` computes the reciprocal square root in a single kernel
+`hypot` consumes two components at the selected f32 or f64 precision.
+`rsqrt` computes the reciprocal square root in a single kernel
 and preserves the sign of a zero input in its infinity result.
 `hypot` returns infinity for a quiet NaN paired with infinity. A signaling
 NaN produces NaN in the raw ABI. The raw verification adapter passes the
@@ -393,14 +411,14 @@ nix run .#check-upstream-binary64 -- \
 
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
-each function's input and output counts and whether it is selected. Thirty-nine
+each function's input and output counts and whether it is selected. Forty-three
 declarations are selected in this increment.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
 | binary16 | 43 | 0 |
 | bfloat16 | 43 | 0 |
-| binary32 | 42 | 20 |
+| binary32 | 42 | 24 |
 | binary64 | 41 | 19 |
 | binary80 | 8 | 0 |
 | binary128 | 16 | 0 |

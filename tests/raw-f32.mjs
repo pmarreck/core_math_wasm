@@ -52,3 +52,29 @@ export function assertQuietNaNs(raw, symbols) {
   }
   return symbols.length * 2 * (stop - first);
 }
+
+let binaryAdapter, pairAdapter;
+
+export function rawF32Shaped(wasm, symbol, pair) {
+  if (pair) {
+    pairAdapter ??= assemble(`(module
+      (import "product" "kernel" (func $kernel (param f32 i32 i32)))
+      (func (export "call") (param $input i32) (param $out i32)
+        (call $kernel (f32.reinterpret_i32 (local.get $input)) (local.get $out)
+          (i32.add (local.get $out) (i32.const 4)))))`);
+    const call = new WebAssembly.Instance(pairAdapter, {product:{kernel:wasm[symbol]}}).exports.call;
+    const offset = wasm.cm_sincos32_buffer();
+    const buffer = new DataView(wasm.memory.buffer, offset, 8);
+    return input => {
+      call(input,offset);
+      return [buffer.getUint32(0,true),buffer.getUint32(4,true)];
+    };
+  }
+  binaryAdapter ??= assemble(`(module
+    (import "product" "kernel" (func $kernel (param f32 f32) (result f32)))
+    (func (export "call") (param $a i32) (param $b i32) (result i32)
+      (i32.reinterpret_f32 (call $kernel (f32.reinterpret_i32 (local.get $a))
+        (f32.reinterpret_i32 (local.get $b))))))`);
+  const call = new WebAssembly.Instance(binaryAdapter, {product:{kernel:wasm[symbol]}}).exports.call;
+  return (a,b) => [call(a,b) >>> 0];
+}

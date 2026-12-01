@@ -16,6 +16,9 @@ extern fn cr_cbrt(f64) f64;
 extern fn cr_rsqrt(f64) f64;
 extern fn cr_hypot(f64, f64) f64;
 extern fn cr_pow(f64, f64) f64;
+extern fn cr_atan2f(f32, f32) f32;
+extern fn cr_hypotf(f32, f32) f32;
+extern fn cr_powf(f32, f32) f32;
 extern fn cr_acosf(f32) f32;
 extern fn cr_asinf(f32) f32;
 extern fn cr_atanf(f32) f32;
@@ -35,10 +38,17 @@ extern fn cr_expm1f(f32) f32;
 extern fn cr_log2f(f32) f32;
 extern fn cr_log1pf(f32) f32;
 
-pub const angle = cr_atan2;
-pub const hypot = cr_hypot;
-pub const pow = cr_pow;
 pub const log32 = cr_logf;
+pub const paired = sincos.evaluate;
+
+pub inline fn binary(comptime Float: type, op: p.Word, a: Float, b: Float) Float {
+    return switch (op) {
+        .atan2, .atan2_nan => if (Float == f32) cr_atan2f(a, b) else cr_atan2(a, b),
+        .hypot => if (Float == f32) cr_hypotf(a, b) else cr_hypot(a, b),
+        .pow => if (Float == f32) cr_powf(a, b) else cr_pow(a, b),
+        else => unreachable,
+    };
+}
 
 pub inline fn unary(comptime Float: type, op: p.Word, value: Float) Float {
     return switch (op) {
@@ -63,11 +73,4 @@ pub inline fn unary(comptime Float: type, op: p.Word, value: Float) Float {
         .rsqrt => if (Float == f32) cr_rsqrtf(value) else cr_rsqrt(value),
         else => unreachable,
     };
-}
-
-pub inline fn paired(comptime Float: type, input: Float, sine: *Float, cosine: *Float) void {
-    if (Float == f32) {
-        sine.* = cr_sinf(input);
-        cosine.* = cr_cosf(input);
-    } else sincos.evaluate(input, sine, cosine);
 }

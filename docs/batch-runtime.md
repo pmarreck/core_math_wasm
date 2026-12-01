@@ -151,11 +151,11 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | `sin cos` | Float `radians → result` at the selected precision |
 | `acos asin atan` | Float `x → radians` at the selected precision |
 | `tan cbrt rsqrt` | Float `x → result` using tangent, cube root, or reciprocal square root at the selected f32 or f64 precision |
-| `hypot` | f64 `x y → magnitude` |
+| `hypot` | Float `x y → magnitude` at the selected f32 or f64 precision |
 | `exp exp2 expm1 log log2 log10 log1p` | Float `x → result` at the selected f32 or f64 precision. `log` is natural log |
-| `pow` | f64 `base exponent → result`. A finite valid input whose rounding cannot be certified returns `unresolved_rounding` |
+| `pow` | Float `base exponent → result` at the selected f32 or f64 precision. An uncertified f64 result on finite valid input returns `unresolved_rounding` |
 | `sincos` | Float `( radians -- cosine sine )` at the selected precision |
-| `atan2` | f64 `y x → radians`, using the binary64 CORE-MATH kernel |
+| `atan2` | Float `y x → radians` at the selected f32 or f64 precision |
 | `repeat … end` | Pops one integer count and runs the body |
 | `dot` | Pops three integers and pushes one float |
 | `matmul` | Pops five integers and pushes the integer output element count |

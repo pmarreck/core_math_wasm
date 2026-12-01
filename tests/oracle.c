@@ -179,6 +179,107 @@ static int unary64_vectors(const char *name, const char *path, int full, int mir
   return ferror(stdout) ? 2 : 0;
 }
 
+static int signaling32(uint32_t bits) {
+  return nan32(bits) && !(bits & UINT32_C(0x00400000));
+}
+
+static uint32_t certify32(unary f, binary g, uint32_t x, uint32_t y) {
+  if ((g == mpfr_hypot || g == mpfr_pow) && (signaling32(x) || signaling32(y)))
+    return UINT32_C(0x7fc00000);
+  mpfr_set_flt(a, float32(x), MPFR_RNDN);
+  if (g) mpfr_set_flt(b, float32(y), MPFR_RNDN);
+  for (mpfr_prec_t precision = 256; precision <= 4096; precision *= 2) {
+    mpfr_set_prec(lo, precision);
+    mpfr_set_prec(hi, precision);
+    if (g) {
+      g(lo, a, b, MPFR_RNDD);
+      g(hi, a, b, MPFR_RNDU);
+    } else {
+      f(lo, a, MPFR_RNDD);
+      f(hi, a, MPFR_RNDU);
+    }
+    const uint32_t l = bits32(mpfr_get_flt(lo, MPFR_RNDN));
+    const uint32_t h = bits32(mpfr_get_flt(hi, MPFR_RNDN));
+    if (l == h || (nan32(l) && nan32(h))) return l;
+  }
+  fprintf(stderr, "MPFR binary32 interval undecided: %08x %08x\n", x, y);
+  exit(2);
+}
+
+static void shaped32_case(binary g, uint32_t x, uint32_t y) {
+  if (g) printf("%08x %08x %08x\n", x, y, certify32(NULL, g, x, y));
+  else printf("%08x %08x %08x\n", x, certify32(mpfr_sin, NULL, x, 0), certify32(mpfr_cos, NULL, x, 0));
+}
+
+static uint32_t parse_binary32(char *text, char **rest) {
+  while (isspace((unsigned char)*text)) ++text;
+  char *kind = text + (*text == '+' || *text == '-');
+  if (!strncmp(kind, "snan", 4)) {
+    *rest = kind + 4;
+    return UINT32_C(0x7f800001) | (text[0] == '-' ? UINT32_C(0x80000000) : 0);
+  }
+  const float value = strtof(text, rest);
+  if (*rest == text) {
+    fputs("Invalid binary32 operand\n", stderr);
+    exit(2);
+  }
+  // The upstream pow corpus includes a hexadecimal C float literal suffix.
+  if (kind[0] == '0' && (kind[1] == 'x' || kind[1] == 'X') && (**rest == 'f' || **rest == 'F')) ++*rest;
+  return bits32(value);
+}
+
+static int shaped32_corpus(binary g, const char *path, int full) {
+  FILE *source = fopen(path, "r");
+  if (!source) { perror(path); return 2; }
+  char line[256];
+  size_t cases = 0;
+  while (fgets(line, sizeof line, source)) {
+    char *start = line, *rest;
+    while (isspace((unsigned char)*start)) ++start;
+    if (!*start || *start == '#') continue;
+    const size_t index = cases++;
+    if (!full && index >= 128 && index % 1021 != 0) continue;
+    const uint32_t x = parse_binary32(start, &rest);
+    while (isspace((unsigned char)*rest)) ++rest;
+    if (*rest != ',') { fputs("Expected comma in binary32 corpus\n", stderr); return 2; }
+    const uint32_t y = parse_binary32(rest + 1, &rest);
+    while (isspace((unsigned char)*rest)) ++rest;
+    if (*rest && *rest != '#') { fputs("Unexpected data after binary32 pair\n", stderr); return 2; }
+    if (full && g == mpfr_hypot) {
+      const uint32_t sign = UINT32_C(0x80000000);
+      for (int swap = 0; swap < 2; ++swap)
+        for (int first_sign = 0; first_sign < 2; ++first_sign)
+          for (int second_sign = 0; second_sign < 2; ++second_sign)
+            shaped32_case(g, (swap ? y : x) ^ (sign * first_sign),
+                           (swap ? x : y) ^ (sign * second_sign));
+    } else shaped32_case(g, x, y);
+  }
+  if (!cases || ferror(source) || fclose(source)) return 2;
+  return 0;
+}
+
+static int shaped32(const char *name, const char *path, int full) {
+  const binary g = !strcmp(name, "atan2") ? mpfr_atan2 : !strcmp(name, "hypot") ? mpfr_hypot :
+                   !strcmp(name, "pow") ? mpfr_pow : NULL;
+  if (!g && strcmp(name, "sincos")) return 2;
+  mpfr_inits2(24, a, b, (mpfr_ptr)0);
+  mpfr_inits2(256, lo, hi, (mpfr_ptr)0);
+  const uint32_t edges[] = {0,0x80000000,1,0x80000001,
+    0x00800000,0x80800000,0x3f800000,0xbf800000,0x40000000,0xc0000000,
+    0x3f000000,0xbf000000,0x7f800000,0xff800000,0x7fc00001,0x7f800001};
+  for (size_t i = 0; i < sizeof edges / sizeof *edges; ++i)
+    for (size_t j = 0; j < (g ? sizeof edges / sizeof *edges : 1); ++j)
+      shaped32_case(g, edges[i], edges[j]);
+  if (g && shaped32_corpus(g, path, full)) return 2;
+  for (int i = 0; i < 4096; ++i) {
+    const uint32_t x = next(), y = next();
+    shaped32_case(g, x, y);
+  }
+  mpfr_clears(a,b,lo,hi,(mpfr_ptr)0);
+  mpfr_free_cache();
+  return ferror(stdout) ? 2 : 0;
+}
+
 static void scalar(const char *name, unary f, uint32_t u) {
   if (f == mpfr_rec_sqrt && u == 0x80000000) {
     printf("%s %08x ff800000\n", name, u);
@@ -278,6 +379,7 @@ static unary unary_function(const char *name) {
 }
 
 int main(int argc, char **argv) {
+  if (argc == 5 && !strcmp(argv[1], "--shaped32")) return shaped32(argv[2], argv[3], !strcmp(argv[4], "full"));
   if (argc == 3 && !strcmp(argv[1], "--atan2")) return binary64_vectors("atan2", mpfr_atan2, argv[2], 0);
   if (argc == 3 && !strcmp(argv[1], "--full-atan2")) return binary64_vectors("atan2", mpfr_atan2, argv[2], 1);
   if (argc == 3 && !strcmp(argv[1], "--hypot")) return binary64_vectors("hypot", mpfr_hypot, argv[2], 0);

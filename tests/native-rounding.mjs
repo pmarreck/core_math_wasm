@@ -5,7 +5,8 @@ import {promisify} from 'node:util';
 import {assertQuietNaNs, rawF32} from './raw-f32.mjs';
 
 const [modulePath, nativeReference, oracle, upstream] = process.argv.slice(2);
-const kernels = JSON.parse(readFileSync(new URL('../kernels.json', import.meta.url))).filter(k => k.precision === 'binary32');
+const kernels = JSON.parse(readFileSync(new URL('../kernels.json', import.meta.url)))
+  .filter(k => k.precision === 'binary32' && (k.arity ?? 1) === 1 && (k.results ?? 1) === 1);
 const wasm = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(modulePath)), {}).exports;
 const symbols = kernels.map(k => k.symbol);
 const raw = rawF32(wasm, symbols);

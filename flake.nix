@@ -223,6 +223,14 @@
           exec node '${self}/tests/upstream-binary64.mjs' '${module}' '${core-math}' '${oracle}/bin/oracle' '${rawBinary64}' "$@"
         '';
       };
+      upstreamBinary32 = pkgs.writeShellApplication {
+        name = "check-upstream-binary32";
+        runtimeInputs = [ pkgs.nodejs pkgs.wabt ];
+        text = ''
+          exec node '${self}/tests/binary32-shaped.mjs' '${core-math}' '${oracle}/bin/oracle' \
+            '${nativeReference}/bin/core-math-native-reference' full '${module}' "$@"
+        '';
+      };
       nativeReference = pkgs.stdenv.mkDerivation {
         pname = "core-math-native-reference";
         inherit version;
@@ -231,7 +239,9 @@
         strictDeps = true;
         buildPhase = ''
           cp '${pkgs.writeText "kernels.h" (nixpkgs.lib.concatMapStringsSep "\n" (k:
-            if k.precision == "binary32" && (k.arity or 1) == 1 then "KERNEL32(${k.symbol})"
+            if k.precision == "binary32" && (k.results or 1) == 2 then "KERNEL32_PAIR(${k.symbol})"
+            else if k.precision == "binary32" && (k.arity or 1) == 2 then "KERNEL32_BINARY(${k.symbol})"
+            else if k.precision == "binary32" && (k.arity or 1) == 1 then "KERNEL32(${k.symbol})"
             else if k.precision == "binary64" && (k.arity or 1) == 1 && (k.results or 1) == 2 then "KERNEL64_PAIR(${k.symbol})"
             else if k.precision == "binary64" && (k.arity or 1) == 1 then "KERNEL64_UNARY(${k.symbol})"
             else if k.precision == "binary64" && (k.arity or 1) == 2 then "KERNEL64_BINARY(${k.symbol})"
@@ -258,7 +268,7 @@
             '${nativeReference}/bin/core-math-native-reference' '${atan2Vectors}' '${unary64Vectors}' '${roundingGuardControl}' '${hypotVectors}' '${rawBinary64}' '${powVectors}' || exit "$?"
         '';
       };
-    in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd languageSimdGeneric languageSimdScalar cli nativeReference upstreamBinary64; };
+    in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd languageSimdGeneric languageSimdScalar cli nativeReference upstreamBinary64 upstreamBinary32; };
   in {
     packages = each (pkgs: let p = make pkgs; in {
       default = p.module;
@@ -273,6 +283,7 @@
       batch-simd-scalar-interpreter = p.languageSimdScalar;
       core-math-wasm = p.cli;
       native-reference = p.nativeReference;
+      check-upstream-binary32 = p.upstreamBinary32;
       check-upstream-binary64 = p.upstreamBinary64;
       check-upstream-unary64 = p.upstreamBinary64;
     });

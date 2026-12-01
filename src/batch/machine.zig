@@ -190,33 +190,33 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     });
                 },
                 .atan2, .atan2_nan => {
-                    if (comptime Float != f64) return .arg_type;
+                    if (comptime Float != f64 and Float != f32) return .arg_type;
                     if (self.nf < 2) return .underflow;
                     self.nf -= 1;
                     const x = self.floats[self.nf];
                     const y = &self.floats[self.nf - 1];
-                    const result = kernels.angle(y.*, x);
-                    if (std.math.isNan(result)) {
+                    const result = kernels.binary(Float, op, y.*, x);
+                    if (Float == f64 and std.math.isNan(result)) {
                         @branchHint(.unlikely);
                         if (op == .atan2 and std.math.isFinite(y.*) and std.math.isFinite(x)) return .unresolved_rounding;
                     }
                     y.* = result;
                 },
                 .hypot => {
-                    if (Float != f64) return .arg_type;
+                    if (Float != f64 and Float != f32) return .arg_type;
                     if (self.nf < 2) return .underflow;
                     self.nf -= 1;
                     const x = &self.floats[self.nf - 1];
-                    x.* = kernels.hypot(x.*, self.floats[self.nf]);
+                    x.* = kernels.binary(Float, .hypot, x.*, self.floats[self.nf]);
                 },
                 .pow => {
-                    if (Float != f64) return .arg_type;
+                    if (Float != f64 and Float != f32) return .arg_type;
                     if (self.nf < 2) return .underflow;
                     self.nf -= 1;
                     const exponent = self.floats[self.nf];
                     const base = &self.floats[self.nf - 1];
-                    const result = kernels.pow(base.*, exponent);
-                    if (std.math.isNan(result)) {
+                    const result = kernels.binary(Float, .pow, base.*, exponent);
+                    if (Float == f64 and std.math.isNan(result)) {
                         @branchHint(.unlikely);
                         if (std.math.isFinite(base.*) and std.math.isFinite(exponent) and
                             (base.* >= 0 or @trunc(exponent) == exponent)) return .unresolved_rounding;

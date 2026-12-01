@@ -7,7 +7,7 @@ import {availableParallelism} from 'node:os';
 const [fast,safe,broken,oracle,upstream,batch,lang,langSafe,langSimd,cli,nativeReference,atan2Vectors,unary64Vectors,roundingGuardControl,hypotVectors,rawBinary64,powVectors] = process.argv.slice(2);
 const start = process.hrtime.bigint();
 const kernels = JSON.parse(readFileSync(new URL('../kernels.json', import.meta.url)));
-const candidates = kernels.filter(k => k.precision === 'binary32');
+const candidates = kernels.filter(k => k.precision === 'binary32' && (k.arity ?? 1) === 1 && (k.results ?? 1) === 1);
 const vectors = spawnSync(oracle, [upstream, ...candidates.flatMap(k => [k.symbol,k.mpfr,k.source])], {maxBuffer:16*1024*1024});
 assert.ifError(vectors.error);
 assert.equal(vectors.status, 0, vectors.stderr.toString());
@@ -19,6 +19,7 @@ const checks = [
   ['ReleaseSafe','verify.mjs',[`${safe}/lib/core-math.wasm`]],
   ['unfused-control','verify.mjs',[`${broken}/lib/core-math.wasm`,'broken']],
   ['scalar-rounding-reference','native-rounding.mjs',[`${fast}/lib/core-math.wasm`,nativeReference,oracle,upstream]],
+  ['binary32-shaped-kernels','binary32-shaped.mjs',[upstream,oracle,nativeReference,'sample',fast,safe,broken,lang,langSafe,langSimd]],
   ['binary64-kernels','binary64.mjs',[atan2Vectors,unary64Vectors,nativeReference,upstream,fast,safe,broken,lang,langSafe,langSimd,roundingGuardControl,hypotVectors,rawBinary64,powVectors]],
   ['structure-and-wasmtime','structure.mjs',[fast]],
   ['bounded-batch-fixture','batch.mjs',[`${fast}/lib/core-math.wasm`,batch]],

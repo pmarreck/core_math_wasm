@@ -38,7 +38,7 @@ pub fn build(b: *std.Build) void {
     const extras = if (batch)
         (std.json.parseFromSlice([][]const u8, b.allocator, @embedFile("batch-exports.json"), .{}) catch @panic("invalid batch-exports.json")).value
     else
-        &[_][]const u8{ "cm_fma32", "cm_fma64", "cm_sincos64_buffer" };
+        &[_][]const u8{ "cm_fma32", "cm_fma64", "cm_sincos64_buffer", "cm_sincos32_buffer" };
     const names = b.allocator.alloc([]const u8, parsed.value.len + extras.len) catch @panic("out of memory");
     const c_flags = [_][]const u8{ "-std=c11", "-O2", "-fno-fast-math", "-ffp-contract=off", "-ffunction-sections", "-fdata-sections" };
     const nearest_flags = c_flags ++ [_][]const u8{"-Isrc/wasm/nearest-env"};
