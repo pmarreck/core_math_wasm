@@ -4,6 +4,40 @@ A Zig-built WebAssembly library and command-line tool for
 [CORE-MATH](https://core-math.gitlabpages.inria.fr/). Call individual math
 kernels or compile a bounded Forth-like program and reuse it across jobs.
 
+## 256 covariance forecasts in 12.3 ms
+
+A batch of 256 independent order-32 forecasts ran **10.9× as fast as native
+JavaScript** on twelve Node workers. Each job predicts a covariance matrix
+six steps ahead and returns both the full matrix and the likelihood of an
+observation. The benchmark checks every returned matrix and scalar against
+the native JavaScript implementation.
+
+| Execution path | Warmed median wall time |
+| --- | ---: |
+| Native JavaScript | 134.1 ms |
+| Serial precompiled Wasm SIMD | 42.5 ms |
+| Precompiled Wasm SIMD, one worker | 46.0 ms |
+| Precompiled Wasm SIMD, twelve workers | **12.3 ms** |
+
+With one CPU available, serial SIMD took 43.2 ms and native JavaScript took
+132.8 ms for the same workload, a 3.1× speedup.
+
+Measured on an AMD Ryzen Threadripper 3990X running Linux amd64 and Node
+24.22.3. The timings include input staging and output collection, plus dispatch
+for the worker cases. Template compilation and worker startup happen before
+timing. The twelve-worker run used 66.5 ms of total CPU time versus 43.3 ms for
+serial SIMD.
+
+```sh
+./bm --case template_pool_1 --seed 42
+./bm --case template_pool_12 --seed 42
+```
+
+The twelve-worker case requires twelve eligible logical CPUs. `./bm` prints
+raw JSON and saves it alongside the Markdown table. The reported runs are
+valid `UNBASELINED` observations, which return exit status 3. See the
+[measurement notes](docs/boundary-benchmark.md#shared-template-across-node-workers).
+
 ## Command line
 
 ```sh
@@ -23,10 +57,24 @@ accepts a JSON number array, and `-` reads from stdin in place of a filename
 or the program. Run `--help` for seeded random inputs and `--about` for the
 platform and build revision.
 
+Rotate two points, `(2, 1)` and `(1, 3)`, 90° counterclockwise. The input
+contains a row-major rotation matrix followed by a matrix with one point
+per column. Read the rotated points down the columns of `output`.
+
 ```sh
-printf '%s\n' '[1,2,3,4,5,6,7,8]' | \
+printf '%s\n' '[0,-1,1,0,2,1,1,3]' | \
   ./bin/linux-amd64/core-math-wasm --data - --json '0 4 2 2 2 matmul'
-# {"kind":"i64","value":"4","output":[19,22,43,50]}
+# {"kind":"i64","value":"4","output":[-1,-3,2,1]}
+```
+
+Apply repeatable game spawn jitter around 100 ms. The triangular draw favors
+small offsets, with a range of ±25 ms. Use an entity or event ID as `--stream`
+to replay the same result even if jobs run in a different order.
+
+```sh
+./bin/linux-amd64/core-math-wasm --seed 42 --stream 7 \
+  '{0} prng_triangular 0.5 fsub {1} fmul fadd' 0.1 0.05
+# 0.09001187993283831 seconds
 ```
 
 Use `nix run .#core-math-wasm -- --help` to invoke the same packaged CLI.
@@ -50,7 +98,8 @@ It exports binary32 `cr_sinf`, `cr_cosf`, `cr_expf`, and `cr_logf`, plus
 import { readFileSync } from 'node:fs';
 const bytes = readFileSync('.nix-out/wasm32-freestanding/ReleaseFast/lib/core-math.wasm');
 const { instance } = await WebAssembly.instantiate(bytes, {});
-console.log(instance.exports.cr_sinf(1));
+const sine = instance.exports.cr_sinf(Math.PI / 4);
+console.log(sine); // 0.7071067690849304
 ```
 
 The contract is round-to-nearest, ties-to-even, with subnormals and signed zero;
@@ -78,10 +127,19 @@ and shutdown, and the [language reference](docs/batch-runtime.md#language)
 lists each word and its stack effects. Each execution has 256 i64 cells,
 256 f64 cells and a guest-enforced work budget.
 
-`./test` exercises the packaged Wasm, worker API and CLI. `./bm --case
-template_pool_12` compares twelve actual workers with serial SIMD and native
-JavaScript. For 256 order-32 covariance forecasts, the warmed median was
-12.3 ms on twelve workers, 42.5 ms with serial SIMD, and 134.1 ms in JavaScript.
+Try the [tracking example](examples/track-observation.mjs) to match a noisy
+position measurement to one of three moving objects. Each worker applies the
+same compiled program to a track's state uncertainty. The example ranks the
+tracks by likelihood and prints each prediction and covariance. With the
+given inputs, `track-1` is the best match and its predicted covariance is
+`[17, 8, 8, 4]` in row-major order.
+
+```sh
+./build --batch-simd
+nix develop --command node examples/track-observation.mjs
+```
+
+`./test` exercises the packaged Wasm, worker API and CLI.
 
 The scalar pins, ABI, coverage, licenses and numerical limits are in
 [the scalar contract](docs/scalar-contract.md). Benchmarks use the shared
