@@ -30,6 +30,10 @@ another instance. The JavaScript wrapper checks ownership before passing a
 handle to Wasm. Run instances serially. Use independent instances or deterministic
 stream IDs when working concurrently.
 
+The adjacent `batch.d.mts` declares the wrapper API for TypeScript callers.
+The Node consumer exercised by `./test` and `./bm` is in
+[`integration/sine.mts`](../integration/sine.mts).
+
 ## Language
 
 Tokens are case-sensitive and separated by ASCII spaces, tabs, CR or LF. Decimal

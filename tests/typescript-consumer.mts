@@ -1,0 +1,39 @@
+import type {Batch, BatchError} from '../host/batch.mjs';
+import {createPaths, fixtures, input} from '../integration/sine.mts';
+
+function equal(actual: number, expected: number, message: string): void {
+  if (!Object.is(actual, expected)) throw new Error(`${message}: ${actual} !== ${expected}`);
+}
+
+export function verify(module: WebAssembly.Module, BatchImpl: typeof Batch, ErrorImpl: typeof BatchError): void {
+  const paths = createPaths(module, BatchImpl);
+  try {
+    // Test rebinding across changing counts, initial values and offsets.
+    for (const steps of [0, 1, 2, 16, 64, 128, 256, 512, 65536]) {
+      for (const scenario of fixtures(steps)) {
+        const expected = paths.native(scenario);
+        equal(paths.direct(scenario), expected, 'direct Wasm versus JS');
+        equal(paths.compiled(scenario), expected, 'precompiled Wasm versus JS');
+      }
+    }
+    for (const scenario of [input(0, -0, 0.125), input(1, -0, -0), input(1, Infinity, 0)]) {
+      const expected = paths.native(scenario);
+      equal(paths.direct(scenario), expected, 'direct special value');
+      equal(paths.compiled(scenario), expected, 'precompiled special value');
+    }
+    // Expected sample values derive directly from sinf(0) and the added offset.
+    const single = input(1, 0, 0.125);
+    for (const evaluate of [paths.native, paths.direct, paths.compiled]) {
+      equal(evaluate(single), 0.125, 'one known iteration');
+    }
+    try {
+      paths.compiled(input(65537, 0, 0));
+      throw new Error('expected loop_limit from packaged runtime');
+    } catch (error) {
+      if (!(error instanceof ErrorImpl) || error.code !== 'loop_limit') throw error;
+    }
+    equal(paths.compiled(single), 0.125, 'rebind after a failed run');
+  } finally {
+    paths.release();
+  }
+}

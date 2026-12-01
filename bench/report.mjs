@@ -8,7 +8,9 @@ const rows = [];
 function median(values) {
   if (!values?.length) return '';
   const ordered = [...values].sort((a,b)=>a-b);
-  return (ordered[Math.floor(ordered.length/2)]/1e6).toFixed(3);
+  const middle = Math.floor(ordered.length/2);
+  const value = ordered.length % 2 ? ordered[middle] : (ordered[middle-1]+ordered[middle])/2;
+  return (value/1e6).toFixed(3);
 }
 for (const record of records) {
   const candidate = record.candidate?.raw;
@@ -17,9 +19,11 @@ for (const record of records) {
     continue;
   }
   for (const row of candidate.rows) {
-    rows.push([record.case,candidate.cores ?? '',row.size,median(row.samples.wall_ns),
-      median(row.samples.cpu_ns),row.comparison ?? '',median(row.comparison_samples?.wall_ns),
-      median(row.comparison_samples?.cpu_ns),record.verdict]);
+    const name = row.path ? `${record.case} (${row.path})` : record.case;
+    const base = [name,candidate.cores ?? '',row.size,median(row.samples.wall_ns),median(row.samples.cpu_ns)];
+    for (const {label,samples} of row.comparisons ?? [{label:row.comparison,samples:row.comparison_samples}]) {
+      rows.push([...base,label ?? '',median(samples?.wall_ns),median(samples?.cpu_ns),record.verdict]);
+    }
   }
 }
 const lines = [columns,...rows];

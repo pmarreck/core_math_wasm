@@ -16,6 +16,7 @@ for (const [name,script,args] of [
     [`language-kernels-${i}`,'verify.mjs',[`${product}/lib/core-math.wasm`,oracle,upstream,'batch']],
   ]),
   ['benchmark-paths','benchmark.mjs',[lang,langSimd]],
+  ['node-typescript','typescript-consumer.mjs',[lang,langSafe,langSimd]],
 ]) {
   const before = process.hrtime.bigint();
   const child = spawnSync(process.execPath,[fileURLToPath(new URL(script,import.meta.url)),...args],{stdio:'inherit'});

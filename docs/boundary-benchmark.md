@@ -122,3 +122,37 @@ The final harness compares matrix results after both paths have run and uses
 longer samples with more warmup. The raw run records retain the samples and
 diagnostics. The SIMD gain depends on shape, with near parity for 2×2 and
 consistent gains for 3×3, 4×4 and 16×16 in this run.
+
+## Three-path Node TypeScript comparison
+
+`./bm --case typescript_three_path_1 --seed 42` runs three paths in the same
+Node process. Use `typescript_three_path_12` for twelve-core affinity. Both
+cases use the packaged baseline batch module and a serial workload.
+
+Every iteration demotes the current value to binary32, computes sine, rounds
+the result to binary32, and adds an f64 offset. Each of 4,096 calls per sample
+selects one of 32 fixed starting values and offsets. A sample covers 64 to 512
+iterations per call. The native path uses `Math.sin` and explicit
+`Math.fround` conversions. The direct path calls `cr_sinf` per iteration.
+The program path compiles once before timing and binds the step count, initial
+value, and offset on each timed call. All paths store the same number of
+outputs and check every value for exact equality outside the timed section.
+
+Each process warms each size six times. It then collects six timed samples
+per path, one for each ordering of the three paths. The profiling engine
+retains all three processes and selects the median native-JavaScript wall-time
+process for reporting. The other two medians come from that same process.
+Compilation and Wasm instantiation occur outside the timed samples.
+
+November 30, 2026, Node 24.22.3 on Linux amd64. Median wall milliseconds for
+512 iterations per call, or 2,097,152 sine evaluations per sample.
+
+| CPU affinity | Native JS | Direct Wasm | Precompiled Wasm |
+| ---: | ---: | ---: | ---: |
+| 1 core | 28.794 | 33.660 | 43.978 |
+| 12 cores | 28.569 | 33.437 | 43.655 |
+
+Native JS had the lowest median wall time at each tested size in this
+feedback workload. The two profiling records are initial `UNBASELINED`
+observations. Their generated Markdown tables include all sizes and both
+clocks. The JSON retains the individual samples and all three process runs.

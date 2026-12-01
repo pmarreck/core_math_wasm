@@ -40,6 +40,12 @@ words. The SIMD module processes matrix columns in parallel while preserving
 each result's rounding order. Find examples, limits and raw ABI details in
 [the runtime reference](docs/batch-runtime.md).
 
+The batch packages include TypeScript declarations for the Node wrapper.
+`./test` type-checks and runs a Node TypeScript consumer against the baseline,
+safety-checked, and SIMD artifacts. To time the same workload through native
+JavaScript, direct Wasm exports, and a precompiled program, run
+`./bm --case typescript_three_path_1` or select `typescript_three_path_12`.
+
 The scalar pins, ABI, coverage, licenses and numerical limits are in
 [the scalar contract](docs/scalar-contract.md). Benchmarks use the shared
 profiling engine and preserve raw JSON alongside Markdown tables. See

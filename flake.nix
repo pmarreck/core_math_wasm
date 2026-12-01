@@ -20,7 +20,7 @@
         src = pkgs.lib.fileset.toSource {
           root = ./.;
           fileset = pkgs.lib.fileset.unions ([ ./build.zig ./build.zig.zon ./kernels.json ./batch-exports.json ./tests/inventory.mjs ]
-            ++ (if lang then [ ./src/batch-root.zig ./src/batch ./host/batch.mjs ] else [ ./src/root.zig ]));
+            ++ (if lang then [ ./src/batch-root.zig ./src/batch ./host ] else [ ./src/root.zig ]));
         };
         nativeBuildInputs = [ pkgs.zig_0_17 pkgs.nodejs pkgs.wabt ];
         strictDeps = true;
@@ -46,7 +46,7 @@
           mv "$out/bin/core-math.wasm" "$out/lib/core-math.wasm"
           rmdir "$out/bin"
           cp kernels.json "$out/share/core-math/"
-          ${pkgs.lib.optionalString lang ''cp host/batch.mjs "$out/share/core-math/"''}
+          ${pkgs.lib.optionalString lang ''cp host/batch.mjs host/batch.d.mts "$out/share/core-math/"''}
           cp '${core-math}/LICENSE' "$out/share/core-math/licenses/CORE-MATH.txt"
           ${nixpkgs.lib.concatMapStringsSep "\n" (k: ''
             cp '${core-math}/${k.source}' "$out/share/core-math/licenses/${k.symbol}.c"
@@ -98,6 +98,19 @@
           exec node '${self}/bench/language.mjs' '${language}' '${languageSimd}' "$@"
         '';
       };
+      typescriptProbe = pkgs.writeShellApplication {
+        name = "core-math-typescript-probe";
+        runtimeInputs = [ pkgs.nodejs ];
+        text = ''
+          exec node '${self}/bench/typescript.mjs' '${language}' "$@"
+        '';
+      };
+      typescriptCheck = pkgs.runCommand "core-math-typescript-check" {
+        nativeBuildInputs = [ pkgs.typescript ];
+      } ''
+        tsc -p '${self}/tsconfig.json'
+        touch "$out"
+      '';
       benchmarkReport = pkgs.writeShellApplication {
         name = "core-math-benchmark-report";
         runtimeInputs = [ pkgs.nodejs ];
@@ -119,7 +132,7 @@
       };
       benchmark = pkgs.symlinkJoin {
         name = "core-math-benchmark";
-        paths = [ benchmarkRunner probe languageProbe benchmarkReport ];
+        paths = [ benchmarkRunner probe languageProbe typescriptProbe benchmarkReport ];
       };
       oracle = pkgs.stdenv.mkDerivation {
         pname = "core-math-mpfr-oracle";
@@ -136,6 +149,7 @@
         bashOptions = [ "nounset" "pipefail" ];
         runtimeInputs = [ pkgs.nodejs pkgs.wabt pkgs.wasmtime ];
         text = ''
+          test -f '${typescriptCheck}' || exit 1
           node '${self}/tests/run.mjs' '${module}' '${safe}' '${broken}' '${oracle}/bin/oracle' '${core-math}' '${batch}/batch.wasm' \
             '${language}' '${languageSafe}' '${languageSimd}' || exit "$?"
         '';
