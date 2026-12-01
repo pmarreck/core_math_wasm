@@ -1,0 +1,7 @@
+--- a/upstream/src/binary64/cospi/cospi.c
++++ b/upstream/src/binary64/cospi/cospi.c
+@@ -33 +32,0 @@
+-#include <math.h> // needed to provide cospi() since glibc does not have it
+@@ -159 +158 @@
+-	return __builtin_nan("inf");
++	return __builtin_nan("");

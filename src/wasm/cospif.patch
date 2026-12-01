@@ -1,0 +1,5 @@
+--- a/upstream/src/binary32/cospi/cospif.c
++++ b/upstream/src/binary32/cospi/cospif.c
+@@ -82 +82 @@
+-      return __builtin_nanf("inf");
++      return __builtin_nanf("");

@@ -39,7 +39,7 @@ entry point or initialization call. Exported scalar functions are:
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
 | `cm_fma64` | f64, f64, f64 | f64 | Zig compiler-rt support primitive |
 
-The `memory` export has a fixed nine-page (576 KiB) ceiling. Scalar calls allocate
+The `memory` export has a fixed ten-page (640 KiB) ceiling. Scalar calls allocate
 no caller-owned buffers and need no deallocation; internal stack/scratch belongs
 to the instance. Use an instance serially. There are no arbitrary-byte APIs yet.
 JavaScript callers pass numbers; Wasm rounds f32 arguments to binary32 on entry.
@@ -527,19 +527,32 @@ four C rounding directions. The Wasm exports use nearest-even.
 The additional five binary64 exports matched MPFR on 6,158,156 inputs
 under the same full-corpus check.
 
+## Trigonometry in multiples of π
+
+`sinpi`, `cospi`, and `tanpi` take an angle in multiples of π.
+`asinpi`, `acospi`, and `atanpi` return an angle in the same units.
+Both f32 and f64 stacks and the matching raw C-named exports are available.
+These kernels retain exact special values, including `sinpi(0.5) = 1`
+and `cospi(1) = -1`.
+
+The six binary64 kernels matched MPFR on 984,192 inputs covering all pinned
+worst-case rows, their declared sign symmetries, and boundary and seeded
+inputs. The binary32 suite compares sampled outputs with MPFR and pinned
+native C and exercises all signaling NaN encodings.
+
 ## Full library coverage
 
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
-each function's input and output counts and whether it is selected. Eighty-six
+each function's input and output counts and whether it is selected. Ninety-eight
 declarations are selected in this increment.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
 | binary16 | 43 | 11 |
 | bfloat16 | 43 | 11 |
-| binary32 | 42 | 32 |
-| binary64 | 41 | 32 |
+| binary32 | 42 | 38 |
+| binary64 | 41 | 38 |
 | binary80 | 8 | 0 |
 | binary128 | 16 | 0 |
 

@@ -1,0 +1,4 @@
+--- a/upstream/src/binary64/atanpi/atanpi.c
++++ b/upstream/src/binary64/atanpi/atanpi.c
+@@ -35 +34,0 @@
+-#include <math.h> // needed for atan()

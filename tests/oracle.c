@@ -351,6 +351,8 @@ static unary unary_function(const char *name) {
     {"acosh", mpfr_acosh}, {"erf", mpfr_erf}, {"erfc", mpfr_erfc},
     {"exp10", mpfr_exp10}, {"exp2m1", mpfr_exp2m1}, {"exp10m1", mpfr_exp10m1},
     {"log2p1", mpfr_log2p1}, {"log10p1", mpfr_log10p1},
+    {"sinpi", mpfr_sinpi}, {"cospi", mpfr_cospi}, {"tanpi", mpfr_tanpi},
+    {"asinpi", mpfr_asinpi}, {"acospi", mpfr_acospi}, {"atanpi", mpfr_atanpi},
   };
   for (size_t i = 0; i < sizeof functions / sizeof *functions; ++i)
     if (!strcmp(name, functions[i].name)) return functions[i].call;

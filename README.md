@@ -199,11 +199,19 @@ from `/dev/urandom`. See [the RNG words and curves](docs/batch-runtime.md#seeded
 ```
 
 The import-free scalar module uses pinned upstream C sources and Zig 0.17.1.
-It exports 32 binary32 and 32 binary64 kernels, including trig, inverse
+It exports 38 binary32 and 38 binary64 kernels, including trig, inverse
 trig, hyperbolic, error, exponential, and logarithmic functions. The module
 also exports `cm_fma32` and `cm_fma64`. The batch runtime uses binary64 by
 default and selects matching binary32 kernels under `f32 stacktypes` where
 available.
+
+Use `sinpi` and `cospi` for angles given as multiples of π.
+
+```sh
+./bin/linux-amd64/core-math-wasm '{0} sinpi f. {0} cospi f.' 0.5
+# 1
+# 0
+```
 
 Binary16 and bfloat16 support `sqrt`, trig and inverse trig, `exp`,
 `log`, `hypot`, and `pow` on their typed float stacks. This program

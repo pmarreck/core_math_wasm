@@ -1,0 +1,4 @@
+--- a/upstream/src/binary64/asinpi/asinpi.c
++++ b/upstream/src/binary64/asinpi/asinpi.c
+@@ -38 +37,0 @@
+-#include <math.h>

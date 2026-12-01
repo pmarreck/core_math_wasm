@@ -1,0 +1,4 @@
+--- a/upstream/src/binary64/acospi/acospi.c
++++ b/upstream/src/binary64/acospi/acospi.c
+@@ -35 +34,0 @@
+-#include <math.h>

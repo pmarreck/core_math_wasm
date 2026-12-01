@@ -64,6 +64,18 @@ extern fn cr_exp2m1(f64) f64;
 extern fn cr_exp10m1(f64) f64;
 extern fn cr_log2p1(f64) f64;
 extern fn cr_log10p1(f64) f64;
+extern fn cr_sinpif(f32) f32;
+extern fn cr_cospif(f32) f32;
+extern fn cr_tanpif(f32) f32;
+extern fn cr_asinpif(f32) f32;
+extern fn cr_acospif(f32) f32;
+extern fn cr_atanpif(f32) f32;
+extern fn cr_sinpi(f64) f64;
+extern fn cr_cospi(f64) f64;
+extern fn cr_tanpi(f64) f64;
+extern fn cr_asinpi(f64) f64;
+extern fn cr_acospi(f64) f64;
+extern fn cr_atanpi(f64) f64;
 extern fn cr_sinf16(u32) u32;
 extern fn cr_cosf16(u32) u32;
 extern fn cr_tanf16(u32) u32;
@@ -167,6 +179,12 @@ pub inline fn unary(comptime Float: type, op: p.Word, value: Float) Float {
         .exp10m1 => if (Float == f32) cr_exp10m1f(value) else cr_exp10m1(value),
         .log2p1 => if (Float == f32) cr_log2p1f(value) else cr_log2p1(value),
         .log10p1 => if (Float == f32) cr_log10p1f(value) else cr_log10p1(value),
+        .sinpi => if (Float == f32) cr_sinpif(value) else cr_sinpi(value),
+        .cospi => if (Float == f32) cr_cospif(value) else cr_cospi(value),
+        .tanpi => if (Float == f32) cr_tanpif(value) else cr_tanpi(value),
+        .asinpi => if (Float == f32) cr_asinpif(value) else cr_asinpi(value),
+        .acospi => if (Float == f32) cr_acospif(value) else cr_acospi(value),
+        .atanpi => if (Float == f32) cr_atanpif(value) else cr_atanpi(value),
         else => unreachable,
     };
 }

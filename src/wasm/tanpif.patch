@@ -1,0 +1,8 @@
+--- a/upstream/src/binary32/tanpi/tanpif.c
++++ b/upstream/src/binary32/tanpi/tanpif.c
+@@ -44 +44 @@
+-#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__))
++#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__) || defined(__wasm__))
+@@ -88 +88 @@
+-	return __builtin_nanf("inf");
++	return __builtin_nanf("");

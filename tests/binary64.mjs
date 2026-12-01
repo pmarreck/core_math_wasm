@@ -206,7 +206,8 @@ const unary = kernels.filter(k => k.precision === 'binary64' && (k.arity ?? 1) =
 const rowCounts = {sin:8300, cos:6598, acos:4946, asin:4918, atan:4594, tan:6580, cbrt:4638, rsqrt:4448,
   exp:6642, exp2:4580, expm1:4672, log:4694, log2:4494, log10:4558, log1p:5110,
   acosh:6626, asinh:6730, atanh:4490, cosh:4500, sinh:4998, tanh:4490, erf:4558, exp10:4558,
-  exp2m1:4900, exp10m1:4876, log2p1:6904, log10p1:6930, erfc:4662};
+  exp2m1:4900, exp10m1:4876, log2p1:6904, log10p1:6930, erfc:4662,
+  sinpi:4574, cospi:4530, tanpi:4622, asinpi:4544, acospi:4590, atanpi:4654};
 for (const {symbol, mpfr:word} of unary) {
   const vectors = readFileSync(join(unary64, `${word}.txt`), 'utf8').trimEnd().split('\n').map(line => {
     const words = line.split(' ');

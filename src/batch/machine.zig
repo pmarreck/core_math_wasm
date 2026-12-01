@@ -254,6 +254,12 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                 .exp10m1,
                 .log2p1,
                 .log10p1,
+                .sinpi,
+                .cospi,
+                .tanpi,
+                .asinpi,
+                .acospi,
+                .atanpi,
                 => {
                     if (Float == u16 or is_wide) return .arg_type;
                     if (self.nf == 0) return .underflow;

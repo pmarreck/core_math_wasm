@@ -12,6 +12,8 @@ for (const [expression, expected] of [
   ['0.0 sinh',0], ['0.0 tanh',0], ['0.0 erf',0], ['0.0 erfc',1],
   ['1.0 exp10',10], ['3.0 exp2m1',7], ['2.0 exp10m1',99],
   ['3.0 log2p1',2], ['9.0 log10p1',1],
+  ['0.5 sinpi',1], ['1.0 cospi',-1], ['0.25 tanpi',1],
+  ['1.0 asinpi',0.5], ['-1.0 acospi',1], ['1.0 atanpi',0.25],
 ]) assert.equal(scalar(`f32 stacktypes ${expression} f.`),expected,expression);
 
 function checkMatrix(m, k, n, a, b) {

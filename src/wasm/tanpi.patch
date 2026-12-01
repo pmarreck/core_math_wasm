@@ -1,0 +1,4 @@
+--- a/upstream/src/binary64/tanpi/tanpi.c
++++ b/upstream/src/binary64/tanpi/tanpi.c
+@@ -32 +31,0 @@
+-#include <math.h> // needed to provide tanpi() since glibc does not have it

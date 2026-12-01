@@ -84,5 +84,17 @@
   {"symbol":"cr_exp10m1","source":"src/binary64/exp10m1/exp10m1.c","wasmPatch":"src/wasm/exp10m1.patch","mpfr":"exp10m1","precision":"binary64"},
   {"symbol":"cr_log2p1","source":"src/binary64/log2p1/log2p1.c","wasmPatch":"src/wasm/log2p1.patch","mpfr":"log2p1","precision":"binary64","headers":["src/binary64/log2p1/dint_log2p1.h"]},
   {"symbol":"cr_log10p1","source":"src/binary64/log10p1/log10p1.c","wasmPatch":"src/wasm/log10p1.patch","mpfr":"log10p1","precision":"binary64","headers":["src/binary64/log10p1/dint.h"]},
-  {"symbol":"cr_erfc","source":"src/binary64/erfc/erfc.c","wasmPatch":"src/wasm/erfc.patch","mpfr":"erfc","precision":"binary64","nearestFenv":true}
+  {"symbol":"cr_erfc","source":"src/binary64/erfc/erfc.c","wasmPatch":"src/wasm/erfc.patch","mpfr":"erfc","precision":"binary64","nearestFenv":true},
+  {"symbol":"cr_sinpif","source":"src/binary32/sinpi/sinpif.c","mpfr":"sinpi","precision":"binary32","nearestFenv":true,"wasmPatch":"src/wasm/sinpif.patch"},
+  {"symbol":"cr_cospif","source":"src/binary32/cospi/cospif.c","mpfr":"cospi","precision":"binary32","nearestFenv":true,"wasmPatch":"src/wasm/cospif.patch"},
+  {"symbol":"cr_tanpif","source":"src/binary32/tanpi/tanpif.c","mpfr":"tanpi","precision":"binary32","nearestFenv":true,"wasmPatch":"src/wasm/tanpif.patch"},
+  {"symbol":"cr_asinpif","source":"src/binary32/asinpi/asinpif.c","mpfr":"asinpi","precision":"binary32","nearestFenv":true},
+  {"symbol":"cr_acospif","source":"src/binary32/acospi/acospif.c","mpfr":"acospi","precision":"binary32","nearestFenv":true},
+  {"symbol":"cr_atanpif","source":"src/binary32/atanpi/atanpif.c","mpfr":"atanpi","precision":"binary32"},
+  {"symbol":"cr_sinpi","source":"src/binary64/sinpi/sinpi.c","mpfr":"sinpi","precision":"binary64","nearestFenv":true,"wasmPatch":"src/wasm/sinpi.patch"},
+  {"symbol":"cr_cospi","source":"src/binary64/cospi/cospi.c","mpfr":"cospi","precision":"binary64","nearestFenv":true,"wasmPatch":"src/wasm/cospi.patch"},
+  {"symbol":"cr_tanpi","source":"src/binary64/tanpi/tanpi.c","mpfr":"tanpi","precision":"binary64","wasmPatch":"src/wasm/tanpi.patch"},
+  {"symbol":"cr_asinpi","source":"src/binary64/asinpi/asinpi.c","mpfr":"asinpi","precision":"binary64","nearestFenv":true,"wasmPatch":"src/wasm/asinpi.patch"},
+  {"symbol":"cr_acospi","source":"src/binary64/acospi/acospi.c","mpfr":"acospi","precision":"binary64","wasmPatch":"src/wasm/acospi.patch"},
+  {"symbol":"cr_atanpi","source":"src/binary64/atanpi/atanpi.c","mpfr":"atanpi","precision":"binary64","wasmPatch":"src/wasm/atanpi.patch"}
 ]

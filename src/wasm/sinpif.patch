@@ -1,0 +1,5 @@
+--- a/upstream/src/binary32/sinpi/sinpif.c
++++ b/upstream/src/binary32/sinpi/sinpif.c
+@@ -80 +80 @@
+-      return __builtin_nanf("inf");
++      return __builtin_nanf("");
