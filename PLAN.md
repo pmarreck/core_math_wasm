@@ -1,15 +1,11 @@
 # PLAN
 
-Intent: INTENT.md. Design and evidence: docs/scalar-contract.md, docs/batching-proposal.md, docs/verification.md, docs/boundary-benchmark.md.
+Intent: INTENT.md. Design and evidence: docs/scalar-contract.md, docs/batch-runtime.md, docs/verification.md, docs/boundary-benchmark.md.
 Coverage: 4 of 193 inventoried upstream declarations selected; the other 189 remain unqualified across all precisions (details: docs/scalar-contract.md).
 
 ## First callable artifact
 
 - [ ] Qualify bitwise standalone Wasm parity with the pinned native reference for the supported binary32 inputs and opted-in C rounding modes (context: docs/scalar-contract.md#native-c-compatibility).
-
-## Proposed extensions
-
-
 
 ## Batching runtime
 

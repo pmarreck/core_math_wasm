@@ -82,11 +82,41 @@ installation, so keep a pool alive between sweeps.
 
 ## Language
 
-Tokens are case-sensitive and separated by ASCII spaces, tabs, CR or LF.
+Words are case-sensitive. Separate them with ASCII spaces, tabs, carriage
+returns, or line feeds. Quoted CLI programs and programs read from stdin can
+span multiple lines.
 Use decimal literals with a point or exponent for finite f64 values and
 decimal integer literals for signed i64 values. Source supports literals,
-positional parameters, and the built-in words below. Keep comments in the
-calling code or adjacent documentation.
+positional parameters, built-in words, and inline definitions.
+
+### Comments and inline definitions
+
+Text from `(` through the next `)` is a comment, even across lines. Write
+any explanatory text there. The stack-effect convention shows inputs on
+the left of `--` and outputs on the right, with the top of the stack at the
+right of each list. The CLI ignores argument placeholders inside comments.
+The comment and definition delimiters can touch adjacent words.
+
+```forth
+: square ( n -- n² ) dup * ;
+: sum-of-squares ( a b -- a²+b² ) square swap square + ;
+( Each instruction below uses the i64 stack. )
+$0 $1 sum-of-squares .
+```
+
+Define each word at the top level before its first use. A definition can use
+built-ins, literals, positional parameters, balanced control blocks,
+and earlier definitions. Names start with an ASCII letter or `_` and can
+contain letters, digits, `_`, or `-`. Choose a unique name outside the built-in
+and rounding-mode names. Nested declarations, forward references, and recursion
+are syntax errors. An empty definition expands to zero instructions.
+
+Compilation substitutes each use with its body. Source bytes include the
+comments and definitions. The instruction and loop-nesting limits apply
+to the expanded program. Worker templates carry the resulting instructions
+and parameter schema, so a worker can run them with its own arguments.
+
+### Parameters and stack words
 
 Each `$0` through `$63` reads one position from the schema passed to `compile`
 or `TemplatePool.create` and pushes it on that type's stack. Supply `i64`
@@ -99,7 +129,7 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 
 | Words | Stack effect |
 | --- | --- |
-| `add sub mul div` | i64 `a b → result`, with `a` the left operand |
+| `add sub mul div` or `+ - * /` | i64 `a b → result`, with `a` the left operand |
 | `dup swap drop` | i64 `a → a a`, `a b → b a`, `a → empty` respectively |
 | `.` | Pops one i64 and appends it to the result array |
 | `fadd fsub fmul fdiv` | f64 `a b → result`, with `a` the left operand |
@@ -126,6 +156,65 @@ f64 to the integer stack, truncates toward zero by default, and rejects values
 outside the signed range and nonfinite inputs. A word ending in `32` explicitly demotes
 its argument to binary32, calls the upstream kernel and promotes the result
 to f64.
+
+### Booleans, bitwise words, and integer powers
+
+`false` pushes `0` and `true` pushes `-1`, with all 64 bits set. Comparisons
+`<`, `>`, `<>` (alias `!=`), and `=` consume two signed i64 cells `( a b )`
+and push one canonical flag. `0<>` (alias `0!=`) consumes any i64 and pushes
+`true` when it is nonzero.
+
+- `and` (`&&`), `or` (`||`), and `xor` (`^^`) consume two canonical flags.
+  `not` (`!!`, `0=`) consumes one canonical flag and flips it. Any other
+  operand value produces `boolean`. For an arbitrary integer zero comparison,
+  use `0<> not`.
+- `band` (`&`), `bor` (`|`), and `bxor` (`^`) consume two i64 cells and apply
+  their operation to every bit. `bnot` (`!`) inverts the bits in one cell.
+  Logical words produce the same result as their bitwise equivalents on
+  canonical flags. The compiler can use the bitwise instruction directly
+  when it can prove the inputs are canonical.
+- `2*` doubles an i64. `2/` shifts right by one and preserves the sign, so
+  `-3 2/` is `-2`. `<<` and `>>` consume `( value count )` with `0 ≤ count < 64`.
+  Left shifts check the signed range, while right shifts preserve the sign.
+- `**` consumes `( base exponent )`. The exponent must be nonnegative. The
+  result is a checked i64, and `0 0 **` returns `1`. Each multiplication
+  spends a unit of the job budget.
+
+Stack underflow returns `underflow`. A full stack or a result outside the
+signed i64 range returns `overflow`. Out-of-range shift counts return
+`shift_range`, and negative exponents return `exponent_range`.
+
+### Selection and control flow
+
+`select` consumes `( yes no flag )` and pushes `yes` for a nonzero flag or
+`no` for zero. `fselect` consumes the flag from the integer stack and
+`( yes no )` from the float stack. It pushes the selected f64. Both candidates
+are already on the stack when the selector runs.
+
+`flag if ... else ... then` runs just one branch and consumes the flag. Zero
+selects the `else` branch. Both branches are required, and either may be empty.
+`?? ... :: ... ;;` is equivalent. These forms work at the top level or inside
+an inline definition.
+
+| Form | Execution |
+| --- | --- |
+| `count repeat ... end` or `count times ... end` | Pop the count and execute the body that many times. Use `times` for a counted loop directly inside a `while` body, where `repeat` closes the `while`. |
+| `begin ... until` | Execute the body and pop a flag. A nonzero flag exits. |
+| `begin ... while ... repeat` | Execute the guard and pop a flag at `while`. Zero exits. Nonzero executes the rest of the body and returns to the guard. |
+| `limit start do ... loop` | Pop `start` and `limit`. Execute at `start`, then increment the index after each body. Exit when the new index equals `limit`. |
+| `limit start do ... step +loop` | Pop a nonzero signed `step` after each body. Exit when the index crosses the boundary between `limit - 1` and `limit`. |
+
+`i` pushes the current index of the innermost `do` loop, even inside a nested
+branch or `begin` block. `do` enters its body even when `start` equals `limit`.
+Index updates use 64-bit modular arithmetic. For example, `0 4 do i . -2 +loop`
+emits `4`, `2`, and `0`. All these loops have the bounds below. The flag and
+index conventions follow the [Forth standard for `IF`](https://forth-standard.org/standard/core/IF)
+and [`+LOOP`](https://forth-standard.org/standard/core/PlusLOOP).
+
+Additional integer formats remain open. An in-band two-bit tag would reduce
+the range of a full-width i64, and 128-bit integers would need a multi-limb
+or memory representation at the Wasm boundary. Unsigned types also need
+explicit arithmetic and overflow rules. See [project intent](../INTENT.md#open-design-choices).
 
 ### Automatic SIMD pairing
 
@@ -172,10 +261,7 @@ the entire emitted array and matrix output.
 
 `Batch.run()` returns the emitted array as JavaScript `bigint` and `number`
 values. The CLI prints one value per line. With `--json`, it returns typed
-entries in `values` and the last matrix in `output`. To migrate a previously
-single-result program, add `.` or `f.` after its final operation and have
-the consumer read the single array element. The template version changes
-from 1 to 2, so recompile existing templates from their source.
+entries in `values` and the last matrix in `output`.
 
 ### Division in the CLI and ABI
 
@@ -196,8 +282,9 @@ bits are `0x4004000000000000`, the IEEE representation of `2.5`.
 
 ### Configuring integer rounding
 
-Start a program with `integer_rounding MODE` to select how `div` and
-`to_int` round. The compiler resolves those two words when compiling the
+Start a program with `MODE integer_rounding` to select how `div` (including `/`)
+and `to_int` round. This setting applies to the whole program, including inline
+definitions. The compiler resolves those words when compiling the
 program. The resulting worker template carries the selected instructions,
 and each run executes them with the same semantics. This applies to integer
 results. Floating-point arithmetic and CORE-MATH calls still use the
@@ -211,9 +298,9 @@ results. Floating-point arithmetic and CORE-MATH calls still use the
 | `nearest_even` (bankers' rounding) | 2 | -2 | 4 |
 
 ```sh
-./bin/linux-amd64/core-math-wasm 'integer_rounding nearest_even {0} {1} div .' 7 2
+./bin/linux-amd64/core-math-wasm 'nearest_even integer_rounding {0} {1} div .' 7 2
 # 4
-./bin/linux-amd64/core-math-wasm 'integer_rounding floor {0} to_int .' -2.5
+./bin/linux-amd64/core-math-wasm 'floor integer_rounding {0} to_int .' -2.5
 # -3
 ```
 
@@ -222,18 +309,19 @@ or `to_int_nearest_even` to name a rule at the individual operation. Division
 uses the exact i64 operands throughout. The default `div` path uses a
 truncating divide. The other modes can also examine the remainder. Rounding
 selection leaves the cell types, stack limits and work budget in place.
+Existing programs using `integer_rounding MODE` remain accepted.
 
 ## Limits and termination
 
 | Resource | Limit |
 | --- | ---: |
 | Source | 64 KiB |
-| Compiled instructions | 4,096 per template |
+| Compiled instructions | 4,096 per template after expansion |
 | Live compiled handles | 8 per Wasm instance |
 | Positional arguments | 64 per template |
 | Stack capacity | 256 i64 cells and 256 f64 cells per execution |
-| Nested `repeat` blocks | 16 |
-| Iterations per entered `repeat` | 0–65,536 |
+| Nested control blocks | 16 |
+| Iterations per loop entry | At most 65,536 |
 | Emitted i64 and f64 values | 0–65,536 combined per execution |
 | Work budget | 1,000,000 units per execution |
 | Matrix input and output | 8,192 input and 4,096 output f64 values |
@@ -244,10 +332,11 @@ Stack capacity is fixed in the shipped Wasm. Changing it requires changing
 with a Wasm native stack budget that fits the larger VM frame. `workers`
 controls how many independent executions can run concurrently.
 
-`repeat` consumes its count on entry. Zero skips the body, and a negative or
-oversized count returns `loop_limit`. Each `end` decrements a private loop
-counter. The language has no recursion or general jumps. Source compilation
-and template installation validate block nesting and build the loop targets.
+Counted `repeat` consumes its count on entry. Zero skips the body, and a
+negative or oversized count returns `loop_limit`. Every loop uses a private
+guest counter. Continuing past 65,536 iterations or supplying a zero `+loop`
+step returns `loop_limit`. Source compilation and template installation both
+validate control block nesting and derive every jump target.
 
 The emission limit equals the per-loop iteration limit, so a single loop can
 emit once per iteration at its maximum count. The output limit is cumulative
@@ -375,4 +464,5 @@ Status numbers in order from zero are `ok`, `input_limit`, `syntax`,
 `nesting`, `instruction_limit`, `storage_full`, `invalid_handle`, `arity`,
 `arg_type`, `not_bound`, `underflow`, `overflow`, `divide_zero`,
 `conversion`, `loop_limit`, `work_limit`, `final_shape`, `matrix_bounds`,
-`missing_seed`, `invalid_template`, and `result_limit`.
+`missing_seed`, `invalid_template`, `result_limit`, `boolean`, `shift_range`,
+and `exponent_range`.

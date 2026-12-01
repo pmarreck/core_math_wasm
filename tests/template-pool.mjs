@@ -12,6 +12,9 @@ const literal = compiler.compile('0 $0 repeat 2 repeat -9223372036854775808 drop
 const encoded = compiler.exportTemplate(literal);
 compiler.release(literal);
 assert.throws(() => compiler.exportTemplate(literal), {code:'invalid_handle'});
+const flowHandle = compiler.compile('$0 if 3 1 do i . loop else 2 begin dup . 1 - dup 0<> not until drop then', ['i64']);
+const encodedFlow = compiler.exportTemplate(flowHandle);
+compiler.release(flowHandle);
 
 for (const {Batch, module} of [baseline, safe, simd]) {
   const client = new Batch(module);
@@ -27,6 +30,24 @@ for (const {Batch, module} of [baseline, safe, simd]) {
   const nonfinite = compiler.exportTemplate(compiler.compile('0.5'));
   new DataView(nonfinite.buffer).setFloat64(9, Infinity, true);
   assert.throws(() => client.installTemplate(nonfinite), {code:'invalid_template'});
+
+  const control = client.installTemplate(encodedFlow);
+  client.bind(control, [-1n]);
+  assert.deepEqual(client.run(), [1n,2n]);
+  client.bind(control, [0n]);
+  assert.deepEqual(client.run(), [2n,1n]);
+  client.release(control);
+  const controls = Array.from({length: (encodedFlow.length - 9) / 9}, (_, i) => 9 + i * 9)
+    .filter(offset => encodedFlow[offset] === 6);
+  assert(controls.length >= 7);
+  const badControl = encodedFlow.slice();
+  badControl[controls[0] + 8] = 1;
+  assert.throws(() => client.installTemplate(badControl), {code:'invalid_template'});
+  const missingElse = encodedFlow.slice();
+  const elseAt = controls[4];
+  assert.equal(missingElse[elseAt + 1], 3);
+  missingElse.fill(0, elseAt, elseAt + 9);
+  assert.throws(() => client.installTemplate(missingElse), {code:'invalid_template'});
 
   const slots = Array.from({length:8}, () => client.installTemplate(encoded));
   assert.throws(() => client.installTemplate(encoded), {code:'storage_full'});
@@ -123,7 +144,8 @@ try {
   await loops.close();
 }
 
-const bankers = await TemplatePool.create(simd.module, 'integer_rounding nearest_even $0 $1 div .', ['i64', 'i64'], {workers:2});
+const bankers = await TemplatePool.create(simd.module,
+  'nearest_even integer_rounding : rounded ( a b -- q ) div ; $0 $1 rounded .', ['i64', 'i64'], {workers:2});
 try {
   const jobs = [{args:[7n, 2n]}, {args:[-7n, 2n]}, {args:[9n, 2n]}];
   assert.deepEqual(await bankers.run(jobs), [value(4n), value(-4n), value(4n)]);

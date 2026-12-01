@@ -1,10 +1,11 @@
 const std = @import("std");
 const p = @import("program.zig");
+const flow = @import("flow.zig");
 
 const magic = "CMB\x02";
 const header_len = 8;
 const instruction_len = 9;
-const Opcode = enum(u8) { word = 0, int = 1, float = 2, param = 3, repeat = 4, end = 5 };
+const Opcode = enum(u8) { word = 0, int = 1, float = 2, param = 3, repeat = 4, end = 5, control = 6 };
 pub const max_len = header_len + p.max_params + p.max_instructions * instruction_len;
 
 comptime {
@@ -26,8 +27,11 @@ pub fn encode(program: *const p.Program, buffer: *[p.max_source]u8) usize {
             .int => |value| .{ Opcode.int, @as(u64, @bitCast(value)) },
             .float => |value| .{ Opcode.float, @as(u64, @bitCast(value)) },
             .param => |value| .{ Opcode.param, @as(u64, value) },
-            .repeat => .{ Opcode.repeat, @as(u64, 0) },
-            .end => .{ Opcode.end, @as(u64, 0) },
+            .control => |operation| switch (operation.word) {
+                .times => .{ Opcode.repeat, @as(u64, 0) },
+                .end => .{ Opcode.end, @as(u64, 0) },
+                else => .{ Opcode.control, @as(u64, @backingInt(operation.word)) },
+            },
         };
         buffer[offset] = @backingInt(opcode);
         std.mem.writeInt(u64, buffer[offset + 1 ..][0..8], bits, .little);
@@ -53,8 +57,7 @@ pub fn decode(program: *p.Program, bytes: []const u8) p.Status {
             else => return .invalid_template,
         };
     }
-    var blocks: [p.max_depth]u16 = undefined;
-    var depth: usize = 0;
+    var linker: flow.Linker = .{};
     for (program.instructions[0..count], 0..) |*instruction, index| {
         const offset = first + index * instruction_len;
         const bits = std.mem.readInt(u64, bytes[offset + 1 ..][0..8], .little);
@@ -71,23 +74,23 @@ pub fn decode(program: *p.Program, bytes: []const u8) p.Status {
                 break :blk .{ .param = @intCast(bits) };
             },
             // Rebuild all jump targets from the validated block structure.
-            @backingInt(Opcode.repeat) => blk: {
-                if (bits != 0 or depth == blocks.len) return .invalid_template;
-                blocks[depth] = @intCast(index);
-                depth += 1;
-                break :blk .{ .repeat = undefined };
-            },
-            @backingInt(Opcode.end) => blk: {
-                if (bits != 0 or depth == 0) return .invalid_template;
-                depth -= 1;
-                const start = blocks[depth];
-                program.instructions[start] = .{ .repeat = @intCast(index + 1) };
-                break :blk .{ .end = start + 1 };
+            @backingInt(Opcode.repeat), @backingInt(Opcode.end), @backingInt(Opcode.control) => blk: {
+                const word: flow.Word = switch (bytes[offset]) {
+                    @backingInt(Opcode.repeat) => if (bits == 0) .times else return .invalid_template,
+                    @backingInt(Opcode.end) => if (bits == 0) .end else return .invalid_template,
+                    else => word: {
+                        const word = std.enums.fromInt(flow.Word, bits) orelse return .invalid_template;
+                        if (word == .times or word == .end) return .invalid_template;
+                        break :word word;
+                    },
+                };
+                const operation = linker.link(&program.instructions, @intCast(index), word) catch return .invalid_template;
+                break :blk .{ .control = operation };
             },
             else => return .invalid_template,
         };
     }
-    if (depth != 0) return .invalid_template;
+    if (linker.depth != 0) return .invalid_template;
     program.count = count;
     program.arity = arity;
     return .ok;

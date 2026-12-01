@@ -1,15 +1,17 @@
 const std = @import("std");
 const builtin = @import("builtin");
+const text = @import("source.zig");
+const flow = @import("flow.zig");
 
 pub const packing = @import("options").packing;
 pub const pack_expressions = packing != .none and builtin.cpu.arch == .wasm32 and
     std.Target.wasm.featureSetHas(builtin.cpu.features, .simd128);
 
-pub const max_source = 64 * 1024;
+pub const max_source = text.max_bytes;
 pub const max_instructions = 4096;
 pub const max_params = 64;
 pub const max_stack = 256;
-pub const max_depth = 16;
+pub const max_depth = flow.max_depth;
 pub const max_repeats = 65536;
 pub const max_work = 1_000_000;
 pub const max_data = 8192;
@@ -41,6 +43,9 @@ pub const Status = enum(u32) {
     missing_seed,
     invalid_template,
     result_limit,
+    boolean,
+    shift_range,
+    exponent_range,
 };
 
 // These ordinals are used by template.zig. Bump its version if they change.
@@ -87,6 +92,26 @@ pub const Word = enum(u8) {
     to_int_nearest_even,
     @".",
     @"f.",
+    @"<",
+    @">",
+    @"<>",
+    @"=",
+    @"and",
+    band,
+    @"or",
+    bor,
+    not,
+    bnot,
+    @"0<>",
+    xor,
+    bxor,
+    @"2*",
+    @"2/",
+    @"<<",
+    @">>",
+    @"**",
+    select,
+    fselect,
 };
 
 const IntegerRounding = enum {
@@ -119,8 +144,7 @@ pub const Instruction = union(enum) {
     int: i64,
     float: f64,
     param: u8,
-    repeat: u16,
-    end: u16,
+    control: flow.Operation,
 };
 
 pub const Pairing = packed struct(u8) {
@@ -150,51 +174,257 @@ pub const Program = struct {
                 else => return .arg_type,
             };
         }
-        var tokens = std.mem.tokenizeAny(u8, source, " \t\r\n");
-        const first = tokens.peek() orelse return .syntax;
-        const rounding: IntegerRounding = if (std.mem.eql(u8, first, "integer_rounding")) blk: {
-            _ = tokens.next();
-            const mode = tokens.next() orelse return .syntax;
-            break :blk std.meta.stringToEnum(IntegerRounding, mode) orelse return .syntax;
-        } else .toward_zero;
-        var blocks: [max_depth]u16 = undefined;
-        var depth: usize = 0;
-        while (tokens.next()) |token| {
-            if (self.count == max_instructions) return .instruction_limit;
-            const instruction: Instruction = if (std.mem.eql(u8, token, "repeat")) blk: {
-                if (depth == blocks.len) return .nesting;
-                blocks[depth] = self.count;
-                depth += 1;
-                break :blk .{ .repeat = undefined };
-            } else if (std.mem.eql(u8, token, "end")) blk: {
-                if (depth == 0) return .syntax;
-                depth -= 1;
-                const start = blocks[depth];
-                self.instructions[start] = .{ .repeat = self.count + 1 };
-                break :blk .{ .end = start + 1 };
-            } else if (token[0] == '$') blk: {
-                const index = decimal(u8, token[1..]) orelse return .syntax;
-                if (index >= self.arity) return .arity;
-                break :blk .{ .param = index };
-            } else if (std.meta.stringToEnum(Word, token)) |word| .{ .word = rounding.resolve(word) } else blk: {
-                if (token.len > 64) return .syntax;
-                var digits = token;
-                if (digits[0] == '-' or digits[0] == '+') digits = digits[1..];
-                if (decimal(u64, digits) != null) {
-                    const n = std.fmt.parseInt(i64, token, 10) catch return .syntax;
-                    break :blk .{ .int = n };
-                }
-                if (!decimalFloat(token)) return .syntax;
-                const f = std.fmt.parseFloat(f64, token) catch return .syntax;
-                if (!std.math.isFinite(f)) return .syntax;
-                break :blk .{ .float = f };
-            };
-            self.instructions[self.count] = instruction;
-            self.count += 1;
-        }
-        return if (depth != 0 or self.count == 0) .syntax else .ok;
+        var lexer: text.Lexer = .{ .input = source };
+        const rounding = readRounding(&lexer) catch return .syntax;
+        var compiler: Compiler = .{ .program = self, .input = source, .rounding = rounding };
+        const plain = compiler.compilePlain(source[lexer.cursor..]);
+        if (plain == .ok) return .ok;
+        // Plain words cannot contain '(' or ':'. Retry only when the source
+        // could contain comments or definitions, including after a full program.
+        if (std.mem.indexOfScalar(u8, source, '(') == null and std.mem.indexOfScalar(u8, source, ':') == null and
+            std.mem.indexOfScalar(u8, source, ';') == null) return plain;
+        return compiler.compileExtended(&lexer);
     }
 };
+
+const rounding_word = "integer_rounding";
+
+fn readRounding(lexer: *text.Lexer) error{Syntax}!IntegerRounding {
+    var lookahead = lexer.*;
+    const first = try lookahead.next() orelse return .toward_zero;
+    const mode = if (std.mem.eql(u8, first, rounding_word)) blk: {
+        // Keep the original prefix spelling accepted by older source programs.
+        const mode = try lookahead.next() orelse return error.Syntax;
+        break :blk std.meta.stringToEnum(IntegerRounding, mode) orelse return error.Syntax;
+    } else blk: {
+        const mode = std.meta.stringToEnum(IntegerRounding, first) orelse return .toward_zero;
+        const next = try lookahead.next() orelse return error.Syntax;
+        if (!std.mem.eql(u8, next, rounding_word)) return error.Syntax;
+        break :blk mode;
+    };
+    lexer.* = lookahead;
+    return mode;
+}
+
+// Each non-alias frame adds at least one instruction to the flattened body.
+var expansion_stack: [max_instructions]text.Range = undefined;
+var expansion_scopes: [max_instructions]u8 = undefined;
+
+const Compiler = struct {
+    program: *Program,
+    input: []const u8,
+    rounding: IntegerRounding,
+    dictionary: text.Dictionary = .{},
+    linker: flow.Linker = .{},
+
+    inline fn compilePlain(self: *Compiler, input: []const u8) Status {
+        var tokens = std.mem.tokenizeAny(u8, input, " \t\r\n");
+        while (tokens.next()) |token| {
+            const status = @call(.always_inline, append, .{ self, token, 0 });
+            if (status != .ok) return status;
+        }
+        return self.finish();
+    }
+
+    noinline fn compileExtended(self: *Compiler, lexer: *text.Lexer) Status {
+        self.program.count = 0;
+        self.linker.depth = 0;
+        while (lexer.next() catch return .syntax) |token| {
+            const status = if (std.mem.eql(u8, token, ":")) self.define(lexer) else self.emit(token);
+            if (status != .ok) return status;
+        }
+        return self.finish();
+    }
+
+    fn finish(self: *const Compiler) Status {
+        return if (self.linker.depth != 0 or self.program.count == 0) .syntax else .ok;
+    }
+
+    fn define(self: *Compiler, lexer: *text.Lexer) Status {
+        if (self.linker.depth != 0) return .syntax;
+        if (self.dictionary.entries.len == 0) self.dictionary = text.Dictionary.index(lexer.*) catch return .syntax;
+        const name = (lexer.next() catch return .syntax) orelse return .syntax;
+        if (wordFor(name) != null or flowWord(name) != null or booleanLiteral(name) != null or
+            std.meta.stringToEnum(IntegerRounding, name) != null or
+            std.mem.eql(u8, name, rounding_word)) return .syntax;
+        const definition = self.dictionary.find(self.input, name) orelse return .syntax;
+        var body = text.Lexer.within(self.input, definition.body);
+        lexer.cursor = @as(usize, definition.body.end) + 1;
+        var size: u16 = 0;
+        var structure: flow.Linker = .{};
+        var single: ?text.Range = null;
+        while (body.next() catch return .syntax) |token| {
+            if (self.dictionary.find(self.input, token)) |entry| {
+                if (entry.instructions == text.Definition.pending) return .syntax;
+                if (entry.instructions == 0) continue;
+                single = if (size == 0) entry.body else null;
+                size = @min(max_instructions + 1, size + entry.instructions);
+                continue;
+            }
+            _ = self.decodeValue(token) catch |err| {
+                if (err == error.Arity) return .arity;
+                const word = flowWord(token) orelse return .syntax;
+                _ = structure.link(null, 0, structure.sourceWord(word, 0)) catch |problem| return compileStatus(problem);
+            };
+            single = if (size == 0) .{ .start = @intCast(body.cursor - token.len), .end = @intCast(body.cursor) } else null;
+            size = @min(max_instructions + 1, size + 1);
+        }
+        if (structure.depth != 0) return .syntax;
+        if (single) |range| definition.body = range;
+        definition.instructions = size;
+        return .ok;
+    }
+
+    fn emit(self: *Compiler, token: []const u8) Status {
+        if (self.dictionary.find(self.input, token)) |definition| {
+            if (definition.instructions == text.Definition.pending) return .syntax;
+            if (definition.instructions == 0) return .ok;
+            if (definition.instructions > max_instructions - self.program.count) return .instruction_limit;
+            return self.expand(definition.body);
+        }
+        return self.append(token, 0);
+    }
+
+    fn expand(self: *Compiler, initial: text.Range) Status {
+        var lexer = text.Lexer.within(self.input, initial);
+        var saved: usize = 0;
+        var scope = self.linker.depth;
+        while (true) {
+            if (lexer.next() catch return .syntax) |token| {
+                if (self.dictionary.find(self.input, token)) |definition| {
+                    if (definition.instructions == 0) continue;
+                    if (saved == expansion_stack.len) return .instruction_limit;
+                    expansion_stack[saved] = .{ .start = @intCast(lexer.cursor), .end = @intCast(lexer.input.len) };
+                    expansion_scopes[saved] = @intCast(scope);
+                    saved += 1;
+                    lexer = text.Lexer.within(self.input, definition.body);
+                    scope = self.linker.depth;
+                } else {
+                    const status = self.append(token, scope);
+                    if (status != .ok) return status;
+                }
+            } else {
+                if (saved == 0) return .ok;
+                saved -= 1;
+                lexer = text.Lexer.within(self.input, expansion_stack[saved]);
+                scope = expansion_scopes[saved];
+            }
+        }
+    }
+
+    fn append(self: *Compiler, token: []const u8, scope: usize) Status {
+        const count = self.program.count;
+        if (count == max_instructions) return .instruction_limit;
+        var instruction = self.decodeValue(token) catch |err| blk: {
+            if (err == error.Arity) return .arity;
+            const word = flowWord(token) orelse return .syntax;
+            const operation = self.linker.link(&self.program.instructions, count, self.linker.sourceWord(word, scope)) catch |problem| return compileStatus(problem);
+            break :blk Instruction{ .control = operation };
+        };
+        if (instruction == .word) instruction.word = optimizeBoolean(instruction.word, self.program.instructions[0..count]);
+        self.program.instructions[count] = instruction;
+        self.program.count += 1;
+        return .ok;
+    }
+
+    inline fn decodeValue(self: *const Compiler, token: []const u8) error{ Syntax, Arity }!Instruction {
+        if (token[0] == '$') {
+            const index = decimal(u8, token[1..]) orelse return error.Syntax;
+            if (index >= self.program.arity) return error.Arity;
+            return .{ .param = index };
+        }
+        if (wordFor(token)) |word| return .{ .word = self.rounding.resolve(word) };
+        if (booleanLiteral(token)) |value| return .{ .int = value };
+        return parseLiteral(token);
+    }
+};
+
+noinline fn parseLiteral(token: []const u8) error{Syntax}!Instruction {
+    if (token.len > 64) return error.Syntax;
+    const digits = if (token[0] == '-' or token[0] == '+') token[1..] else token;
+    if (decimal(u64, digits) != null) return .{ .int = std.fmt.parseInt(i64, token, 10) catch return error.Syntax };
+    if (!decimalFloat(token)) return error.Syntax;
+    const value = std.fmt.parseFloat(f64, token) catch return error.Syntax;
+    if (!std.math.isFinite(value)) return error.Syntax;
+    return .{ .float = value };
+}
+
+fn compileStatus(err: error{ Syntax, Nesting }) Status {
+    return switch (err) {
+        error.Syntax => .syntax,
+        error.Nesting => .nesting,
+    };
+}
+
+fn flowWord(token: []const u8) ?flow.Word {
+    if (token.len == 2) {
+        if (std.mem.eql(u8, token, "??")) return .@"if";
+        if (std.mem.eql(u8, token, "::")) return .@"else";
+        if (std.mem.eql(u8, token, ";;")) return .then;
+    }
+    return std.meta.stringToEnum(flow.Word, token);
+}
+
+fn booleanLiteral(token: []const u8) ?i64 {
+    if (std.mem.eql(u8, token, "true")) return -1;
+    if (std.mem.eql(u8, token, "false")) return 0;
+    return null;
+}
+
+fn optimizeBoolean(word: Word, previous: []const Instruction) Word {
+    const size = previous.len;
+    switch (word) {
+        .not => if (size >= 1 and canonical(previous[size - 1])) return .bnot,
+        .@"and", .@"or", .xor => if (size >= 2) {
+            const first = previous[size - 2];
+            const second = previous[size - 1];
+            // A comparison or a checked logical operation leaves a canonical
+            // flag after a successful run. The next dup supplies it twice.
+            const duplicated = second == .word and second.word == .dup and canonical(first);
+            const literals = first == .int and canonical(first) and second == .int and canonical(second);
+            if (duplicated or literals) return switch (word) {
+                .@"and" => .band,
+                .@"or" => .bor,
+                .xor => .bxor,
+                else => unreachable,
+            };
+        },
+        else => {},
+    }
+    return word;
+}
+
+fn canonical(instruction: Instruction) bool {
+    return switch (instruction) {
+        .int => |value| value == 0 or value == -1,
+        .word => |word| switch (word) {
+            .@"<", .@">", .@"<>", .@"=", .@"0<>", .@"and", .@"or", .xor, .not => true,
+            else => false,
+        },
+        else => false,
+    };
+}
+
+inline fn wordFor(token: []const u8) ?Word {
+    if (std.meta.stringToEnum(Word, token)) |word| return word;
+    if (token.len == 1) return switch (token[0]) {
+        '+' => .add,
+        '-' => .sub,
+        '*' => .mul,
+        '/' => .div,
+        '&' => .band,
+        '|' => .bor,
+        '!' => .bnot,
+        '^' => .bxor,
+        else => null,
+    };
+    const aliases = std.StaticStringMap(Word).initComptime(.{
+        .{ "!=", .@"<>" }, .{ "&&", .@"and" }, .{ "||", .@"or" },
+        .{ "!!", .not },   .{ "0=", .not },    .{ "0!=", .@"0<>" },
+        .{ "^^", .xor },
+    });
+    return aliases.get(token);
+}
 
 fn decimal(comptime T: type, digits: []const u8) ?T {
     if (digits.len == 0) return null;

@@ -163,5 +163,5 @@ portability investigation, oracle mapping and real exported-module tests.
 - [Zig 0.17.1 distribution](https://ziglang.org/download/)
 - [MPFR manual](https://www.mpfr.org/mpfr-current/mpfr.html)
 
-See [batching-proposal.md](batching-proposal.md) for proposed extensions. Its
-type, resource, matrix, generator and reusable-program choices remain open.
+See the [batching runtime reference](batch-runtime.md) for the program syntax,
+typed parameters, matrices, deterministic random streams, and worker templates.

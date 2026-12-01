@@ -2,7 +2,7 @@ const names = [
   'ok', 'input_limit', 'syntax', 'nesting', 'instruction_limit', 'storage_full',
   'invalid_handle', 'arity', 'arg_type', 'not_bound', 'underflow', 'overflow',
   'divide_zero', 'conversion', 'loop_limit', 'work_limit', 'final_shape', 'matrix_bounds',
-  'missing_seed', 'invalid_template', 'result_limit',
+  'missing_seed', 'invalid_template', 'result_limit', 'boolean', 'shift_range', 'exponent_range',
 ];
 
 export class BatchError extends Error {

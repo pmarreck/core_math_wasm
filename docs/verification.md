@@ -49,5 +49,5 @@ status are recorded separately in [boundary-benchmark.md](boundary-benchmark.md)
 This numerical evidence does not exhaust the binary32 input domain, qualify all 193
 upstream declarations, promise directed rounding/NaN payloads/C exceptions, or
 establish batching speedups. Follow [scalar-contract.md](scalar-contract.md) for
-the supported surface and [batching-proposal.md](batching-proposal.md) for the
-unimplemented extension contracts and measurement dependencies.
+the supported scalar surface and the [batching runtime reference](batch-runtime.md)
+for compiled programs, execution limits, and worker template behavior.

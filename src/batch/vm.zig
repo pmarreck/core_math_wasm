@@ -4,6 +4,7 @@ const matrix = @import("matrix.zig");
 const random = @import("random.zig");
 const rounding = @import("rounding.zig");
 const packing = @import("packing.zig");
+const integer = @import("integer.zig");
 
 extern fn cr_sinf(f32) f32;
 extern fn cr_cosf(f32) f32;
@@ -70,9 +71,20 @@ pub fn evaluate(
     return execute(false, program, args, &vm);
 }
 
+const Loop = struct {
+    remaining: u32 = p.max_repeats,
+    index: i64 = 0,
+    limit: i64 = 0,
+
+    fn again(self: *Loop) bool {
+        self.remaining -= 1;
+        return self.remaining != 0;
+    }
+};
+
 fn execute(comptime use_packing: bool, program: *const p.Program, args: []const p.Value, vm: *Machine) p.Status {
     var ip: usize = 0;
-    var frames: [p.max_depth]u32 = undefined;
+    var frames: [p.max_depth]Loop = undefined;
     var depth: usize = 0;
     forLoop: while (ip < program.count) {
         if (comptime use_packing) {
@@ -84,8 +96,7 @@ fn execute(comptime use_packing: bool, program: *const p.Program, args: []const 
             if (length != 0 and vm.nf + pair.peak <= p.max_stack and
                 vm.results.cells.len - vm.results.count >= 2 and vm.charge(cost))
             {
-                const lanes = packing.evaluate(program.instructions[ip..][0 .. length - 1],
-                    program.instructions[ip + length ..][0 .. length - 1], args);
+                const lanes = packing.evaluate(program.instructions[ip..][0 .. length - 1], program.instructions[ip + length ..][0 .. length - 1], args);
                 _ = vm.results.emit(.float, @bitCast(lanes[0]));
                 _ = vm.results.emit(.float, @bitCast(lanes[1]));
                 ip += 2 * length;
@@ -112,20 +123,85 @@ fn execute(comptime use_packing: bool, program: *const p.Program, args: []const 
                 const status = vm.word(word);
                 if (status != .ok) return status;
             },
-            .repeat => |after| {
-                if (vm.ni == 0) return .underflow;
-                const n = vm.popInt();
-                if (n < 0 or n > p.max_repeats) return .loop_limit;
-                if (n == 0) {
-                    ip = after;
-                    continue :forLoop;
-                }
-                frames[depth] = @intCast(n);
-                depth += 1;
-            },
-            .end => |body| {
-                frames[depth - 1] -= 1;
-                if (frames[depth - 1] != 0) ip = body else depth -= 1;
+            .control => |op| switch (op.word) {
+                .times => {
+                    if (vm.ni == 0) return .underflow;
+                    const n = vm.popInt();
+                    if (n < 0 or n > p.max_repeats) return .loop_limit;
+                    if (n == 0) {
+                        ip = op.target;
+                        continue :forLoop;
+                    }
+                    frames[depth] = .{ .remaining = @intCast(n) };
+                    depth += 1;
+                },
+                .end => if (frames[depth - 1].again()) {
+                    ip = op.target;
+                } else {
+                    depth -= 1;
+                },
+                .@"if" => {
+                    if (vm.ni == 0) return .underflow;
+                    if (vm.popInt() == 0) ip = op.target;
+                },
+                .@"else", .repeat => ip = op.target,
+                .then => {},
+                .begin => {
+                    frames[depth] = .{};
+                    depth += 1;
+                },
+                .until => {
+                    if (vm.ni == 0) return .underflow;
+                    if (vm.popInt() != 0) {
+                        depth -= 1;
+                    } else {
+                        if (!frames[depth - 1].again()) return .loop_limit;
+                        ip = op.target;
+                    }
+                },
+                .@"while" => {
+                    if (vm.ni == 0) return .underflow;
+                    if (vm.popInt() == 0) {
+                        depth -= 1;
+                        ip = op.target;
+                    } else {
+                        const frame = &frames[depth - 1];
+                        if (frame.remaining == 0) return .loop_limit;
+                        frame.remaining -= 1;
+                    }
+                },
+                .do => {
+                    if (vm.ni < 2) return .underflow;
+                    const start = vm.popInt();
+                    frames[depth] = .{ .index = start, .limit = vm.popInt() };
+                    depth += 1;
+                },
+                .loop, .@"+loop" => {
+                    const frame = &frames[depth - 1];
+                    const done = if (op.word == .loop) done: {
+                        frame.index +%= 1;
+                        break :done frame.index == frame.limit;
+                    } else done: {
+                        if (vm.ni == 0) return .underflow;
+                        const step = vm.popInt();
+                        if (step == 0) return .loop_limit;
+                        // Bias the limit to the signed boundary. Signed overflow
+                        // then detects crossing it in either direction.
+                        const biased = (frame.index -% frame.limit) ^ std.math.minInt(i64);
+                        frame.index +%= step;
+                        break :done @addWithOverflow(biased, step)[1] != 0;
+                    };
+                    if (done) {
+                        depth -= 1;
+                    } else {
+                        if (!frame.again()) return .loop_limit;
+                        ip = op.target;
+                    }
+                },
+                .i => {
+                    const status = vm.push(.{ .int = frames[depth - 1 - op.target].index });
+                    if (status != .ok) return status;
+                },
             },
         }
     }
@@ -208,6 +284,32 @@ const Machine = struct {
                 if (b == 0) return .divide_zero;
                 if (a.* == std.math.minInt(i64) and b == -1) return .overflow;
                 a.* = if (op == .div) @divTrunc(a.*, b) else rounding.divide(a.*, b, op);
+            },
+            .@"<", .@">", .@"<>", .@"=", .@"and", .band, .@"or", .bor, .xor, .bxor, .@"<<", .@">>", .@"**" => {
+                if (self.ni < 2) return .underflow;
+                const b = self.popInt();
+                const a = &self.ints[self.ni - 1];
+                a.* = integer.binary(op, a.*, b, &self.remaining) catch |err| return integer.status(err);
+            },
+            .not, .bnot, .@"0<>", .@"2*", .@"2/" => {
+                if (self.ni == 0) return .underflow;
+                const a = &self.ints[self.ni - 1];
+                a.* = integer.unary(op, a.*) catch |err| return integer.status(err);
+            },
+            .select => {
+                if (self.ni < 3) return .underflow;
+                const flag = self.popInt();
+                const no = self.popInt();
+                const yes = &self.ints[self.ni - 1];
+                yes.* = if (flag != 0) yes.* else no;
+            },
+            .fselect => {
+                if (self.ni == 0 or self.nf < 2) return .underflow;
+                const flag = self.popInt();
+                self.nf -= 1;
+                const no = self.floats[self.nf];
+                const yes = &self.floats[self.nf - 1];
+                yes.* = if (flag != 0) yes.* else no;
             },
             .dup, .drop, .swap => {
                 if (self.ni < (if (op == .swap) @as(usize, 2) else 1)) return .underflow;

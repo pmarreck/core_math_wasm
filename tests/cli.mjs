@@ -42,7 +42,12 @@ success(['--about'], /^core-math-wasm \d+\.\d+\.\d+ — .+; PF=linux-amd64 BUILD
 success(['-V'], /^\d+\.\d+\.\d+\n$/);
 success(['0 {0} repeat {1} add end .', '7', '-9'], '-63\n');
 success(['{1} {0} sub . 2.5 f.', '12', '31'], '19\n2.5\n');
-success(['integer_rounding nearest_even {0} {1} div .', '-7', '2'], '-4\n');
+success(['nearest_even integer_rounding {0} {1} div .', '-7', '2'], '-4\n');
+success(['{0} {1} > ?? {0} :: {1} ;; .', '3', '8'], '8\n');
+success(['5 1 do i 2* . 2 +loop'], '2\n6\n');
+success(['-', '3', '2'], '9\n4\n', ':sq ( any comment, with {} and $63 ) dup *;\r\n{}(adjacent)sq .\t{} sq .');
+success(['--show-program', '( {} {63} $63 ) {} .', '5'], '5\n', undefined,
+  /^core-math-wasm: program "\( \{\} \{63\} \$63 \) \$0 \."\ncore-math-wasm: argument types \[i64\]\n$/);
 success(['--', '{} {} fadd f.', '-0.125', '1e0'], '0.875\n');
 success(['-', '-9223372036854775808', '--json'],
   '{"values":[{"kind":"i64","value":"-9223372036854775808"},{"kind":"f64","value":2.5}],"output":[]}\n',
@@ -60,6 +65,8 @@ success(['--show-program', '{0} . {} to_float f.', '7'], '7\n7\n', undefined,
   /^core-math-wasm: program "\$0 \. \$0 to_float f\."\ncore-math-wasm: argument types \[i64\]\n$/);
 failure(['{1}', '7'], 2, /program needs argument \$1 \(position 2 after PROGRAM\), but received 1/);
 failure(['65537 repeat end 1'], 1, /loop_limit: repeat expects an i64 count from 0 to 65,536/);
+failure(['1 . 8 true && .'], 1, /boolean: expected a canonical Boolean/);
+failure(['true if 1 then .'], 1, /Every if needs else and then/);
 failure(['prng_triangular'], 1, /final_shape: both stacks must finish empty.*f\. to emit a float/);
 failure(['csprng f.'], 1, /missing_seed: a CSPRNG word needs --secure-seed FILE \(32 bytes\)/);
 for (const [option, expected] of [

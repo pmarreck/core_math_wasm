@@ -5,10 +5,12 @@ import {pathToFileURL} from 'node:url';
 const help = `Usage: core-math-wasm [OPTIONS] 'PROGRAM' [ARG ...]
        core-math-wasm [OPTIONS] - [ARG ...]
 
-Run a bounded Forth-like CORE-MATH program. Separate instructions with spaces.
+Run a bounded Forth-like CORE-MATH program. Use spaces, tabs, or line breaks.
 Use {0}, {1}, ... to select zero-based arguments, or {} for successive arguments.
 Integers are signed i64. A decimal point or exponent selects f64.
-Start with integer_rounding nearest_even to round integer results to even on ties.
+Start with nearest_even integer_rounding to round integer results to even on ties.
+Define inline words with : name ... ; and add comments in parentheses.
+Use if ... else ... then (or ?? ... :: ... ;;) to branch on an integer flag.
 Use . to emit an i64 and f. to emit an f64. Finish with both stacks empty.
 Use - as PROGRAM to read the program from stdin.
 
@@ -16,7 +18,7 @@ Use - as PROGRAM to read the program from stdin.
       --about               Show version, description, platform, and build
   -V, --version             Show the release version
       --json                Write emitted values and matrix output as JSON
-      --show-program        Print the expanded program and argument types to stderr
+      --show-program        Print the program with CLI placeholders resolved and argument types to stderr
       --data FILE           Read a JSON array of f64 inputs, or - for stdin
       --seed N              Set the unsigned 64-bit PRNG seed (0 when omitted)
       --stream N            Set the unsigned 64-bit random stream (default 0)
@@ -94,9 +96,11 @@ function u64(token, option) {
   throw new UsageError(`${option} expects an unsigned 64-bit integer, got ${JSON.stringify(token)}`);
 }
 
+const sourceTokens = /\([^)]*(?:\)|$)|[^ \t\r\n():;]+/gu;
+
 function sourceFor(source) {
   let next = 0;
-  return source.replace(/[^\t\r\n ]+/gu, token => {
+  return source.replace(sourceTokens, token => {
     if (token === '{}') return `$${next++}`;
     const match = /^\{([0-9]+)\}$/u.exec(token);
     return match ? `$${match[1]}` : token;
@@ -104,7 +108,10 @@ function sourceFor(source) {
 }
 
 function checkParameters(source, count) {
-  for (const [, parameter] of source.matchAll(/(?:^|[ \t\r\n])\$([0-9]+)(?=$|[ \t\r\n])/gu)) {
+  for (const [token] of source.matchAll(sourceTokens)) {
+    const match = /^\$([0-9]+)$/u.exec(token);
+    if (!match) continue;
+    const [, parameter] = match;
     const index = Number(parameter);
     if (index > 63) throw new UsageError(`parameter $${parameter} is outside the range $0–$63`);
     if (index >= count) {
@@ -146,19 +153,22 @@ function jsonCell(value) {
 }
 
 const guestHints = {
-  syntax:'check the program tokens and repeat/end pairs',
-  nesting:'a program can nest at most 16 repeat blocks',
-  instruction_limit:'a program can compile at most 4,096 instructions',
+  syntax:'check words, comments, definitions, and control blocks. Every if needs else and then',
+  nesting:'a program can nest at most 16 control blocks',
+  instruction_limit:'a program can compile at most 4,096 instructions after expanding definitions',
   underflow:'a word needed more operands on its stack. Use i64 arguments such as 5 for integer words and f64 arguments such as 5.0 for float words',
   overflow:'an integer operation or a 256-cell stack exceeded its capacity',
   divide_zero:'an integer divisor was zero',
   conversion:'to_int requires a finite value in the signed 64-bit range',
-  loop_limit:'repeat expects an i64 count from 0 to 65,536',
+  loop_limit:'repeat expects an i64 count from 0 to 65,536. Loops cap at 65,536 iterations and +loop needs a nonzero step',
   work_limit:'the program exhausted its 1,000,000-unit work budget',
   final_shape:'both stacks must finish empty. Use . to emit an integer, f. to emit a float, or drop/fdrop to discard values',
   matrix_bounds:'check the matrix dimensions, offsets and --data input length',
   missing_seed:'a CSPRNG word needs --secure-seed FILE (32 bytes), or --secure-seed - to read from stdin',
   result_limit:'the program tried to emit more than 65,536 values',
+  boolean:'expected a canonical Boolean (false is 0 and true is -1). Use 0<> to normalize an integer',
+  shift_range:'a shift count must be from 0 to 63',
+  exponent_range:'** expects a nonnegative i64 exponent',
 };
 
 async function main(product, version, argv) {

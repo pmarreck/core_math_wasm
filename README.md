@@ -49,14 +49,44 @@ valid `UNBASELINED` observations, which return exit status 3. See the
 # {"values":[{"kind":"i64","value":"2"},{"kind":"f64","value":3.75}],"output":[]}
 ```
 
-Quote the space-separated program. `{0}`, `{1}`, and so on select zero-based
-arguments, and successive `{}` tokens take arguments starting at zero. Bare
+Quote the program. Separate words with spaces, tabs, or line breaks. `{0}`,
+`{1}`, and so on select zero-based arguments, and successive `{}` tokens
+take arguments starting at zero. Bare
 integer arguments select `i64`, and arguments with a decimal point or exponent
 select `f64`. `div` uses the integer stack and truncates toward zero. `fdiv`
 uses the float stack, and `to_float` explicitly moves an integer there. Add
-`integer_rounding nearest_even` to the program to opt into bankers' rounding
+`nearest_even integer_rounding` at the start to opt into bankers' rounding
 for `div` and `to_int`.
 [Division examples for the CLI and ABI](docs/batch-runtime.md#division-in-the-cli-and-abi)
+
+Use `: name ... ;` to define shorthand for a sequence of words. The compiler
+expands the definitions wherever you use them. Parentheses hold free-form
+comments, including stack effects such as `( n -- n-squared )`.
+
+```sh
+./bin/linux-amd64/core-math-wasm '
+  : square ( n -- n-squared ) dup * ;
+  : sum-of-squares ( a b -- a²+b² ) square swap square + ;
+  ( Squared distance from the origin. )
+  {0} {1} sum-of-squares .
+' 3 4
+# 25
+```
+
+See the [program-writing reference](docs/batch-runtime.md#language) for
+definition rules, comments, and the supported words.
+
+Compare two integers and emit the larger one. `??`, `::`, and `;;` stand for
+`if`, `else`, and `then`.
+
+```sh
+./bin/linux-amd64/core-math-wasm '{0} {1} > ?? {0} :: {1} ;; .' 3 8
+# 8
+```
+
+Comparisons push `-1` for true and `0` for false. The language also supports
+bitwise operations, checked shifts and powers, and bounded loops.
+[Boolean and control-flow reference](docs/batch-runtime.md#booleans-bitwise-words-and-integer-powers)
 
 Use `.` to emit an integer result and `f.` to emit a float. A program can emit
 up to 65,536 values and must finish with both stacks empty. The CLI prints
@@ -67,8 +97,8 @@ accepts a JSON number array, and `-` reads from stdin in place of a filename
 or the program. Run `--help` for seeded random inputs and `--about` for the
 platform and build revision.
 
-Use `--show-program` to inspect the expanded program and inferred argument
-types on stderr. Result output stays on stdout.
+Use `--show-program` to inspect the program with placeholders resolved and
+the inferred argument types on stderr. Result output stays on stdout.
 
 ```sh
 ./bin/linux-amd64/core-math-wasm --show-program '{0} {1} fdiv f.' 5.0 2.0
