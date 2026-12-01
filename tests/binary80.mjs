@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {spawnSync} from 'node:child_process';
+import {spawn,spawnSync} from 'node:child_process';
+import {createInterface} from 'node:readline';
 import {loadProduct} from '../integration/product.mjs';
 
 const [mode,upstream,oracle,native,...roots] = process.argv.slice(2);
@@ -48,17 +49,50 @@ const operations=[
   {name:'exp',arity:1,sample:2862,full:322534},
   {name:'exp2',arity:1,sample:2912,full:373396},
   {name:'log2',arity:1,sample:2739,full:195981},
+  {name:'pow',arity:2,sample:5846,full:3548437},
 ];
 const operands=values=>values.flatMap(value=>[value&mask,value>>64n]);
 const hex=bits=>bits.toString(16).padStart(20,'0');
 
-for (const operation of operations) {
-  const {name,arity}=operation;
-  const symbol='cr_'+name+'l';
-  const corpus=join(upstream,'src/binary80',name,name+'l.wc');
-  const vectors=run(oracle,[name,mode,corpus]);
-  const rows=vectors.toString().trimEnd().split('\n').map(line=>line.split(' ').map(bits=>BigInt('0x'+bits)));
-  assert.equal(rows.length,operation[mode],symbol+' coverage');
+const decode=line=>line.split(' ').map(bits=>BigInt('0x'+bits));
+
+async function* readOracle(name,corpus) {
+  const args=[name,mode,corpus];
+  if (name !== 'pow' || mode === 'sample') {
+    yield run(oracle,args).toString().trimEnd().split('\n').map(decode);
+    return;
+  }
+  // Stream the large binary80 power corpus in bounded chunks.
+  const child=spawn(oracle,args,{stdio:['ignore','pipe','inherit']});
+  const exit=new Promise(resolve=>{
+    child.once('error',error=>resolve({error}));
+    child.once('close',(status,signal)=>resolve({status,signal}));
+  });
+  const lines=createInterface({input:child.stdout,crlfDelay:Infinity});
+  let rows=[];
+  let finished=false;
+  try {
+    for await (const line of lines) {
+      rows.push(decode(line));
+      if (rows.length===65536) {
+        yield rows;
+        rows=[];
+      }
+    }
+    if (rows.length) yield rows;
+    finished=true;
+  } finally {
+    lines.close();
+    child.stdout.destroy();
+    const result=await exit;
+    if (finished) {
+      assert.ifError(result.error);
+      assert.equal(result.status,0,'binary80 oracle exit '+result.signal);
+    }
+  }
+}
+
+function nativeRows(symbol,arity,rows) {
   const input=Buffer.alloc(rows.length*arity*16);
   for (const [i,row] of rows.entries()) {
     assert.equal(row.length,arity+1,symbol+' row shape');
@@ -67,27 +101,54 @@ for (const operation of operations) {
   }
   const bytes=run(native,['nearest_even',symbol],{input});
   assert.equal(bytes.length,rows.length*16);
-  const reference=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  return new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+}
+
+for (const operation of operations) {
+  const {name,arity}=operation;
+  const symbol='cr_'+name+'l';
+  const corpus=join(upstream,'src/binary80',name,name+'l.wc');
   const nativeWitnessesSeen=new Set();
   let nativeDifferences=0;
-  for (const [i,row] of rows.entries()) {
-    const wanted=row[arity], args=operands(row.slice(0,arity));
-    const nativeBits=read(reference,16*i);
-    const witness=name === 'atan2' ? hex(row[0])+':'+hex(row[1]) : undefined;
-    if (witness && Object.hasOwn(nativeAngleWitnesses,witness)) {
-      const [pinned,correct]=nativeAngleWitnesses[witness];
-      assert.equal(hex(nativeBits),pinned,symbol+' pinned rounding witness');
-      assert.equal(hex(wanted),correct,symbol+' MPFR rounding witness');
-      nativeWitnessesSeen.add(witness);
-      nativeDifferences++;
-    } else {
-      compare(name,nativeBits,row[0],wanted,()=>symbol+' native row '+i);
+  let count=0;
+  for await (const rows of readOracle(name,corpus)) {
+    const reference=nativeRows(symbol,arity,rows);
+    for (const [i,row] of rows.entries()) {
+      const wanted=row[arity], args=operands(row.slice(0,arity));
+      const rowNumber=count+i;
+      const nativeBits=read(reference,16*i);
+      const witness=name === 'atan2' ? hex(row[0])+':'+hex(row[1]) : undefined;
+      if (witness && Object.hasOwn(nativeAngleWitnesses,witness)) {
+        const [pinned,correct]=nativeAngleWitnesses[witness];
+        assert.equal(hex(nativeBits),pinned,symbol+' pinned rounding witness');
+        assert.equal(hex(wanted),correct,symbol+' MPFR rounding witness');
+        nativeWitnessesSeen.add(witness);
+        nativeDifferences++;
+      } else {
+        compare(name,nativeBits,row[0],wanted,()=>symbol+' native row '+rowNumber);
+      }
+      for (const [j,{wasm,offset,output}] of products.entries()) {
+        wasm[symbol](...args,offset);
+        compare(name,read(output,0),row[0],wanted,()=>symbol+' Wasm profile '+j+' row '+rowNumber);
+      }
     }
-    for (const [j,{wasm,offset,output}] of products.entries()) {
-      wasm[symbol](...args,offset);
-      compare(name,read(output,0),row[0],wanted,()=>symbol+' Wasm profile '+j+' row '+i);
+    for (const batch of batches) {
+      const parameters=Array.from({length:arity},(_,i)=>'$'+i).join(' ');
+      const handle=batch.compile('b80 stacktypes '+parameters+' '+name+' f.',Array(arity).fill('b80'));
+      for (const [i,row] of rows.entries()) {
+        if (i >= (arity === 2 ? 324 : 18) && i%53) continue;
+        batch.bind(handle,row.slice(0,arity).map(bits=>({kind:'b80',bits})));
+        const outputs=batch.run();
+        assert.equal(outputs.length,1);
+        const [output]=outputs;
+        assert.equal(output.kind,'b80');
+        compare(name,output.bits,row[0],row[arity],()=>symbol+' batch row '+i);
+      }
+      batch.release(handle);
     }
+    count+=rows.length;
   }
+  assert.equal(count,operation[mode],symbol+' coverage');
   if (name === 'atan2') {
     if (mode === 'full') {
       assert.equal(nativeDifferences,25);
@@ -104,22 +165,8 @@ for (const operation of operations) {
       }
     }
   }
-  for (const batch of batches) {
-    const parameters=Array.from({length:arity},(_,i)=>'$'+i).join(' ');
-    const handle=batch.compile('b80 stacktypes '+parameters+' '+name+' f.',Array(arity).fill('b80'));
-    for (const [i,row] of rows.entries()) {
-      if (i >= (arity === 2 ? 324 : 18) && i%53) continue;
-      batch.bind(handle,row.slice(0,arity).map(bits=>({kind:'b80',bits})));
-      const outputs=batch.run();
-      assert.equal(outputs.length,1);
-      const [output]=outputs;
-      assert.equal(output.kind,'b80');
-      compare(name,output.bits,row[0],row[arity],()=>symbol+' batch row '+i);
-    }
-    batch.release(handle);
-  }
   const referenceLabel=nativeDifferences > 0
     ? 'MPFR ('+nativeDifferences+' pinned native rounding differences)'
     : 'pinned native C and MPFR';
-  console.log(symbol+' matched '+referenceLabel+' on '+rows.length+' inputs across '+products.length+' Wasm builds');
+  console.log(symbol+' matched '+referenceLabel+' on '+count+' inputs across '+products.length+' Wasm builds');
 }

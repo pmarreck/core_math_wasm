@@ -166,7 +166,7 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | `erf` | Float `x → result` at the selected b16, bf16, f32, or f64 precision |
 | `erfc exp2m1 exp10m1 log2p1 log10p1` | Float `x → result` at the selected b16, bf16, f32, or f64 precision |
 | `lgamma tgamma` | Float `x → result` at b16, bf16, f32, or f64 precision. `lgamma` returns the log of absolute gamma |
-| `pow` | Float `base exponent → result` at the selected b16, bf16, f32, or f64 precision. An uncertified f64 result on finite valid input returns `unresolved_rounding` |
+| `pow` | Float `base exponent → result` at the selected b16, bf16, f32, f64, or b80 precision. An uncertified f64 or b80 result on finite valid input returns `unresolved_rounding` |
 | `compound` | Float `x y → (1 + x)^y` at b16, bf16, or f32 precision. An uncertified f32 result on finite valid input returns `unresolved_rounding` |
 | `sincos` | Float `( radians -- cosine sine )` at b16, bf16, f32, or f64 precision |
 | `atan2` | Float `y x → radians` at b16, bf16, f32, f64, b80, or b128 precision |

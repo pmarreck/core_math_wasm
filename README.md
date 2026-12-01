@@ -199,6 +199,7 @@ from `/dev/urandom`. See [the RNG words and curves](docs/batch-runtime.md#seeded
 ```
 
 The import-free scalar module uses pinned upstream C sources and Zig 0.17.1.
+It covers all 193 kernels at the pinned CORE-MATH revision.
 It exports all 42 binary32 and all 41 binary64 kernels in the pinned
 CORE-MATH revision, including paired sine and cosine, the gamma family,
 and angles scaled by π. The module
@@ -238,14 +239,20 @@ and trigonometry. The CLI emits full IEEE encodings for exact transport.
 # 0x40008000000000000000000000000000
 ```
 
-The binary80 stack exposes roots, Euclidean magnitude, quadrant angles,
-natural and base-two exponentials, and base-two logarithm. The input
-below encodes 16 and the output encodes 0.25.
+The binary80 stack supports all eight pinned binary80 kernels, including
+roots, Euclidean magnitude, quadrant angles, exponentials, base-two logarithm,
+and power. This program computes 120 periods of growth at 3.125% and emits
+the exact binary80 result encoding.
 
 ```sh
-./bin/linux-amd64/core-math-wasm 'b80 stacktypes {} rsqrt f.' 0x40038000000000000000
-# 0x3ffd8000000000000000
+./bin/linux-amd64/core-math-wasm 'b80 stacktypes {} {} pow f.' 1.03125 120.0
+# 0x4004a098a34fdbd590ed
 ```
+
+On a warmed single thread, binary80 compound growth took 933 ns per result
+in Wasm versus 3,917 ns in exact JavaScript BigInt on Linux x86-64, and
+485 ns versus 1,094 ns on Apple M4 Max. Both implementations produced the
+same binary80 bits. [Workload and correctness evidence](docs/scalar-contract.md#binary80-power).
 
 This program
 emits the square root of 4 and cosine of 0 as binary16 encodings.

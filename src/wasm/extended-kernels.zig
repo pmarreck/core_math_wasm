@@ -5,6 +5,7 @@ extern fn cr_exp2l(mantissa: u64, sign_exponent: u64, out: *[2]u64) void;
 extern fn cr_log2l(mantissa: u64, sign_exponent: u64, out: *[2]u64) void;
 extern fn cr_hypotl(x_low: u64, x_high: u64, y_low: u64, y_high: u64, out: *[2]u64) void;
 extern fn cr_atan2l(y_low: u64, y_high: u64, x_low: u64, x_high: u64, out: *[2]u64) void;
+extern fn cr_powl(x_low: u64, x_high: u64, y_low: u64, y_high: u64, out: *[2]u64) void;
 
 comptime {
     _ = @import("extended-angle.zig");
@@ -61,4 +62,8 @@ pub fn hypot(x: f80, y: f80) f80 {
 
 pub fn atan2(y: f80, x: f80) f80 {
     return binary(cr_atan2l, y, x);
+}
+
+pub fn pow(base: f80, exponent: f80) f80 {
+    return binary(cr_powl, base, exponent);
 }

@@ -243,16 +243,18 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                         kernels.binary(Float, .hypot, x.*, y);
                 },
                 .pow => {
-                    if (is_wide) return .arg_type;
+                    if (Float == f128) return .arg_type;
                     if (self.nf < 2) return .underflow;
                     self.nf -= 1;
                     const exponent = self.floats[self.nf];
                     const base = &self.floats[self.nf - 1];
-                    const result = if (Float == u16)
+                    const result = if (Float == f80)
+                        extended_kernels.pow(base.*, exponent)
+                    else if (Float == u16)
                         kernels.binaryShort(self.short_format, .pow, base.*, exponent)
                     else
                         kernels.binary(Float, .pow, base.*, exponent);
-                    if (Float == f64 and std.math.isNan(result)) {
+                    if ((Float == f64 or Float == f80) and std.math.isNan(result)) {
                         @branchHint(.unlikely);
                         if (std.math.isFinite(base.*) and std.math.isFinite(exponent) and
                             (base.* >= 0 or @trunc(exponent) == exponent)) return .unresolved_rounding;

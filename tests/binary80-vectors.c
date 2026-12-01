@@ -37,7 +37,7 @@ static int signaling(Binary80 x) {
 static void emit(Binary80 x, Binary80 y) {
   mpfr_set_ld(left,x.value,MPFR_RNDN);
   int inexact=0;
-  if (binary == mpfr_hypot && (signaling(x) || signaling(y))) {
+  if ((binary == mpfr_hypot || binary == mpfr_pow) && (signaling(x) || signaling(y))) {
     mpfr_set_nan(output);
   } else if (binary) {
     mpfr_set_ld(right,y.value,MPFR_RNDN);
@@ -85,6 +85,7 @@ int main(int argc,char **argv) {
   else if (!strcmp(argv[1],"log2")) unary=mpfr_log2;
   else if (!strcmp(argv[1],"hypot")) binary=mpfr_hypot;
   else if (!strcmp(argv[1],"atan2")) binary=mpfr_atan2;
+  else if (!strcmp(argv[1],"pow")) binary=mpfr_pow;
   else return 2;
   const int full=!strcmp(argv[2],"full");
   FILE *f=fopen(argv[3],"r");

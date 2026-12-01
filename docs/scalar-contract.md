@@ -55,6 +55,7 @@ entry point or initialization call. Exported scalar functions are:
 | `cr_atan2l` | Binary80 `y` and `x` as significand and sign/exponent i64 limbs, i32 result address | Writes one binary80 encoding | CORE-MATH binary80 quadrant angle |
 | `cr_expl` | i64 significand, i64 sign and exponent, i32 result address | Writes one binary80 encoding | CORE-MATH binary80 natural exponential |
 | `cr_exp2l`, `cr_log2l` | i64 significand, i64 sign and exponent, i32 result address | Writes one binary80 encoding | CORE-MATH binary80 base-two exponential and logarithm |
+| `cr_powl` | Binary80 base and exponent as significand and sign/exponent i64 limbs, i32 result address | Writes one binary80 encoding | CORE-MATH binary80 power |
 | `cm_binary80_buffer` | none | i32 | Address of an aligned 16-byte binary80 result cell |
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
 | `cm_fma64` | f64, f64, f64 | f64 | Zig compiler-rt support primitive |
@@ -586,11 +587,10 @@ native C on 9,010 and 301,887 inputs.
 
 ## Full library coverage
 
-The goal is to expose and qualify every one of the 193 declarations discovered
-at the pinned upstream revision. The packaged inventory records the status of
-each function's input and output counts and whether it is selected. This
-increment selects 192 declarations, covering every binary16, bfloat16,
-binary32, binary64, and binary128 kernel plus seven binary80 kernels.
+The default module exposes all 193 declarations discovered at the pinned
+upstream revision. The packaged inventory records each function's input and
+output counts. The suite checks every declaration against the package manifest.
+Numerical evidence is documented by precision and kernel below.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
@@ -598,7 +598,7 @@ binary32, binary64, and binary128 kernel plus seven binary80 kernels.
 | bfloat16 | 43 | 43 |
 | binary32 | 42 | 42 |
 | binary64 | 41 | 41 |
-| binary80 | 8 | 7 |
+| binary80 | 8 | 8 |
 | binary128 | 16 | 16 |
 
 Use scalar WebAssembly parameters where they preserve the upstream type and
@@ -866,6 +866,28 @@ The exponential comparison uses inputs with magnitudes in `[0.5, 1)`
 and includes JS narrowing in the unguarded column. The logarithm uses
 inputs in `[1, 2)` and narrows in Wasm for all paths.
 
+### Binary80 power
+
+`cr_powl` accepts an exact binary80 base and exponent in the scalar limb ABI.
+In a program, `b80 stacktypes` selects this precision for `pow`. The port uses
+CORE-MATH's double-precision fast path and wide integer accurate path. For
+finite inputs within the domain, failure to certify rounding returns a quiet
+NaN from the scalar ABI and `unresolved_rounding` from a program. A negative
+base with a noninteger exponent produces a domain NaN.
+
+All 3,548,437 replay cases matched MPFR and the pinned native C across six
+packaged Wasm builds, including the full upstream worst-case corpus.
+
+The single-thread Node benchmark computes compound growth for 4,096 binary80
+bases in `[1, 1.03125)` and integer periods from 1 to 120. Both paths produce
+the same binary80 encodings. The exact JavaScript implementation raises the
+significand with BigInt and rounds the result to nearest-even.
+
+| Host | Scalar Wasm | Exact JavaScript with BigInt | Speedup |
+| --- | ---: | ---: | ---: |
+| Linux x86-64 | 933.2 ns | 3,917.5 ns | 4.20× |
+| Apple M4 Max | 484.9 ns | 1,093.8 ns | 2.26× |
+
 ### Selective scalar packaging
 
 The default package links the complete verified scalar surface. A
@@ -878,9 +900,8 @@ pin.
 
 ### Port order
 
-[PLAN.md](../PLAN.md#core-math-coverage-in-priority-order) orders the ports by
-common use, available portable C, and qualification cost. Binary80 is the
-remaining precision.
+[PLAN.md](../PLAN.md#core-math-coverage-in-priority-order) ordered the ports by
+common use, available portable C, and qualification cost.
 
 An assembly fast path in the source can coexist with an equivalent portable
 branch. For example, upstream binary64 trig can use x86 `roundsd` or ARM

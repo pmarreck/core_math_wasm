@@ -1,0 +1,257 @@
+--- a/upstream/src/binary80/pow/powl.c
++++ b/upstream/src/binary80/pow/powl.c
+@@ -39 +39 @@
+-#include <fenv.h> // for FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, ...
++#include "fenv.h"
+@@ -45,4 +44,0 @@
+-#ifndef CORE_MATH_FAIL_QUIET
+-#include <stdio.h> // needed in case of unexpected worst case
+-#include <stdlib.h> // for exit
+-#endif
+@@ -94 +90,13 @@
+-typedef union {long double f; struct {uint64_t m; uint16_t e;};} b80u80_t;
++typedef struct { uint64_t m; uint16_t e; } b80u80_t;
++
++static const b80u80_t one80 = {0x8000000000000000ull,0x3fff};
++static const b80u80_t nan80 = {0xc000000000000000ull,0x7fff};
++static b80u80_t signed_zero(bool negative) {
++    return (b80u80_t){0,negative ? 0x8000 : 0};
++}
++static b80u80_t signed_one(bool negative) {
++    return (b80u80_t){one80.m,one80.e | (negative ? 0x8000 : 0)};
++}
++static b80u80_t signed_inf(bool negative) {
++    return (b80u80_t){0x8000000000000000ull,negative ? 0xffff : 0x7fff};
++}
+@@ -137,2 +145 @@
+-void split(double* rh, double* rl, long double x) {
+-	b80u80_t cvt_x; cvt_x.f = x;
++void split(double* rh, double* rl, b80u80_t cvt_x) {
+@@ -475,2 +482 @@
+-void compute_log2pow(double* rh, double* rl, long double x, long double y) {
+-	b80u80_t cvt_x = {.f = x};
++void compute_log2pow(double* rh, double* rl, b80u80_t cvt_x, b80u80_t cvt_y) {
+@@ -480 +485,0 @@
+-	x = cvt_x.f;
+@@ -484 +489 @@
+-	split(&xh, &xl, x);
++	split(&xh, &xl, cvt_x);
+@@ -720 +724,0 @@
+-	b80u80_t cvt_y; cvt_y.f = y;
+@@ -1003 +1007 @@
+-long double fastpath_roundtest(double rh, double rl, int extra_exp,
++b80u80_t fastpath_roundtest(double rh, double rl, int extra_exp,
+@@ -1045,4 +1049,7 @@
+-			ml = mh >> (shiftby - 64); mh = 0; eps = 1;
+-			if(__builtin_expect(shiftby > 65, 0)) {
+-				*fail = false; return invert ? -0x1p-16445L*.25L : 0x1p-16445L*0.25L;
+-			}
++            if (shiftby > 65) {
++                *fail = false;
++                return signed_zero(invert);
++            }
++            ml = mh >> (shiftby - 64);
++            mh = 0;
++            eps = 1;
+@@ -1104 +1111 @@
+-		return (invert ? -0x1p16383L - 0x1p16383L : 0x1p16383L + 0x1p16383L);
++		return signed_inf(invert);
+@@ -1115 +1122 @@
+-	return v.f;
++	return v;
+@@ -1173,2 +1180 @@
+-void q_log2pow(qint64_t* r, long double x, long double y) {
+-	b80u80_t cvt_x = {.f = x};
++void q_log2pow(qint64_t* r, b80u80_t cvt_x, b80u80_t y) {
+@@ -1181 +1186,0 @@
+-	x = cvt_x.f; // original x = 2^extra_int * x
+@@ -1187 +1192 @@
+-	split(&xh, &xl, x);
++	split(&xh, &xl, cvt_x);
+@@ -1489,2 +1494 @@
+-bool is_integer(long double x) {
+-	const b80u80_t cvt = {.f = x};
++bool is_integer(b80u80_t cvt) {
+@@ -1508,2 +1512 @@
+-bool is_odd_integer(long double x) {
+-	const b80u80_t cvt = {.f = x};
++bool is_odd_integer(b80u80_t cvt) {
+@@ -1527,2 +1530 @@
+-int _isnan(long double x) {
+-	const b80u80_t v = {.f = x};
++int _isnan(b80u80_t v) {
+@@ -1534,3 +1536,2 @@
+-int _issnan(long double x) {
+-	const b80u80_t v = {.f = x};
+-	return _isnan(x) && ((int64_t)(v.m<<1) > 0);
++int _issnan(b80u80_t v) {
++	return _isnan(v) && ((int64_t)(v.m<<1) > 0);
+@@ -1541 +1542 @@
+-long double accurate_path(long double x, long double y, FLAG_T inex, bool invert) {
++b80u80_t accurate_path(b80u80_t x, b80u80_t y, FLAG_T inex, bool invert) {
+@@ -1548 +1549 @@
+-			return (invert ? -0x1p-16445L : 0x1p-16445L)*.25L;
++			return signed_zero(invert);
+@@ -1550 +1551 @@
+-			return (invert ? -0x1p16383L : 0x1p16383L) * 2L;
++			return signed_inf(invert);
+@@ -1573 +1574 @@
+-		return (invert ? -0x1p-16445L : 0x1p-16445L) * .25L;
++		return signed_zero(invert);
+@@ -1586,2 +1587,2 @@
+-	long double r = qint_told(subqr, *extralow, rm, invert, &hard);
+-	b80u80_t cvt_r = {.f = r};
++	b80u80_t r = qint_told(subqr, *extralow, rm, invert, &hard);
++	const b80u80_t cvt_r = r;
+@@ -1643 +1644 @@
+-		b80u80_t cvt = {.f = qint_told(subqr,*extralow, rm, invert, &hard)};
++		b80u80_t cvt = qint_told(subqr,*extralow, rm, invert, &hard);
+@@ -1652 +1653 @@
+-		return cvt.f;
++		return cvt;
+@@ -1655,9 +1656 @@
+-//FIXME Do we have a standard macro switch ?
+-#ifndef CORE_MATH_FAIL_QUIET
+-	else if(hard) {
+-		printf ("Unexpected worst-case found.\n");
+-		printf ("Please report to core-math@inria.fr:\n");
+-		printf ("Worst-case of powl found: x,y=%La,%La\n", x, y);
+-		exit(1);
+-	}
+-#endif
++	else if (hard) return nan80;
+@@ -1665 +1658 @@
+-		b80u80_t cvt = {.f = r};
++		const b80u80_t cvt = r;
+@@ -1678,2 +1671 @@
+-long double cr_powl(long double x, long double y) {
+-	const b80u80_t cvt_x = {.f = x}, cvt_y = {.f = y};
++static b80u80_t cm_powl_bits(b80u80_t cvt_x, b80u80_t cvt_y) {
+@@ -1684,7 +1675,0 @@
+-	long double sign = 1.0L; // sign of x^y
+-	/* Both these variables hold the same information, but 
+-	   invert is more convenient for conditionals (in the rounding tests)
+-	   whereas sign is more convenient during special value handling.
+-	*/
+-
+-	static const long double inf = __builtin_infl();
+@@ -1697,2 +1682,2 @@
+-		if(__builtin_expect(_isnan(y)
+-		                    || (!is_integer(y) && cvt_x.m && x_exp != 0x7fff-16383)
++		if(__builtin_expect(_isnan(cvt_y)
++		                    || (!is_integer(cvt_y) && cvt_x.m && x_exp != 0x7fff-16383)
+@@ -1704 +1689 @@
+-			return __builtin_nanl("");
++			return nan80;
+@@ -1707 +1692 @@
+-		if(is_odd_integer(y)) {
++		if(is_odd_integer(cvt_y)) {
+@@ -1709 +1693,0 @@
+-			sign = -1.0L;
+@@ -1715 +1699 @@
+-		if(_issnan(x)) {
++		if(_issnan(cvt_x)) {
+@@ -1717 +1701 @@
+-			return __builtin_nanl("");
++			return nan80;
+@@ -1719,2 +1703,2 @@
+-		if(!cvt_y.m) {return 1L;}
+-		if(_isnan(x) || _isnan(y)) {
++		if(!cvt_y.m) {return one80;}
++		if(_isnan(cvt_x) || _isnan(cvt_y)) {
+@@ -1722 +1706 @@
+-			return __builtin_nanl("");
++			return nan80;
+@@ -1725 +1709 @@
+-		return lt1 ? sign*0L : sign*inf;
++		return lt1 ? signed_zero(invert) : signed_inf(invert);
+@@ -1730,2 +1714,2 @@
+-		if(_isnan(y)) {feraiseexcept(FE_INVALID); return __builtin_nanl("");}
+-		if(!cvt_y.m) {return 1L;} // y == 0
++		if(_isnan(cvt_y)) {feraiseexcept(FE_INVALID); return nan80;}
++		if(!cvt_y.m) {return one80;} // y == 0
+@@ -1738 +1722 @@
+-		return lt1 ? sign*0L : sign*inf;
++		return lt1 ? signed_zero(invert) : signed_inf(invert);
+@@ -1748,4 +1732,4 @@
+-		if(_issnan(y)) {feraiseexcept(FE_INVALID); return __builtin_nanl("");}
+-		if(x == 1.L) {return 1.L;}
+-		if(_isnan(y)) {feraiseexcept(FE_INVALID); return __builtin_nanl("");}
+-		if(x == -1.L) {return sign;}
++		if(_issnan(cvt_y)) {feraiseexcept(FE_INVALID); return nan80;}
++		if(cvt_x.e == one80.e && cvt_x.m == one80.m) {return one80;}
++		if(_isnan(cvt_y)) {feraiseexcept(FE_INVALID); return nan80;}
++		if(cvt_x.e == (one80.e | 0x8000) && cvt_x.m == one80.m) {return signed_one(invert);}
+@@ -1754 +1738 @@
+-			return lt1 ? sign*0L : sign*inf;
++			return lt1 ? signed_zero(invert) : signed_inf(invert);
+@@ -1759 +1743 @@
+-			return lt1 ? (sign*0x1p-16445L)*.25L : (sign*0x1p16383L)*2L;
++			return lt1 ? signed_zero(invert) : signed_inf(invert);
+@@ -1766,2 +1750,2 @@
+-		if(!cvt_y.m || x == 1.L) {
+-			return 1.L;
++		if(!cvt_y.m || (cvt_x.e == one80.e && cvt_x.m == one80.m)) {
++			return one80;
+@@ -1769 +1753 @@
+-				return lt1 ? 1. - 0x1p-16445L : 1. + 0x1p-16445L; 
++				return one80;
+@@ -1779 +1763 @@
+-		long double r;
++		b80u80_t r;
+@@ -1781 +1765 @@
+-		compute_log2pow(&rh, &rl, x, y);
++		compute_log2pow(&rh, &rl, cvt_x, cvt_y);
+@@ -1792 +1776 @@
+-			return sign * 1.L + sign * rh;
++			return signed_one(invert);
+@@ -1797,2 +1781,2 @@
+-			if(rh > 0) {return sign*0x1p16383L + sign*0x1p16383L;}
+-			else {return (sign*0x1p-16445L)*.25L;}
++			if(rh > 0) {return signed_inf(invert);}
++			else {return signed_zero(invert);}
+@@ -1827 +1811,13 @@
+-	return accurate_path(x, y, inex, invert);
++	return accurate_path(cvt_x, cvt_y, inex, invert);
++}
++
++static int canonical80(uint64_t mantissa,uint64_t sign_exponent) {
++    return sign_exponent <= 0xffff && ((sign_exponent & 0x7fff) != 0) == (mantissa >> 63);
++}
++
++void cr_powl(uint64_t x_low,uint64_t x_high,uint64_t y_low,uint64_t y_high,uint64_t out[2]) {
++    b80u80_t result = nan80;
++    if (canonical80(x_low,x_high) && canonical80(y_low,y_high))
++        result = cm_powl_bits((b80u80_t){x_low,x_high},(b80u80_t){y_low,y_high});
++    out[0] = result.m;
++    out[1] = result.e;
+--- a/upstream/src/binary80/pow/qint.h
++++ b/upstream/src/binary80/pow/qint.h
+@@ -39,2 +38,0 @@
+-#include <stdio.h>
+-#include <errno.h>
+@@ -210,2 +208 @@
+-static inline void qint_fromld(qint64_t* a, long double x) {
+-	b80u80_t cvt_x = {.f = x};
++static inline void qint_fromld(qint64_t* a, b80u80_t cvt_x) {
+@@ -358 +355 @@
+-long double qint_told(qint64_t* a, uint64_t extralow,
++b80u80_t qint_told(qint64_t* a, uint64_t extralow,
+@@ -502 +499 @@
+-	  return invert ? (-0x1p16383L - 0x1p16383L) : (0x1p16383L + 0x1p16383L);
++	  return signed_inf(invert);
+@@ -504 +501 @@
+-	return v.f;
++	return v;
+--- a/upstream/src/binary80/pow/powl_exact.h
++++ b/upstream/src/binary80/pow/powl_exact.h
+@@ -6,2 +6 @@
+-void q_extract(int64_t* e, uint64_t* m, long double x) {
+-	const b80u80_t cvt_x = {.f = x};
++void q_extract(int64_t* e, uint64_t* m, b80u80_t cvt_x) {
+@@ -36 +35 @@
+-bool check_rb(long double x, long double y, const qint64_t* z) {
++bool check_rb(b80u80_t x, b80u80_t y, const qint64_t* z) {
+@@ -52 +51 @@
+-	if(y < 0) return false;
++	if(y.e >> 15) return false;

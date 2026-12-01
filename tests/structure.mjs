@@ -23,6 +23,8 @@ assert.equal(provenance.target,'wasm32-freestanding');
 assert.match(provenance.upstreamRevision,/^[0-9a-f]{40}$/);
 const inventory = JSON.parse(fs.readFileSync(path.join(share,'upstream-inventory.json')));
 const kernels = JSON.parse(fs.readFileSync(new URL('../kernels.json', import.meta.url)));
+assert.equal(kernels.length,193,'complete pinned CORE-MATH manifest');
+assert(inventory.every(k=>k.selected),'the default package must select every declaration');
 assert.deepEqual(inventory.filter(k=>k.selected).map(k=>k.symbol).sort(), kernels.map(k=>k.symbol).sort());
 assert.deepEqual(inventory.reduce((counts, row) => {
   const shape = `${row.arity}→${row.results}`;
