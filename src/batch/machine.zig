@@ -202,12 +202,6 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     }
                     y.* = result;
                 },
-                .tan, .cbrt, .rsqrt => {
-                    if (Float != f64) return .arg_type;
-                    if (self.nf == 0) return .underflow;
-                    const value = &self.floats[self.nf - 1];
-                    value.* = kernels.geometry(op, value.*);
-                },
                 .hypot => {
                     if (Float != f64) return .arg_type;
                     if (self.nf < 2) return .underflow;
@@ -229,8 +223,8 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     }
                     base.* = result;
                 },
-                .exp, .exp2, .expm1, .log, .log2, .log1p, .log10 => {
-                    if (Float == u16 or is_wide or (Float == f32 and op == .log10)) return .arg_type;
+                .exp, .exp2, .expm1, .log, .log2, .log1p, .log10, .tan, .cbrt, .rsqrt => {
+                    if (Float == u16 or is_wide) return .arg_type;
                     if (self.nf == 0) return .underflow;
                     const value = &self.floats[self.nf - 1];
                     value.* = kernels.unary(Float, op, value.*);

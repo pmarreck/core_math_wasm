@@ -19,6 +19,10 @@ extern fn cr_pow(f64, f64) f64;
 extern fn cr_acosf(f32) f32;
 extern fn cr_asinf(f32) f32;
 extern fn cr_atanf(f32) f32;
+extern fn cr_tanf(f32) f32;
+extern fn cr_cbrtf(f32) f32;
+extern fn cr_rsqrtf(f32) f32;
+extern fn cr_log10f(f32) f32;
 extern fn cr_exp(f64) f64;
 extern fn cr_exp2(f64) f64;
 extern fn cr_expm1(f64) f64;
@@ -53,16 +57,10 @@ pub inline fn unary(comptime Float: type, op: p.Word, value: Float) Float {
         .log => if (Float == f32) cr_logf(value) else cr_log(value),
         .log2 => if (Float == f32) cr_log2f(value) else cr_log2(value),
         .log1p => if (Float == f32) cr_log1pf(value) else cr_log1p(value),
-        .log10 => if (Float == f32) unreachable else cr_log10(value),
-        else => unreachable,
-    };
-}
-
-pub inline fn geometry(op: p.Word, value: f64) f64 {
-    return switch (op) {
-        .tan => cr_tan(value),
-        .cbrt => cr_cbrt(value),
-        .rsqrt => cr_rsqrt(value),
+        .log10 => if (Float == f32) cr_log10f(value) else cr_log10(value),
+        .tan => if (Float == f32) cr_tanf(value) else cr_tan(value),
+        .cbrt => if (Float == f32) cr_cbrtf(value) else cr_cbrt(value),
+        .rsqrt => if (Float == f32) cr_rsqrtf(value) else cr_rsqrt(value),
         else => unreachable,
     };
 }

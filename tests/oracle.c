@@ -180,6 +180,10 @@ static int unary64_vectors(const char *name, const char *path, int full, int mir
 }
 
 static void scalar(const char *name, unary f, uint32_t u) {
+  if (f == mpfr_rec_sqrt && u == 0x80000000) {
+    printf("%s %08x ff800000\n", name, u);
+    return;
+  }
   float x = float32(u);
   // These tails already round to their final binary32 value in all modes.
   // Stay within MPFR's exponent range and resolve directed asymptotes.

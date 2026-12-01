@@ -124,6 +124,19 @@ times. Timing those exact operands separately estimates 67 ms of added
 kernel and host-call time in Node and 66 ms in Chromium. The original replay
 wall-time gaps include worker and host variation beyond those calls.
 
+## Binary32 tangent, roots, and base-10 logarithm
+
+`cr_tanf`, `cr_cbrtf`, `cr_rsqrtf`, and `cr_log10f` use the upstream
+portable C branches. Tangent uses Wasm nearest for its range-reduction
+rounding. The tangent and reciprocal square root ports use a freestanding
+quiet NaN constant for their invalid domains.
+
+The four kernels added 18,432 numerical samples to the suite. The native
+reference matched MPFR at all four rounding modes. Wasm matched the
+nearest-even baseline and quieted every signaling binary32 NaN for each
+kernel. Reciprocal square root preserves the sign of a zero input in its
+infinity result.
+
 ## Binary64 geometry kernels
 
 The pinned C sources for `tan`, `cbrt`, `rsqrt`, and `hypot` compile through
@@ -135,8 +148,8 @@ by disabled debug output. The reciprocal square root uses a quiet NaN constant
 for its negative domain. The pinned native reference uses the system
 floating-point environment and each kernel's platform branch.
 
-The batch words take and return f64 for these kernels. `hypot` consumes
-two components. `rsqrt` computes the reciprocal square root in a single kernel
+The batch words `tan`, `cbrt`, and `rsqrt` use the selected f32 or f64 precision.
+`hypot` consumes two f64 components. `rsqrt` computes the reciprocal square root in a single kernel
 and preserves the sign of a zero input in its infinity result.
 `hypot` returns infinity for a quiet NaN paired with infinity. A signaling
 NaN produces NaN in the raw ABI. The raw verification adapter passes the
@@ -162,8 +175,7 @@ nix run .#check-upstream-binary64 -- cr_hypot cr_rsqrt cr_cbrt cr_tan
 `cr_log1p` export the pinned CORE-MATH algorithms. The Wasm build gives `exp`
 and `exp2` the nearest-even environment described above. The `log` and
 `log10` header patches remove dependencies used by disabled debug output.
-The batch words use the selected f32 or f64 kernel where available. `log10`
-currently takes f64.
+The batch words use the selected f32 or f64 kernel.
 
 All 2,288,702 results matched MPFR over the pinned hard cases, their declared
 symmetries, boundary values, and seeded samples. The local suite also checks
@@ -381,14 +393,14 @@ nix run .#check-upstream-binary64 -- \
 
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
-each function's input and output counts and whether it is selected. Thirty-five
+each function's input and output counts and whether it is selected. Thirty-nine
 declarations are selected in this increment.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
 | binary16 | 43 | 0 |
 | bfloat16 | 43 | 0 |
-| binary32 | 42 | 16 |
+| binary32 | 42 | 20 |
 | binary64 | 41 | 19 |
 | binary80 | 8 | 0 |
 | binary128 | 16 | 0 |
