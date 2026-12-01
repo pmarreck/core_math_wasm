@@ -33,6 +33,7 @@ entry point or initialization call. Exported scalar functions are:
 | `cr_sinf16`, `cr_cosf16`, `cr_tanf16`, `cr_acosf16`, `cr_asinf16`, `cr_atanf16`, `cr_expf16`, `cr_logf16`, `cr_sqrtf16` | i32 with the binary16 encoding in the low 16 bits | i32 with an encoded binary16 | CORE-MATH binary16 kernels |
 | `cr_hypotf16`, `cr_powf16` | two i32 values with binary16 encodings in the low 16 bits | i32 with an encoded binary16 | CORE-MATH binary16 magnitude and power |
 | `cr_sqrt_bf16` | i32 with the bfloat16 encoding in the low 16 bits | i32 with an encoded bfloat16 | Equivalent Zig operations |
+| `cr_asin_bf16`, `cr_acos_bf16`, `cr_atan_bf16` | i32 with the bfloat16 encoding in the low 16 bits | i32 with an encoded bfloat16 | CORE-MATH bfloat16 inverse trig |
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
 | `cm_fma64` | f64, f64, f64 | f64 | Zig compiler-rt support primitive |
 
@@ -177,6 +178,23 @@ All six Wasm builds matched the pinned native reference and MPFR on
 33,024 `hypot` pairs and 33,038 `pow` pairs. The suite covers signed zeros,
 subnormals, overflow, infinities, and NaNs, and includes the exact input
 pairs handled by the upstream `pow` exceptions.
+
+## Bfloat16 inverse trigonometric kernels
+
+`cr_asin_bf16`, `cr_acos_bf16`, and `cr_atan_bf16` take and return the
+low 16 bits of an i32. The `asin`, `acos`, and `atan` words use these
+kernels on a `bf16` float stack.
+
+The pinned C compiler lacks `__bf16` on Wasm. These three upstream
+kernels compute in binary32, so the port widens the bfloat16 input
+exactly, keeps the upstream binary32 calculations, and rounds the
+result once to bfloat16. The Wasm and pinned native implementations
+are compared with MPFR on all 65,536 input encodings for each kernel.
+
+The same binary32-to-bfloat16 conversion reduced raw bfloat16 square-root
+time from 15.1 ns to 9.6 ns on Linux amd64. Three fresh Node 24.22.1 processes
+on one logical CPU each ran 16 warmups and 12 paired samples across every
+nonnegative finite encoding. The finite result bits matched throughout.
 
 ## Binary32 tangent, roots, and base-10 logarithm
 
@@ -472,13 +490,13 @@ nix run .#check-upstream-binary64 -- \
 
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
-each function's input and output counts and whether it is selected. Fifty-five
+each function's input and output counts and whether it is selected. Fifty-eight
 declarations are selected in this increment.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
 | binary16 | 43 | 11 |
-| bfloat16 | 43 | 1 |
+| bfloat16 | 43 | 4 |
 | binary32 | 42 | 24 |
 | binary64 | 41 | 19 |
 | binary80 | 8 | 0 |

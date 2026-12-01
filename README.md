@@ -206,10 +206,11 @@ also exports `cm_fma32` and `cm_fma64`. The batch runtime uses binary64 by
 default and selects matching binary32 kernels under `f32 stacktypes` where
 available.
 
-For exact binary16 and bfloat16 inputs, `sqrt` returns a value of the same
-format. Binary16 also supports sine, cosine, tangent, inverse trig, `exp`,
-`log`, `hypot`, and `pow` on the typed float stack. This program emits the
-square root of 4 and cosine of 0 as binary16 encodings.
+For exact binary16 and bfloat16 inputs, `sqrt`, `asin`, `acos`, and
+`atan` return values of the same format. Binary16 also supports sine,
+cosine, tangent, `exp`, `log`, `hypot`, and `pow` on the typed float
+stack. This program emits the square root of 4 and cosine of 0 as
+binary16 encodings.
 
 ```sh
 ./bin/linux-amd64/core-math-wasm 'b16 stacktypes {} sqrt f. 0x0000 cos f.' 0x4400

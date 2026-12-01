@@ -61,6 +61,9 @@ pub fn build(b: *std.Build) void {
         const effective_flags = if (std.mem.eql(u8, kernel.precision, "binary16")) blk: {
             const half_names = [_][]const u8{ "-D_Float16=__fp16", b.fmt("-D{s}=coremath_{s}", .{ kernel.symbol, kernel.symbol }) };
             break :blk std.mem.concat(b.allocator, []const u8, &.{ flags, &half_abi_flags, &half_names }) catch @panic("out of memory");
+        } else if (std.mem.eql(u8, kernel.precision, "binaryb16")) blk: {
+            const float_carrier = [_][]const u8{ "-D__bf16=float", b.fmt("-D{s}=coremath_{s}", .{ kernel.symbol, kernel.symbol }) };
+            break :blk std.mem.concat(b.allocator, []const u8, &.{ flags, &float_carrier }) catch @panic("out of memory");
         } else flags;
         root.addCSourceFile(.{
             .file = b.path(b.fmt("upstream/{s}", .{kernel.source})),

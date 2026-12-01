@@ -1,0 +1,13 @@
+--- a/upstream/src/binaryb16/asin/asin_bf16.c
++++ b/upstream/src/binaryb16/asin/asin_bf16.c
+@@ -31 +30,0 @@
+-#include <math.h> // for sqrtf
+@@ -85 +84 @@
+-    t = sqrtf ((1.0f - t) * 0.5f);
++    t = __builtin_sqrtf ((1.0f - t) * 0.5f);
+@@ -126,5 +124,0 @@
+-
+-// dummy function since GNU libc does not provide it
+-__bf16 asin_bf16 (__bf16 x) {
+-  return (__bf16) asinf ((float) x);
+-}

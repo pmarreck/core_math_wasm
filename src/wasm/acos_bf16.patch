@@ -1,0 +1,13 @@
+--- a/upstream/src/binaryb16/acos/acos_bf16.c
++++ b/upstream/src/binaryb16/acos/acos_bf16.c
+@@ -31 +30,0 @@
+-#include <math.h> // for sqrtf
+@@ -105 +104 @@
+-    y = sqrtf (1.0f - t) * y;
++    y = __builtin_sqrtf (1.0f - t) * y;
+@@ -111,5 +109,0 @@
+-
+-// dummy function since GNU libc does not provide it
+-__bf16 acos_bf16 (__bf16 x) {
+-  return (__bf16) acosf ((float) x);
+-}

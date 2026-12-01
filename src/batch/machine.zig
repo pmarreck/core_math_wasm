@@ -236,11 +236,20 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     const value = &self.floats[self.nf - 1];
                     value.* = kernels.unary(Float, op, value.*);
                 },
-                .sin, .cos, .tan, .acos, .asin, .atan, .exp, .log => {
+                .sin, .cos, .tan, .exp, .log => {
                     if (is_wide or (Float == u16 and self.short_format != .b16)) return .arg_type;
                     if (self.nf == 0) return .underflow;
                     const value = &self.floats[self.nf - 1];
                     value.* = if (Float == u16) kernels.unaryBinary16(op, value.*) else kernels.unary(Float, op, value.*);
+                },
+                .acos, .asin, .atan => {
+                    if (is_wide) return .arg_type;
+                    if (self.nf == 0) return .underflow;
+                    const value = &self.floats[self.nf - 1];
+                    value.* = if (Float == u16)
+                        (if (self.short_format == .b16) kernels.unaryBinary16(op, value.*) else kernels.inverseTrigBfloat16(op, value.*))
+                    else
+                        kernels.unary(Float, op, value.*);
                 },
                 .sin32, .cos32, .exp32, .log32 => {
                     if (self.nf == 0) return .underflow;

@@ -1,7 +1,21 @@
 const std = @import("std");
 
 pub fn toFloat(bits: u16) f64 {
-    return @as(f32, @bitCast(@as(u32, bits) << 16));
+    return toF32(bits);
+}
+
+pub fn toF32(bits: u16) f32 {
+    return @bitCast(@as(u32, bits) << 16);
+}
+
+pub fn fromF32(value: f32) u16 {
+    const bits: u32 = @bitCast(value);
+    if ((bits & 0x7fffffff) > 0x7f800000) {
+        const sign: u16 = @truncate((bits >> 16) & 0x8000);
+        return sign | 0x7fc0;
+    }
+    // Bias the discarded bits so ties retain the even high half.
+    return @truncate((bits + 0x7fff + ((bits >> 16) & 1)) >> 16);
 }
 
 pub fn fromFloat(value: f64) u16 {

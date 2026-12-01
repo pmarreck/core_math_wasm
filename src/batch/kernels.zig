@@ -47,9 +47,21 @@ extern fn cr_expf16(u32) u32;
 extern fn cr_logf16(u32) u32;
 extern fn cr_hypotf16(u32, u32) u32;
 extern fn cr_powf16(u32, u32) u32;
+extern fn cr_asin_bf16(u32) u32;
+extern fn cr_acos_bf16(u32) u32;
+extern fn cr_atan_bf16(u32) u32;
 
 pub const log32 = cr_logf;
 pub const paired = sincos.evaluate;
+
+pub inline fn inverseTrigBfloat16(op: p.Word, bits: u16) u16 {
+    return @intCast(switch (op) {
+        .asin => cr_asin_bf16(bits),
+        .acos => cr_acos_bf16(bits),
+        .atan => cr_atan_bf16(bits),
+        else => unreachable,
+    });
+}
 
 pub inline fn unaryBinary16(op: p.Word, bits: u16) u16 {
     return @intCast(switch (op) {

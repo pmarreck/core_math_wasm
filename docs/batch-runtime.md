@@ -149,7 +149,7 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | `to_int` | Pops one float and pushes one integer |
 | `sin32 cos32 exp32 log32` | Float `x → result` using a binary32 kernel |
 | `sin cos tan` | Float `radians → result` at the selected b16, f32, or f64 precision |
-| `acos asin atan` | Float `x → radians` at the selected b16, f32, or f64 precision |
+| `acos asin atan` | Float `x → radians` at the selected b16, bf16, f32, or f64 precision |
 | `cbrt rsqrt` | Float `x → result` using cube root or reciprocal square root at the selected f32 or f64 precision |
 | `sqrt` | Float `x → result` using b16, bf16, f32, or f64 precision |
 | `hypot` | Float `x y → magnitude` at the selected b16, f32, or f64 precision |
