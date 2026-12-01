@@ -30,6 +30,7 @@ pub fn build(b: *std.Build) void {
         precision: []const u8,
         headers: []const []const u8 = &.{},
         wasmPatch: ?[]const u8 = null,
+        zigPort: bool = false,
         nearestFenv: bool = false,
         arity: u8 = 1,
         results: u8 = 1,
@@ -43,12 +44,20 @@ pub fn build(b: *std.Build) void {
     const c_flags = [_][]const u8{ "-std=c11", "-O2", "-fno-fast-math", "-ffp-contract=off", "-ffunction-sections", "-fdata-sections" };
     const nearest_flags = c_flags ++ [_][]const u8{"-Isrc/wasm/nearest-env"};
     const pow_guard_flags = nearest_flags ++ [_][]const u8{"-DCORE_MATH_WASM_TEST_POW_GUARD"};
+    const half_flags = c_flags ++ [_][]const u8{
+        "-Xclang", "-fnative-half-type", "-Xclang", "-fnative-half-arguments-and-returns",
+    };
+    const half_sqrt_flags = half_flags ++ [_][]const u8{ "-D_Float16=__fp16", "-Dcr_sqrtf16=coremath_sqrtf16" };
+    root.addCSourceFile(.{ .file = b.path("src/wasm/binary16-abi.c"), .flags = &half_flags });
     for (parsed.value, 0..) |kernel, i| {
         names[i] = kernel.symbol;
+        if (kernel.zigPort) continue;
         root.addCSourceFile(.{
             .file = b.path(b.fmt("upstream/{s}", .{kernel.source})),
             .flags = if (guard_control and std.mem.eql(u8, kernel.symbol, "cr_pow"))
                 &pow_guard_flags
+            else if (std.mem.eql(u8, kernel.symbol, "cr_sqrtf16"))
+                &half_sqrt_flags
             else if (kernel.nearestFenv)
                 &nearest_flags
             else

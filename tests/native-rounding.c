@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#define KERNEL16(symbol) extern _Float16 symbol(_Float16);
+#define KERNELBF16(symbol) extern __bf16 symbol(__bf16);
 #define KERNEL32(symbol) extern float symbol(float);
 #define KERNEL32_BINARY(symbol) extern float symbol(float, float);
 #define KERNEL32_PAIR(symbol) extern void symbol(float, float *, float *);
@@ -11,6 +13,8 @@
 #define KERNEL64_BINARY(symbol) extern double symbol(double, double);
 #define KERNEL64_PAIR(symbol) extern void symbol(double, double *, double *);
 #include "kernels.h"
+#undef KERNEL16
+#undef KERNELBF16
 #undef KERNEL32
 #undef KERNEL32_BINARY
 #undef KERNEL32_PAIR
@@ -18,12 +22,16 @@
 #undef KERNEL64_BINARY
 #undef KERNEL64_PAIR
 
+enum FloatFormat { binary16, bfloat16, binary32, binary64 };
+
 static const struct {
   const char *name;
-  size_t width;
+  enum FloatFormat format;
   size_t input_size;
   size_t output_size;
   union {
+    _Float16 (*unary16)(_Float16);
+    __bf16 (*unary_bf16)(__bf16);
     float (*unary32)(float);
     float (*binary32)(float, float);
     void (*pair32)(float, float *, float *);
@@ -32,13 +40,17 @@ static const struct {
     void (*pair64)(double, double *, double *);
   } call;
 } kernels[] = {
-#define KERNEL32(symbol) {#symbol, 4, 4, 4, {.unary32 = symbol}},
-#define KERNEL32_BINARY(symbol) {#symbol, 4, 8, 4, {.binary32 = symbol}},
-#define KERNEL32_PAIR(symbol) {#symbol, 4, 4, 8, {.pair32 = symbol}},
-#define KERNEL64_UNARY(symbol) {#symbol, 8, 8, 8, {.unary64 = symbol}},
-#define KERNEL64_BINARY(symbol) {#symbol, 8, 16, 8, {.binary64 = symbol}},
-#define KERNEL64_PAIR(symbol) {#symbol, 8, 8, 16, {.pair64 = symbol}},
+#define KERNEL16(symbol) {#symbol, binary16, 2, 2, {.unary16 = symbol}},
+#define KERNELBF16(symbol) {#symbol, bfloat16, 2, 2, {.unary_bf16 = symbol}},
+#define KERNEL32(symbol) {#symbol, binary32, 4, 4, {.unary32 = symbol}},
+#define KERNEL32_BINARY(symbol) {#symbol, binary32, 8, 4, {.binary32 = symbol}},
+#define KERNEL32_PAIR(symbol) {#symbol, binary32, 4, 8, {.pair32 = symbol}},
+#define KERNEL64_UNARY(symbol) {#symbol, binary64, 8, 8, {.unary64 = symbol}},
+#define KERNEL64_BINARY(symbol) {#symbol, binary64, 16, 8, {.binary64 = symbol}},
+#define KERNEL64_PAIR(symbol) {#symbol, binary64, 8, 16, {.pair64 = symbol}},
 #include "kernels.h"
+#undef KERNEL16
+#undef KERNELBF16
 #undef KERNEL32
 #undef KERNEL32_BINARY
 #undef KERNEL32_PAIR
@@ -77,13 +89,24 @@ int main(int argc, char **argv) {
 
   _Static_assert(sizeof(float) == sizeof(uint32_t), "requires binary32 float");
   _Static_assert(sizeof(double) == sizeof(uint64_t), "requires binary64 double");
+  _Static_assert(sizeof(_Float16) == sizeof(uint16_t) && sizeof(__bf16) == sizeof(uint16_t),
+                 "requires both binary16 encodings");
   const size_t input_size = kernels[kernel].input_size;
   const size_t output_size = kernels[kernel].output_size;
+  const enum FloatFormat format = kernels[kernel].format;
   unsigned char bytes[16];
   size_t count;
   while ((count = fread(bytes, 1, input_size, stdin)) == input_size) {
     uint64_t result[2];
-    if (kernels[kernel].width == 4) {
+    if (format == binary16) {
+      union { uint16_t bits; _Float16 value; } cell = {.bits = (uint16_t)read_bits(bytes,2)};
+      cell.value = kernels[kernel].call.unary16(cell.value);
+      result[0] = cell.bits;
+    } else if (format == bfloat16) {
+      union { uint16_t bits; __bf16 value; } cell = {.bits = (uint16_t)read_bits(bytes,2)};
+      cell.value = kernels[kernel].call.unary_bf16(cell.value);
+      result[0] = cell.bits;
+    } else if (format == binary32) {
       uint32_t bits = (uint32_t)read_bits(bytes, 4);
       uint32_t second_bits = 0;
       float value;

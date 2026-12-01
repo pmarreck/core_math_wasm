@@ -20,6 +20,7 @@ const checks = [
   ['unfused-control','verify.mjs',[`${broken}/lib/core-math.wasm`,'broken']],
   ['scalar-rounding-reference','native-rounding.mjs',[`${fast}/lib/core-math.wasm`,nativeReference,oracle,upstream]],
   ['binary32-shaped-kernels','binary32-shaped.mjs',[upstream,oracle,nativeReference,'sample',fast,safe,broken,lang,langSafe,langSimd]],
+  ['short-format-square-root','small-sqrt.mjs',[oracle,nativeReference,fast,safe,broken,lang,langSafe,langSimd]],
   ['binary64-kernels','binary64.mjs',[atan2Vectors,unary64Vectors,nativeReference,upstream,fast,safe,broken,lang,langSafe,langSimd,roundingGuardControl,hypotVectors,rawBinary64,powVectors]],
   ['structure-and-wasmtime','structure.mjs',[fast]],
   ['bounded-batch-fixture','batch.mjs',[`${fast}/lib/core-math.wasm`,batch]],

@@ -6,6 +6,7 @@ const rounding = @import("rounding.zig");
 const integer = @import("integer.zig");
 const scaled = @import("scaled.zig");
 const kernels = @import("kernels.zig");
+const small_kernels = @import("../wasm/small-kernels.zig");
 const storage = @import("storage.zig");
 const short_float = @import("short-float.zig");
 const wide_float = @import("wide-float.zig");
@@ -222,6 +223,12 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                             (base.* >= 0 or @trunc(exponent) == exponent)) return .unresolved_rounding;
                     }
                     base.* = result;
+                },
+                .sqrt => {
+                    if (is_wide) return .arg_type;
+                    if (self.nf == 0) return .underflow;
+                    const value = &self.floats[self.nf - 1];
+                    value.* = if (Float == u16) small_kernels.sqrt(self.short_format, value.*) else @sqrt(value.*);
                 },
                 .exp, .exp2, .expm1, .log, .log2, .log1p, .log10, .tan, .cbrt, .rsqrt => {
                     if (Float == u16 or is_wide) return .arg_type;

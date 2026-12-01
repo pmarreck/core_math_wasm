@@ -21,7 +21,7 @@
         src = pkgs.lib.fileset.toSource {
           root = ./.;
           fileset = pkgs.lib.fileset.unions ([ ./LICENSE ./build.zig ./build.zig.zon ./kernels.json ./batch-exports.json ./tests/inventory.mjs ./src/wasm ./src/atan2-fallback.zig ./src/sincos.zig ]
-            ++ (if lang then [ ./src/batch-root.zig ./src/batch ./host ] else [ ./src/root.zig ]));
+            ++ (if lang then [ ./src/batch-root.zig ./src/batch ./host ] else [ ./src/root.zig ./src/batch/short-float.zig ./src/batch/bfloat.zig ]));
         };
         nativeBuildInputs = [ pkgs.zig_0_17 pkgs.nodejs pkgs.wabt ];
         strictDeps = true;
@@ -193,7 +193,7 @@
         buildInputs = [ pkgs.mpfr pkgs.gmp ];
         strictDeps = true;
         dontConfigure = true;
-        buildPhase = "$CC -std=c11 -O2 -Wall -Wextra ${./tests/oracle.c} -lmpfr -lgmp -o oracle";
+        buildPhase = "$CC -std=c11 -O2 -Wall -Wextra ${./tests/oracle.c} -lmpfr -lgmp -lm -o oracle";
         installPhase = "mkdir -p $out/bin; cp oracle $out/bin/";
       };
       atan2Vectors = pkgs.runCommand "core-math-atan2-mpfr-vectors" {} ''
@@ -239,7 +239,9 @@
         strictDeps = true;
         buildPhase = ''
           cp '${pkgs.writeText "kernels.h" (nixpkgs.lib.concatMapStringsSep "\n" (k:
-            if k.precision == "binary32" && (k.results or 1) == 2 then "KERNEL32_PAIR(${k.symbol})"
+            if k.precision == "binary16" && (k.arity or 1) == 1 && (k.results or 1) == 1 then "KERNEL16(${k.symbol})"
+            else if k.precision == "binaryb16" && (k.arity or 1) == 1 && (k.results or 1) == 1 then "KERNELBF16(${k.symbol})"
+            else if k.precision == "binary32" && (k.results or 1) == 2 then "KERNEL32_PAIR(${k.symbol})"
             else if k.precision == "binary32" && (k.arity or 1) == 2 then "KERNEL32_BINARY(${k.symbol})"
             else if k.precision == "binary32" && (k.arity or 1) == 1 then "KERNEL32(${k.symbol})"
             else if k.precision == "binary64" && (k.arity or 1) == 1 && (k.results or 1) == 2 then "KERNEL64_PAIR(${k.symbol})"

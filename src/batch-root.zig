@@ -8,6 +8,7 @@ const wide_float = @import("batch/wide-float.zig");
 comptime {
     _ = @import("atan2-fallback.zig");
     _ = @import("sincos.zig");
+    _ = @import("wasm/small-kernels.zig");
 }
 
 const Slot = struct {

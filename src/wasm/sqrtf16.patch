@@ -1,0 +1,10 @@
+--- a/upstream/src/binary16/sqrt/sqrtf16.c
++++ b/upstream/src/binary16/sqrt/sqrtf16.c
+@@ -28 +27,0 @@
+-#include <math.h> // only used during performance tests
+@@ -47 +46 @@
+-	return (_Float16) sqrtf ((float) x);
++	return (_Float16) __builtin_sqrtf ((float) x);
+@@ -52 +51 @@
+-  return (_Float16) sqrtf ((float) x);
++  return (_Float16) __builtin_sqrtf ((float) x);

@@ -124,6 +124,26 @@ times. Timing those exact operands separately estimates 67 ms of added
 kernel and host-call time in Node and 66 ms in Chromium. The original replay
 wall-time gaps include worker and host variation beyond those calls.
 
+## Binary16 and bfloat16 square root
+
+`cr_sqrtf16(bits)` and `cr_sqrt_bf16(bits)` take an i32 containing a
+binary16 or bfloat16 encoding in its low 16 bits. They return the encoded
+result in the low 16 bits of an i32. Both use the upstream sequence of an
+exact conversion to binary32, a binary32 square root, and rounding to the
+destination format.
+
+The binary16 port compiles upstream C using Clang's `__fp16` mode and wraps
+the call in the raw-bit ABI. The bfloat16 port uses the equivalent Zig
+operations because the pinned C compiler lacks `__bf16` on Wasm. Neither
+port exposes C floating-point status flags or `errno`.
+
+The suite checks all 65,536 encodings in each format against both the pinned
+native C source and target-precision MPFR at nearest-even. The checks
+preserve signed zeros and require a quiet NaN for NaN results.
+In a warmed Linux amd64 sweep of every nonnegative finite binary16 encoding,
+the C port took 14.9 ns per raw call. The equivalent Zig prototype took
+15.7 ns. Both returned identical bits.
+
 ## Binary32 tangent, roots, and base-10 logarithm
 
 `cr_tanf`, `cr_cbrtf`, `cr_rsqrtf`, and `cr_log10f` use the upstream
@@ -418,13 +438,13 @@ nix run .#check-upstream-binary64 -- \
 
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
-each function's input and output counts and whether it is selected. Forty-three
+each function's input and output counts and whether it is selected. Forty-five
 declarations are selected in this increment.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
-| binary16 | 43 | 0 |
-| bfloat16 | 43 | 0 |
+| binary16 | 43 | 1 |
+| bfloat16 | 43 | 1 |
 | binary32 | 42 | 24 |
 | binary64 | 41 | 19 |
 | binary80 | 8 | 0 |

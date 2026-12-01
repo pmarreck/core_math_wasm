@@ -6,6 +6,7 @@
 #include <string.h>
 #include <inttypes.h>
 #include <ctype.h>
+#include <math.h>
 
 static mpfr_t a, b, c, lo, hi;
 static mpfr_rnd_t scalar_rounding = MPFR_RNDN;
@@ -280,6 +281,42 @@ static int shaped32(const char *name, const char *path, int full) {
   return ferror(stdout) ? 2 : 0;
 }
 
+static float decode_half(uint16_t bits) {
+  const unsigned exponent = (bits >> 10) & 31;
+  const unsigned fraction = bits & 1023;
+  if (exponent == 31)
+    return float32(((uint32_t)(bits & 0x8000) << 16) | 0x7f800000 | (fraction << 13));
+  const float value = exponent ? ldexpf(1024 + fraction, (int)exponent - 25) : ldexpf(fraction, -24);
+  return bits & 0x8000 ? -value : value;
+}
+
+static uint16_t encode_half_root(float value) {
+  if (isnan(value)) return 0x7e00;
+  if (isinf(value)) return 0x7c00;
+  if (value == 0) return signbit(value) ? 0x8000 : 0;
+  // All nonzero square roots of finite binary16 inputs are normal.
+  int exponent;
+  const float fraction = frexpf(value, &exponent);
+  return (uint16_t)(((exponent + 14) << 10) | ((unsigned)ldexpf(fraction, 11) & 1023));
+}
+
+static int sqrt16_vectors(const char *format) {
+  const int bfloat = !strcmp(format, "bf16");
+  if (!bfloat && strcmp(format, "b16")) return 2;
+  mpfr_init2(a, 24);
+  mpfr_init2(lo, bfloat ? 8 : 11);
+  for (uint32_t bits = 0; bits < 65536; ++bits) {
+    mpfr_set_flt(a, bfloat ? float32(bits << 16) : decode_half(bits), MPFR_RNDN);
+    mpfr_sqrt(lo, a, MPFR_RNDN);
+    const float value = mpfr_get_flt(lo, MPFR_RNDN);
+    const uint16_t result = bfloat ? (uint16_t)(bits32(value) >> 16) : encode_half_root(value);
+    putchar(result & 255);
+    putchar(result >> 8);
+  }
+  mpfr_clears(a,lo,(mpfr_ptr)0);
+  return ferror(stdout) ? 2 : 0;
+}
+
 static void scalar(const char *name, unary f, uint32_t u) {
   if (f == mpfr_rec_sqrt && u == 0x80000000) {
     printf("%s %08x ff800000\n", name, u);
@@ -379,6 +416,7 @@ static unary unary_function(const char *name) {
 }
 
 int main(int argc, char **argv) {
+  if (argc == 3 && !strcmp(argv[1], "--sqrt16")) return sqrt16_vectors(argv[2]);
   if (argc == 5 && !strcmp(argv[1], "--shaped32")) return shaped32(argv[2], argv[3], !strcmp(argv[4], "full"));
   if (argc == 3 && !strcmp(argv[1], "--atan2")) return binary64_vectors("atan2", mpfr_atan2, argv[2], 0);
   if (argc == 3 && !strcmp(argv[1], "--full-atan2")) return binary64_vectors("atan2", mpfr_atan2, argv[2], 1);

@@ -41,5 +41,7 @@
   {"symbol":"cr_atan2f","source":"src/binary32/atan2/atan2f.c","mpfr":"atan2","precision":"binary32","arity":2},
   {"symbol":"cr_hypotf","source":"src/binary32/hypot/hypotf.c","nearestFenv":true,"mpfr":"hypot","precision":"binary32","arity":2},
   {"symbol":"cr_powf","source":"src/binary32/pow/powf.c","wasmPatch":"src/wasm/powf.patch","nearestFenv":true,"mpfr":"pow","precision":"binary32","arity":2},
-  {"symbol":"cr_sincosf","source":"src/binary32/sincos/sincosf.c","wasmPatch":"src/wasm/sincosf.patch","mpfr":"sin_cos","precision":"binary32","results":2}
+  {"symbol":"cr_sincosf","source":"src/binary32/sincos/sincosf.c","wasmPatch":"src/wasm/sincosf.patch","mpfr":"sin_cos","precision":"binary32","results":2},
+  {"symbol":"cr_sqrtf16","source":"src/binary16/sqrt/sqrtf16.c","wasmPatch":"src/wasm/sqrtf16.patch","mpfr":"sqrt","precision":"binary16"},
+  {"symbol":"cr_sqrt_bf16","source":"src/binaryb16/sqrt/sqrt_bf16.c","zigPort":true,"mpfr":"sqrt","precision":"binaryb16"}
 ]
