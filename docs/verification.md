@@ -65,3 +65,8 @@ in MPFR, with the binary32 exponent range and gradual underflow. The
 resulting vectors matched the previous interval oracle byte for byte
 in all four rounding modes and in the combined FMA fixture. Both
 generators produced 704,032 identical rows across those invocations.
+
+The binary64 oracle uses the same approach at 53 significant bits and
+with the binary64 exponent range. It produced identical bytes to the
+interval oracle across 433,010 sampled and boundary rows, including
+37 unary and paired-output files plus `atan2`, `hypot`, and `pow`.

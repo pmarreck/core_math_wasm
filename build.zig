@@ -44,6 +44,7 @@ pub fn build(b: *std.Build) void {
     const c_flags = [_][]const u8{ "-std=c11", "-O2", "-fno-fast-math", "-ffp-contract=off", "-ffunction-sections", "-fdata-sections" };
     const nearest_flags = c_flags ++ [_][]const u8{"-Isrc/wasm/nearest-env"};
     const pow_guard_flags = nearest_flags ++ [_][]const u8{"-DCORE_MATH_WASM_TEST_POW_GUARD"};
+    const binary_guard_flags = nearest_flags ++ [_][]const u8{"-DCORE_MATH_WASM_TEST_ROUNDING_GUARDS"};
     const half_abi_flags = [_][]const u8{
         "-Xclang", "-fnative-half-type", "-Xclang", "-fnative-half-arguments-and-returns",
     };
@@ -54,6 +55,8 @@ pub fn build(b: *std.Build) void {
         if (kernel.zigPort) continue;
         const flags: []const []const u8 = if (guard_control and std.mem.eql(u8, kernel.symbol, "cr_pow"))
             &pow_guard_flags
+        else if (guard_control and (std.mem.eql(u8, kernel.symbol, "cr_atan2pi") or std.mem.eql(u8, kernel.symbol, "cr_compoundf")))
+            &binary_guard_flags
         else if (kernel.nearestFenv)
             &nearest_flags
         else
@@ -76,7 +79,7 @@ pub fn build(b: *std.Build) void {
     lib.entry = .disabled;
     lib.link_gc_sections = true;
     lib.stack_size = 65536;
-    lib.initial_memory = (if (batch) @as(u64, 53) else 10) * 65536;
+    lib.initial_memory = (if (batch) @as(u64, 55) else 12) * 65536;
     lib.max_memory = lib.initial_memory;
     b.installArtifact(lib);
     b.getInstallStep().dependOn(&b.addInstallFile(lib.getEmittedLlvmIr(), "share/core-math/root.ll").step);

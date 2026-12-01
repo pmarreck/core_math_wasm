@@ -15,7 +15,7 @@ assert(wat.includes('f64.nearest'), 'binary64 trig range reduction must lower to
 assert(llvm.includes('@llvm.fma.f32') && llvm.includes('@llvm.fma.f64'), 'inspect actual LLVM FMA lowering');
 assert(!/\b(?:fadd|fmul) fast\b/.test(llvm), 'strict FP lowering');
 const memory = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(modulePath))).exports.memory;
-assert.equal(memory.buffer.byteLength,10 * 65536);
+assert.equal(memory.buffer.byteLength,12 * 65536);
 assert.throws(()=>memory.grow(1),RangeError,'linear memory must have a fixed ceiling');
 const provenance = JSON.parse(fs.readFileSync(path.join(share,'provenance.json')));
 assert.equal(provenance.zig,'0.17.1');

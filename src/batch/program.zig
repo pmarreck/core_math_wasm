@@ -167,6 +167,11 @@ pub const Word = enum(u8) {
     asinpi,
     acospi,
     atanpi,
+    lgamma,
+    tgamma,
+    atan2pi,
+    atan2pi_nan,
+    compound,
 
     pub fn scaledOptions(self: Word) struct { mode: Word, remainder: bool } {
         const slot = @backingInt(self) - @backingInt(Word.@"*/");
@@ -438,7 +443,11 @@ const Compiler = struct {
             return .{ .param = index };
         }
         if (wordFor(token, allow_aliases)) |word| {
-            if (word == .atan2 and self.atan2_failure == .nan) return .{ .word = .atan2_nan };
+            if (self.atan2_failure == .nan) switch (word) {
+                .atan2 => return .{ .word = .atan2_nan },
+                .atan2pi => return .{ .word = .atan2pi_nan },
+                else => {},
+            };
             return .{ .word = self.rounding.resolve(word) };
         }
         if (booleanLiteral(token, allow_aliases)) |value| return .{ .int = if (value == 0) 0 else self.program.types.trueValue() };
@@ -505,7 +514,7 @@ fn canonical(instruction: Instruction, true_value: i64) bool {
 inline fn wordFor(token: []const u8, comptime allow_aliases: bool) ?Word {
     const built_in = if (allow_aliases) tokens.named(Word, token) else std.meta.stringToEnum(Word, token);
     if (built_in) |word| return switch (word) {
-        .atan2_nan, .mul_div_floor, .mul_div_ceil, .mul_div_nearest_even, .mul_div_mod_floor, .mul_div_mod_ceil, .mul_div_mod_nearest_even => null,
+        .atan2_nan, .atan2pi_nan, .mul_div_floor, .mul_div_ceil, .mul_div_nearest_even, .mul_div_mod_floor, .mul_div_mod_ceil, .mul_div_mod_nearest_even => null,
         else => word,
     };
     if (token.len == 1) return switch (token[0]) {

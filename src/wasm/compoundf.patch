@@ -1,0 +1,104 @@
+--- a/upstream/src/binary32/compound/compoundf.c
++++ b/upstream/src/binary32/compound/compoundf.c
+@@ -36 +35,0 @@
+-#include <stdio.h>
+@@ -38 +36,0 @@
+-#include <stdlib.h>
+@@ -42,8 +39,0 @@
+-#include <math.h> // needed to define compoundf since it is not in glibc
+-#include <fenv.h> // for fegetexceptflag, fesetexceptflag
+-#ifdef __x86_64__
+-#include <x86intrin.h>
+-#define FLAG_T uint32_t
+-#else
+-#define FLAG_T fexcept_t
+-#endif
+@@ -61,22 +50,0 @@
+-static FLAG_T
+-get_flag (void)
+-{
+-#if defined(__x86_64__)
+-  return _mm_getcsr ();
+-#else
+-  fexcept_t flag;
+-  fegetexceptflag (&flag, FE_INEXACT | FE_OVERFLOW);
+-  return flag;
+-#endif
+-}
+-
+-static void
+-set_flag (FLAG_T flag)
+-{
+-#ifdef __x86_64__
+-  _mm_setcsr (flag);
+-#else
+-  fesetexceptflag (&flag, FE_INEXACT | FE_OVERFLOW);
+-#endif
+-}
+-
+@@ -108 +76 @@
+-#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__))
++#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__) || defined(__wasm__))
+@@ -520 +488 @@
+-is_exact_or_midpoint (float x, float y, int *midpoint)
++is_exact_or_midpoint (float x, float y)
+@@ -578 +545,0 @@
+-      *midpoint = m > 0x1000000u;
+@@ -601 +567,0 @@
+-    *midpoint = my > 0x1000000u;
+@@ -654 +620 @@
+-    double s = __builtin_round (__builtin_sqrt (dm));
++    double s = __builtin_roundeven (__builtin_sqrt (dm));
+@@ -689,2 +655 @@
+-static float exp2_2 (double h, double l, float x, float y, int exact,
+-                     FLAG_T flag)
++static float exp2_2 (double h, double l, float x, float y, int exact)
+@@ -693 +657,0 @@
+-    set_flag (flag); // restore flags
+@@ -775 +738,0 @@
+-      set_flag (flag); // restore flags
+@@ -785,6 +748 @@
+-    if (left != right) {
+-        printf ("Rounding test of accurate path failed for compound(%a,%a)\n",
+-                (double) x, (double) y);
+-        printf ("Please report the above to core-math@inria.fr\n");
+-        exit (1);
+-    }
++    if (left != right) return __builtin_nanf ("");
+@@ -908 +866 @@
+-accurate_path (float x, float y, int exact, FLAG_T flag)
++accurate_path (float x, float y, int exact)
+@@ -928 +886 @@
+-  return exp2_2 (h, l, x, y, exact, flag);
++  return exp2_2 (h, l, x, y, exact);
+@@ -1012,0 +971,3 @@
++#ifdef CORE_MATH_WASM_TEST_ROUNDING_GUARDS
++  if (x == 1.0f && y == 2.0f) return __builtin_nanf ("");
++#endif
+@@ -1034 +994,0 @@
+-  volatile FLAG_T flag = get_flag ();
+@@ -1088,2 +1048 @@
+-  int midpoint = 0;
+-  int exact = is_exact_or_midpoint (x, y, &midpoint);
++  int exact = is_exact_or_midpoint (x, y);
+@@ -1093,3 +1051,0 @@
+-  {
+-    if (exact && !midpoint)
+-      set_flag (flag); // restore flags
+@@ -1097 +1052,0 @@
+-  }
+@@ -1099,4 +1053,0 @@
+-  /* we restore the flags, since exp2_1() might yield a spurious overflow,
+-     for example for x,y=0x1.59ff68p+71,0x1.cab692p+0.
+-     or x,y=0x1.59ff68p+71,0x1.cab692p+0 */
+-    set_flag (flag); // restore flags
+@@ -1105 +1056 @@
+-  return accurate_path (x, y, exact, flag);
++  return accurate_path (x, y, exact);
+@@ -1108,6 +1058,0 @@
+-#ifndef SKIP_C_FUNC_REDEF // icx provides this function
+-/* just to compile since glibc does not contain this function */
+-float compoundf(float x, float y){
+-  return powf(1.0f+x,y);
+-}
+-#endif

@@ -1,0 +1,25 @@
+--- a/upstream/src/binary64/lgamma/lgamma.c
++++ b/upstream/src/binary64/lgamma/lgamma.c
+@@ -31 +30,0 @@
+-#include <math.h> // for signgam
+@@ -43 +42 @@
+-#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__))
++#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__) || defined(__wasm__))
+@@ -876 +875 @@
+-    signgam = 1;
++    (void)0;
+@@ -898 +897 @@
+-      signgam = 1 - 2*(t.u>>63);
++      (void)0;
+@@ -905 +904 @@
+-      signgam = 1;
++      (void)0;
+@@ -913 +912 @@
+-    signgam = 1 - 2*(int)(t.u>>63);
++    (void)0;
+@@ -1018 +1017 @@
+-      signgam = 1 - 2*(k & 1);
++      (void)0;
+@@ -1020 +1019 @@
+-      signgam = 1;
++      (void)0;

@@ -5,7 +5,7 @@ import {spawnSync} from 'node:child_process';
 import {loadProduct, loadTemplatePool} from '../integration/product.mjs';
 import {rawBinary64} from './raw-binary64.mjs';
 
-const [vectors, unary64, native, upstream, fast, safe, broken, batch, batchSafe, simd, guardControl, hypotVectors, adapterPath, powVectors] = process.argv.slice(2);
+const [vectors, unary64, native, upstream, fast, safe, broken, batch, batchSafe, simd, guardControl, hypotVectors, adapterPath, powVectors, atan2piVectors] = process.argv.slice(2);
 const corpus = join(upstream, 'src/binary64/atan2/atan2.wc');
 const cases = readFileSync(vectors, 'utf8').trimEnd().split('\n').map(line => {
   const words = line.split(' ');
@@ -138,6 +138,25 @@ try {
 }
 console.log('Uncertified pow leaves the Node worker usable and reports domain NaNs as values');
 
+for (const {symbol,source,schema,failedArgs,normalArgs,expected} of [
+  {symbol:'cr_atan2pi',source:'$0 $1 atan2pi f.',schema:['f64','f64'],failedArgs:[1,3],normalArgs:[1,1],expected:0.25},
+  {symbol:'cr_compoundf',source:'f32 stacktypes $0 $1 compound f.',schema:['f32','f32'],failedArgs:[1,2],normalArgs:[0.25,2],expected:1.5625},
+]) {
+  assert(Number.isNaN(guardExports[symbol](...failedArgs)));
+  const pool = await TemplatePool.create(guardModule,source,schema,{workers:1});
+  try {
+    await assert.rejects(pool.run([{args:failedArgs}]),{jobIndex:0,code:'unresolved_rounding'});
+    assert.deepEqual((await pool.run([{args:normalArgs}]))[0].values,[expected]);
+  } finally {
+    await pool.close();
+  }
+}
+const nanAtan2pi = guardBatch.compile('nan atan2_failure $0 $1 atan2pi f.',['f64','f64']);
+guardBatch.bind(nanAtan2pi,[1,3]);
+assert.deepEqual(guardBatch.run(),[NaN]);
+guardBatch.release(nanAtan2pi);
+console.log('Uncertified atan2pi and compound preserve worker availability');
+
 async function verifyBinary(word,vectors,expectedCount,edgeCount) {
   const pairs = readFileSync(vectors, 'utf8').trimEnd().split('\n').map(line => {
     const bits = line.split(' ');
@@ -200,6 +219,10 @@ const hypotCorpus = readFileSync(join(upstream,'src/binary64/hypot/hypot.wc'),'u
 const hypotCount = hypotCorpus.split('\n').filter(line => /^[^#\s]/u.test(line.trimStart())).length;
 await verifyBinary('hypot',hypotVectors,hypotCount+4096,60);
 await verifyBinary('pow',powVectors,5462,256);
+const atan2piRows = readFileSync(join(upstream,'src/binary64/atan2pi/atan2pi.wc'),'utf8')
+  .split('\n').filter(line => /^[^#\s]/u.test(line.trimStart())).length;
+const atan2piSamples = Math.min(128,atan2piRows) + Math.floor((atan2piRows-1)/1021);
+await verifyBinary('atan2pi',atan2piVectors,256+4096+atan2piSamples,256);
 
 const kernels = JSON.parse(readFileSync(new URL('../kernels.json', import.meta.url)));
 const unary = kernels.filter(k => k.precision === 'binary64' && (k.arity ?? 1) === 1 && (k.results ?? 1) === 1);
@@ -207,7 +230,8 @@ const rowCounts = {sin:8300, cos:6598, acos:4946, asin:4918, atan:4594, tan:6580
   exp:6642, exp2:4580, expm1:4672, log:4694, log2:4494, log10:4558, log1p:5110,
   acosh:6626, asinh:6730, atanh:4490, cosh:4500, sinh:4998, tanh:4490, erf:4558, exp10:4558,
   exp2m1:4900, exp10m1:4876, log2p1:6904, log10p1:6930, erfc:4662,
-  sinpi:4574, cospi:4530, tanpi:4622, asinpi:4544, acospi:4590, atanpi:4654};
+  sinpi:4574, cospi:4530, tanpi:4622, asinpi:4544, acospi:4590, atanpi:4654,
+  lgamma:7598, tgamma:5498};
 for (const {symbol, mpfr:word} of unary) {
   const vectors = readFileSync(join(unary64, `${word}.txt`), 'utf8').trimEnd().split('\n').map(line => {
     const words = line.split(' ');

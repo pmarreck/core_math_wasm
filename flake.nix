@@ -203,6 +203,9 @@
       atan2Vectors = pkgs.runCommand "core-math-atan2-mpfr-vectors" {} ''
         '${oracle}/bin/oracle' --atan2 '${core-math}/src/binary64/atan2/atan2.wc' > "$out"
       '';
+      atan2piVectors = pkgs.runCommand "core-math-atan2pi-mpfr-vectors" {} ''
+        '${oracle}/bin/oracle' --atan2pi '${core-math}/src/binary64/atan2pi/atan2pi.wc' > "$out"
+      '';
       hypotVectors = pkgs.runCommand "core-math-hypot-mpfr-vectors" {} ''
         '${oracle}/bin/oracle' --hypot '${core-math}/src/binary64/hypot/hypot.wc' > "$out"
       '';
@@ -274,7 +277,7 @@
           node '${self}/tests/run.mjs' '${module}' '${safe}' '${broken}' '${oracle}/bin/oracle' '${core-math}' '${batch}/batch.wasm' \
             '${language}' '${languageSafe}' '${languageSimd}' '${cli}/bin/core-math-wasm' \
             '${nativeReference}/bin/core-math-native-reference' '${atan2Vectors}' '${unary64Vectors}' '${roundingGuardControl}' '${hypotVectors}' '${rawBinary64}' '${powVectors}' \
-            '${oracle}/bin/product-error' || exit "$?"
+            '${oracle}/bin/product-error' '${atan2piVectors}' || exit "$?"
         '';
       };
     in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd languageSimdGeneric languageSimdScalar cli nativeReference upstreamBinary64 upstreamBinary32; };

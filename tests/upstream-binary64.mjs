@@ -7,7 +7,7 @@ import {rawBinary64} from './raw-binary64.mjs';
 
 const [product, upstream, oracle, adapterPath, ...requested] = process.argv.slice(2);
 const manifest = JSON.parse(readFileSync(join(product, 'share/core-math/kernels.json')));
-const binaryCorpora = new Set(['atan2','hypot','pow']);
+const binaryCorpora = new Set(['atan2','atan2pi','hypot','pow']);
 const available = manifest.filter(k => k.precision === 'binary64' && ((k.arity ?? 1) === 1 || binaryCorpora.has(k.mpfr)));
 if (requested.length === 0 || requested.some(name => !available.some(k => k.symbol === name))) {
   console.error('Usage: check-upstream-binary64 KERNEL [KERNEL ...]');
@@ -41,7 +41,7 @@ async function check(kernel) {
     assert.deepEqual(directives, []);
   } else if (binary) {
     assert.deepEqual(directives.sort(), ['WORST_SWAP', 'WORST_SYMMETRIC_X', 'WORST_SYMMETRIC_Y']);
-    if (operation === 'atan2') assert.match(header, /^#define EXCHANGE_X_Y\b/mu);
+    if (operation === 'atan2' || operation === 'atan2pi') assert.match(header, /^#define EXCHANGE_X_Y\b/mu);
   } else {
     assert(directives.every(directive => directive === 'WORST_SYMMETRIC'), `${kernel.symbol} has unsupported corpus directives`);
   }
@@ -73,6 +73,7 @@ async function check(kernel) {
   }
   assert.equal(await completed, 0, `${kernel.symbol} MPFR process`);
   const corpusCases = operation === 'pow' ? 256 + upstreamRows :
+    operation === 'atan2pi' ? 256 + 8 * upstreamRows :
     binary ? 8 * upstreamRows : 78 + (mirror ? 2 : 1) * upstreamRows;
   assert.equal(rows, corpusCases + 4096, `${kernel.symbol} corpus coverage`);
   assert.equal(failures, 0, `${kernel.symbol} disagreed with MPFR, first input and expected results: ${first}`);

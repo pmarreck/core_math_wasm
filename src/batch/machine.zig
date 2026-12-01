@@ -190,7 +190,7 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                         else => unreachable,
                     });
                 },
-                .atan2, .atan2_nan => {
+                .atan2, .atan2_nan, .atan2pi, .atan2pi_nan => {
                     if (comptime Float != f64 and Float != f32) return .arg_type;
                     if (self.nf < 2) return .underflow;
                     self.nf -= 1;
@@ -199,9 +199,21 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     const result = kernels.binary(Float, op, y.*, x);
                     if (Float == f64 and std.math.isNan(result)) {
                         @branchHint(.unlikely);
-                        if (op == .atan2 and std.math.isFinite(y.*) and std.math.isFinite(x)) return .unresolved_rounding;
+                        if ((op == .atan2 or op == .atan2pi) and std.math.isFinite(y.*) and std.math.isFinite(x))
+                            return .unresolved_rounding;
                     }
                     y.* = result;
+                },
+                .compound => {
+                    if (Float != f32) return .arg_type;
+                    if (self.nf < 2) return .underflow;
+                    self.nf -= 1;
+                    const y = self.floats[self.nf];
+                    const x = &self.floats[self.nf - 1];
+                    const result = kernels.binary(Float, .compound, x.*, y);
+                    if (std.math.isNan(result) and x.* >= -1 and std.math.isFinite(x.*) and std.math.isFinite(y))
+                        return .unresolved_rounding;
+                    x.* = result;
                 },
                 .hypot => {
                     if (is_wide) return .arg_type;
@@ -260,6 +272,8 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                 .asinpi,
                 .acospi,
                 .atanpi,
+                .lgamma,
+                .tgamma,
                 => {
                     if (Float == u16 or is_wide) return .arg_type;
                     if (self.nf == 0) return .underflow;

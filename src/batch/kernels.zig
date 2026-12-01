@@ -76,6 +76,13 @@ extern fn cr_tanpi(f64) f64;
 extern fn cr_asinpi(f64) f64;
 extern fn cr_acospi(f64) f64;
 extern fn cr_atanpi(f64) f64;
+extern fn cr_lgammaf(f32) f32;
+extern fn cr_tgammaf(f32) f32;
+extern fn cr_lgamma(f64) f64;
+extern fn cr_tgamma(f64) f64;
+extern fn cr_atan2pif(f32, f32) f32;
+extern fn cr_atan2pi(f64, f64) f64;
+extern fn cr_compoundf(f32, f32) f32;
 extern fn cr_sinf16(u32) u32;
 extern fn cr_cosf16(u32) u32;
 extern fn cr_tanf16(u32) u32;
@@ -139,6 +146,8 @@ pub inline fn binaryShort(format: short.Format, op: p.Word, a: u16, b: u16) u16 
 pub inline fn binary(comptime Float: type, op: p.Word, a: Float, b: Float) Float {
     return switch (op) {
         .atan2, .atan2_nan => if (Float == f32) cr_atan2f(a, b) else cr_atan2(a, b),
+        .atan2pi, .atan2pi_nan => if (Float == f32) cr_atan2pif(a, b) else cr_atan2pi(a, b),
+        .compound => if (Float == f32) cr_compoundf(a, b) else unreachable,
         .hypot => if (Float == f32) cr_hypotf(a, b) else cr_hypot(a, b),
         .pow => if (Float == f32) cr_powf(a, b) else cr_pow(a, b),
         else => unreachable,
@@ -185,6 +194,8 @@ pub inline fn unary(comptime Float: type, op: p.Word, value: Float) Float {
         .asinpi => if (Float == f32) cr_asinpif(value) else cr_asinpi(value),
         .acospi => if (Float == f32) cr_acospif(value) else cr_acospi(value),
         .atanpi => if (Float == f32) cr_atanpif(value) else cr_atanpi(value),
+        .lgamma => if (Float == f32) cr_lgammaf(value) else cr_lgamma(value),
+        .tgamma => if (Float == f32) cr_tgammaf(value) else cr_tgamma(value),
         else => unreachable,
     };
 }

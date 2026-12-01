@@ -15,6 +15,10 @@ typedef int (*binary)(mpfr_ptr, mpfr_srcptr, mpfr_srcptr, mpfr_rnd_t);
 int short_unary_vectors(const char *format, unary operation);
 int short_binary_vectors(const char *format, binary operation);
 static unary unary_function(const char *name);
+static int log_abs_gamma(mpfr_ptr out, mpfr_srcptr x, mpfr_rnd_t rounding) {
+  int sign;
+  return mpfr_lgamma(out, &sign, x, rounding);
+}
 static uint64_t state = UINT64_C(0x63db128ea7819fc5);
 static uint64_t next(void) {
   state ^= state << 13; state ^= state >> 7; state ^= state << 17;
@@ -28,7 +32,7 @@ static int nan32(uint32_t u) { return (u & 0x7fffffff) > 0x7f800000; }
 static int nan64(uint64_t u) { return (u & UINT64_C(0x7fffffffffffffff)) > UINT64_C(0x7ff0000000000000); }
 static int signaling64(uint64_t u) { return nan64(u) && !(u & UINT64_C(0x0008000000000000)); }
 
-static uint64_t certify_binary64(const char *name, unary f, binary g, uint64_t first, uint64_t second) {
+static uint64_t certify_binary64(unary f, binary g, uint64_t first, uint64_t second) {
   // IEEE hypot and pow propagate signaling NaNs in cases where quiet NaNs
   // can be ignored. MPFR only provides quiet NaNs.
   if ((g == mpfr_hypot || g == mpfr_pow) && (signaling64(first) || signaling64(second)))
@@ -38,35 +42,24 @@ static uint64_t certify_binary64(const char *name, unary f, binary g, uint64_t f
   if (f == mpfr_rec_sqrt && first == UINT64_C(0x8000000000000000)) return UINT64_C(0xfff0000000000000);
   mpfr_set_d(a, float64(first), MPFR_RNDN);
   if (!f) mpfr_set_d(b, float64(second), MPFR_RNDN);
-  for (mpfr_prec_t precision = 256; precision <= 4096; precision *= 2) {
-    mpfr_set_prec(lo, precision);
-    mpfr_set_prec(hi, precision);
-    if (f) {
-      f(lo, a, MPFR_RNDD);
-      f(hi, a, MPFR_RNDU);
-    } else {
-      g(lo, a, b, MPFR_RNDD);
-      g(hi, a, b, MPFR_RNDU);
-    }
-    const uint64_t l = bits64(mpfr_get_d(lo, MPFR_RNDN));
-    const uint64_t h = bits64(mpfr_get_d(hi, MPFR_RNDN));
-    if (l == h || (nan64(l) && nan64(h))) return l;
-  }
-  fprintf(stderr, "MPFR %s interval undecided: %016" PRIx64 " %016" PRIx64 "\n", name, first, second);
-  exit(2);
+  const int inexact = f ? f(lo, a, MPFR_RNDN) : g(lo, a, b, MPFR_RNDN);
+  if (mpfr_number_p(lo) && !mpfr_zero_p(lo))
+    mpfr_subnormalize(lo, inexact, MPFR_RNDN);
+  return bits64(mpfr_get_d(lo, MPFR_RNDN));
 }
 
-static void binary64_case(const char *name, binary g, uint64_t y, uint64_t x) {
-  const uint64_t result = certify_binary64(name, NULL, g, y, x);
+static void binary64_case(binary g, uint64_t y, uint64_t x) {
+  const uint64_t result = certify_binary64(NULL, g, y, x);
   printf("%016" PRIx64 " %016" PRIx64 " %016" PRIx64 "\n", y, x, result);
 }
 
 static uint64_t parse_binary64(char *text, char **rest) {
   while (isspace((unsigned char)*text)) ++text;
   char *kind = text + (*text == '+' || *text == '-');
-  if (!strncmp(kind, "snan", 4)) {
+  if (!strncmp(kind, "snan", 4) || !strncmp(kind, "qnan", 4)) {
     *rest = kind + 4;
-    return UINT64_C(0x7ff0000000000001) | (text[0] == '-' ? UINT64_C(0x8000000000000000) : 0);
+    const uint64_t nan = *kind == 's' ? UINT64_C(0x7ff0000000000001) : UINT64_C(0x7ff8000000000000);
+    return nan | (text[0] == '-' ? UINT64_C(0x8000000000000000) : 0);
   }
   const double value = strtod(text, rest);
   if (*rest == text) {
@@ -76,23 +69,24 @@ static uint64_t parse_binary64(char *text, char **rest) {
   return bits64(value);
 }
 
-static void pow64_edges(void) {
+static void shaped64_edges(binary operation) {
   const uint64_t inputs[] = {0,0x8000000000000000,1,0x8000000000000001,
     0x0010000000000000,0x8010000000000000,0x3ff0000000000000,0xbff0000000000000,
     0x4000000000000000,0xc000000000000000,0x3fe0000000000000,0xbfe0000000000000,
     0x7ff0000000000000,0xfff0000000000000,0x7ff8000000000001,0x7ff0000000000001};
   for (unsigned i = 0; i < sizeof inputs / sizeof *inputs; ++i)
     for (unsigned j = 0; j < sizeof inputs / sizeof *inputs; ++j)
-      binary64_case("pow", mpfr_pow, inputs[i], inputs[j]);
+      binary64_case(operation, inputs[i], inputs[j]);
 }
 
-static int binary64_vectors(const char *name, binary g, const char *path, int full) {
+static int binary64_vectors(binary g, const char *path, int full) {
   FILE *source = fopen(path, "r");
   if (!source) { perror(path); return 2; }
-  mpfr_inits2(53, a, b, (mpfr_ptr)0);
-  mpfr_inits2(256, lo, hi, (mpfr_ptr)0);
+  if (mpfr_set_emin(-1073) || mpfr_set_emax(1024)) return 2;
+  mpfr_inits2(53, a, b, lo, (mpfr_ptr)0);
   const int power = g == mpfr_pow;
-  if (power) pow64_edges();
+  const int sample = power || g == mpfr_atan2pi;
+  if (sample) shaped64_edges(g);
   char line[256];
   size_t cases = 0;
   while (fgets(line, sizeof line, source)) {
@@ -100,38 +94,46 @@ static int binary64_vectors(const char *name, binary g, const char *path, int fu
     while (isspace((unsigned char)*start)) ++start;
     if (!*start || *start == '#') continue;
     const size_t index = cases++;
-    if (power && !full && index >= 128 && index % 1021 != 0) continue;
+    if (sample && !full && index >= 128 && index % 1021 != 0) continue;
     const uint64_t y = parse_binary64(start, &rest);
     while (isspace((unsigned char)*rest)) ++rest;
     if (*rest != ',') { fputs("Expected comma in binary64 corpus\n", stderr); return 2; }
     const uint64_t x = parse_binary64(rest + 1, &rest);
     while (isspace((unsigned char)*rest)) ++rest;
-    if (*rest && *rest != '#') { fputs("Unexpected data after binary64 pair\n", stderr); return 2; }
+    // Four pinned atan2pi rows use diagnostic notation, two with a label.
+    if (g == mpfr_atan2pi && !strncmp(rest, "):", 2)) {
+      rest += !strncmp(rest, "): Exception", 12) ? 12 : 2;
+      while (isspace((unsigned char)*rest)) ++rest;
+    }
+    if (*rest && *rest != '#') {
+      fprintf(stderr, "%s data row %zu has an unknown operand annotation: %s", path, cases, rest);
+      return 2;
+    }
     if (full && !power) {
       // The pinned checker requests both independent sign mirrors and swap.
       const uint64_t sign = UINT64_C(0x8000000000000000);
       for (int swap = 0; swap < 2; ++swap)
         for (int first_sign = 0; first_sign < 2; ++first_sign)
           for (int second_sign = 0; second_sign < 2; ++second_sign)
-            binary64_case(name, g, (swap ? x : y) ^ (sign * first_sign),
+            binary64_case(g, (swap ? x : y) ^ (sign * first_sign),
                        (swap ? y : x) ^ (sign * second_sign));
-    } else binary64_case(name, g, y, x);
+    } else binary64_case(g, y, x);
   }
   if (!cases || ferror(source) || fclose(source)) return 2;
   for (int i = 0; i < 4096; ++i) {
     const uint64_t y = next(), x = next();
-    binary64_case(name, g, y, x);
+    binary64_case(g, y, x);
   }
-  mpfr_clears(a,b,lo,hi,(mpfr_ptr)0);
+  mpfr_clears(a,b,lo,(mpfr_ptr)0);
   mpfr_free_cache();
   return ferror(stdout) ? 2 : 0;
 }
 
 static void unary64_case(const char *name, unary f, uint64_t bits) {
-  const uint64_t result = certify_binary64(name, f, NULL, bits, 0);
+  const uint64_t result = certify_binary64(f, NULL, bits, 0);
   printf("%016" PRIx64 " %016" PRIx64, bits, result);
   if (!strcmp(name, "sincos")) {
-    printf(" %016" PRIx64, certify_binary64(name, mpfr_cos, NULL, bits, 0));
+    printf(" %016" PRIx64, certify_binary64(mpfr_cos, NULL, bits, 0));
   }
   putchar('\n');
 }
@@ -142,8 +144,8 @@ static int unary64_vectors(const char *name, const char *path, int full, int mir
   if (!f) return 2;
   FILE *source = fopen(path, "r");
   if (!source) { perror(path); return 2; }
-  mpfr_init2(a, 53);
-  mpfr_inits2(256, lo, hi, (mpfr_ptr)0);
+  if (mpfr_set_emin(-1073) || mpfr_set_emax(1024)) return 2;
+  mpfr_inits2(53, a, lo, (mpfr_ptr)0);
   const uint64_t edges[] = {0, 1, 0x000fffffffffffff, 0x0010000000000000, 0x3e40000000000000,
     0x3e50000000000000, 0x3ff0000000000000, 0x400921fb54442d18, 0x41e0000000000000,
     0x7fefffffffffffff, 0x7ff0000000000000, 0x7ff0000000000001, 0x7ff8000000000000};
@@ -177,7 +179,7 @@ static int unary64_vectors(const char *name, const char *path, int full, int mir
   }
   if (!rows || ferror(source) || fclose(source)) return 2;
   for (int i = 0; i < 4096; ++i) unary64_case(name, f, next());
-  mpfr_clears(a,lo,hi,(mpfr_ptr)0);
+  mpfr_clears(a,lo,(mpfr_ptr)0);
   mpfr_free_cache();
   return ferror(stdout) ? 2 : 0;
 }
@@ -186,8 +188,18 @@ static int signaling32(uint32_t bits) {
   return nan32(bits) && !(bits & UINT32_C(0x00400000));
 }
 
+static int compound32(mpfr_ptr out, mpfr_srcptr x, mpfr_srcptr y, mpfr_rnd_t mode) {
+  if (!mpfr_nan_p(x) && mpfr_cmp_si(x, -1) < 0) {
+    mpfr_set_nan(out);
+    return 0;
+  }
+  /* The 192-bit temporary holds 1+x exactly for every finite binary32 x. */
+  mpfr_add_ui(c, x, 1, MPFR_RNDN);
+  return mpfr_pow(out, c, y, mode);
+}
+
 static uint32_t certify32(unary f, binary g, uint32_t x, uint32_t y) {
-  if ((g == mpfr_hypot || g == mpfr_pow) && (signaling32(x) || signaling32(y)))
+  if ((g == mpfr_hypot || g == mpfr_pow || g == compound32) && (signaling32(x) || signaling32(y)))
     return UINT32_C(0x7fc00000);
   mpfr_set_flt(a, float32(x), MPFR_RNDN);
   if (g) mpfr_set_flt(b, float32(y), MPFR_RNDN);
@@ -262,10 +274,12 @@ static int shaped32_corpus(binary g, const char *path, int full) {
 }
 
 static int shaped32(const char *name, const char *path, int full) {
-  const binary g = !strcmp(name, "atan2") ? mpfr_atan2 : !strcmp(name, "hypot") ? mpfr_hypot :
-                   !strcmp(name, "pow") ? mpfr_pow : NULL;
+  const binary g = !strcmp(name, "atan2") ? mpfr_atan2 : !strcmp(name, "atan2pi") ? mpfr_atan2pi :
+                   !strcmp(name, "hypot") ? mpfr_hypot : !strcmp(name, "pow") ? mpfr_pow :
+                   !strcmp(name, "compound") ? compound32 : NULL;
   if (!g && strcmp(name, "sincos")) return 2;
   mpfr_inits2(24, a, b, (mpfr_ptr)0);
+  mpfr_init2(c, 192);
   mpfr_inits2(256, lo, hi, (mpfr_ptr)0);
   const uint32_t edges[] = {0,0x80000000,1,0x80000001,
     0x00800000,0x80800000,0x3f800000,0xbf800000,0x40000000,0xc0000000,
@@ -278,7 +292,7 @@ static int shaped32(const char *name, const char *path, int full) {
     const uint32_t x = next(), y = next();
     shaped32_case(g, x, y);
   }
-  mpfr_clears(a,b,lo,hi,(mpfr_ptr)0);
+  mpfr_clears(a,b,c,lo,hi,(mpfr_ptr)0);
   mpfr_free_cache();
   return ferror(stdout) ? 2 : 0;
 }
@@ -353,6 +367,7 @@ static unary unary_function(const char *name) {
     {"log2p1", mpfr_log2p1}, {"log10p1", mpfr_log10p1},
     {"sinpi", mpfr_sinpi}, {"cospi", mpfr_cospi}, {"tanpi", mpfr_tanpi},
     {"asinpi", mpfr_asinpi}, {"acospi", mpfr_acospi}, {"atanpi", mpfr_atanpi},
+    {"lgamma", log_abs_gamma}, {"tgamma", mpfr_gamma},
   };
   for (size_t i = 0; i < sizeof functions / sizeof *functions; ++i)
     if (!strcmp(name, functions[i].name)) return functions[i].call;
@@ -367,12 +382,14 @@ int main(int argc, char **argv) {
     return short_binary_vectors(argv[2], operation);
   }
   if (argc == 5 && !strcmp(argv[1], "--shaped32")) return shaped32(argv[2], argv[3], !strcmp(argv[4], "full"));
-  if (argc == 3 && !strcmp(argv[1], "--atan2")) return binary64_vectors("atan2", mpfr_atan2, argv[2], 0);
-  if (argc == 3 && !strcmp(argv[1], "--full-atan2")) return binary64_vectors("atan2", mpfr_atan2, argv[2], 1);
-  if (argc == 3 && !strcmp(argv[1], "--hypot")) return binary64_vectors("hypot", mpfr_hypot, argv[2], 0);
-  if (argc == 3 && !strcmp(argv[1], "--full-hypot")) return binary64_vectors("hypot", mpfr_hypot, argv[2], 1);
-  if (argc == 3 && !strcmp(argv[1], "--pow")) return binary64_vectors("pow", mpfr_pow, argv[2], 0);
-  if (argc == 3 && !strcmp(argv[1], "--full-pow")) return binary64_vectors("pow", mpfr_pow, argv[2], 1);
+  if (argc == 3 && !strcmp(argv[1], "--atan2")) return binary64_vectors(mpfr_atan2, argv[2], 0);
+  if (argc == 3 && !strcmp(argv[1], "--full-atan2")) return binary64_vectors(mpfr_atan2, argv[2], 1);
+  if (argc == 3 && !strcmp(argv[1], "--atan2pi")) return binary64_vectors(mpfr_atan2pi, argv[2], 0);
+  if (argc == 3 && !strcmp(argv[1], "--full-atan2pi")) return binary64_vectors(mpfr_atan2pi, argv[2], 1);
+  if (argc == 3 && !strcmp(argv[1], "--hypot")) return binary64_vectors(mpfr_hypot, argv[2], 0);
+  if (argc == 3 && !strcmp(argv[1], "--full-hypot")) return binary64_vectors(mpfr_hypot, argv[2], 1);
+  if (argc == 3 && !strcmp(argv[1], "--pow")) return binary64_vectors(mpfr_pow, argv[2], 0);
+  if (argc == 3 && !strcmp(argv[1], "--full-pow")) return binary64_vectors(mpfr_pow, argv[2], 1);
   if (argc == 4 && !strcmp(argv[1], "--unary64")) return unary64_vectors(argv[2], argv[3], 0, 1);
   if ((argc == 4 || argc == 5) && !strcmp(argv[1], "--full-unary64")) {
     if (argc == 5 && strcmp(argv[4], "--mirror")) return 2;

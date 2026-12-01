@@ -1,0 +1,19 @@
+--- a/upstream/src/binary32/lgamma/lgammaf.c
++++ b/upstream/src/binary32/lgamma/lgammaf.c
+@@ -31 +30,0 @@
+-#include <math.h> // for signgam
+@@ -118 +117 @@
+-    signgam = 1; // for nan we set signgam arbitrarily to 1
++    (void)0; // for nan we set signgam arbitrarily to 1
+@@ -132 +131 @@
+-      signgam = (!(t.u<<1)) ? 1 - 2*(t.u >> 31) : 1;
++      (void)0;
+@@ -136 +135 @@
+-      signgam = 1;
++      (void)0;
+@@ -146 +145 @@
+-    signgam = 1;
++    (void)0;
+@@ -149 +148 @@
+-    signgam = 1 - ((((int)fx)&1)<<1);
++    (void)0;

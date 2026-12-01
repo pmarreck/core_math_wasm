@@ -96,5 +96,12 @@
   {"symbol":"cr_tanpi","source":"src/binary64/tanpi/tanpi.c","mpfr":"tanpi","precision":"binary64","wasmPatch":"src/wasm/tanpi.patch"},
   {"symbol":"cr_asinpi","source":"src/binary64/asinpi/asinpi.c","mpfr":"asinpi","precision":"binary64","nearestFenv":true,"wasmPatch":"src/wasm/asinpi.patch"},
   {"symbol":"cr_acospi","source":"src/binary64/acospi/acospi.c","mpfr":"acospi","precision":"binary64","wasmPatch":"src/wasm/acospi.patch"},
-  {"symbol":"cr_atanpi","source":"src/binary64/atanpi/atanpi.c","mpfr":"atanpi","precision":"binary64","wasmPatch":"src/wasm/atanpi.patch"}
+  {"symbol":"cr_atanpi","source":"src/binary64/atanpi/atanpi.c","mpfr":"atanpi","precision":"binary64","wasmPatch":"src/wasm/atanpi.patch"},
+  {"symbol":"cr_lgammaf","source":"src/binary32/lgamma/lgammaf.c","mpfr":"lgamma","precision":"binary32","wasmPatch":"src/wasm/lgammaf.patch"},
+  {"symbol":"cr_tgammaf","source":"src/binary32/tgamma/tgammaf.c","mpfr":"tgamma","precision":"binary32","wasmPatch":"src/wasm/tgammaf.patch"},
+  {"symbol":"cr_lgamma","source":"src/binary64/lgamma/lgamma.c","mpfr":"lgamma","precision":"binary64","wasmPatch":"src/wasm/lgamma.patch"},
+  {"symbol":"cr_tgamma","source":"src/binary64/tgamma/tgamma.c","mpfr":"tgamma","precision":"binary64","nearestFenv":true,"wasmPatch":"src/wasm/tgamma.patch"},
+  {"symbol":"cr_atan2pif","source":"src/binary32/atan2pi/atan2pif.c","mpfr":"atan2pi","precision":"binary32","arity":2},
+  {"symbol":"cr_compoundf","source":"src/binary32/compound/compoundf.c","wasmPatch":"src/wasm/compoundf.patch","mpfr":"compound","precision":"binary32","arity":2},
+  {"symbol":"cr_atan2pi","source":"src/binary64/atan2pi/atan2pi.c","wasmPatch":"src/wasm/atan2pi.patch","mpfr":"atan2pi","precision":"binary64","arity":2,"headers":["src/binary64/atan2pi/tint.h"],"nearestFenv":true}
 ]

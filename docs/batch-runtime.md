@@ -159,9 +159,12 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | `exp2 expm1 log2 log10 log1p` | Float `x → result` at the selected f32 or f64 precision |
 | `acosh asinh atanh cosh sinh tanh erf exp10` | Float `x → result` at the selected f32 or f64 precision |
 | `erfc exp2m1 exp10m1 log2p1 log10p1` | Float `x → result` at the selected f32 or f64 precision |
+| `lgamma tgamma` | Float `x → result` at f32 or f64 precision. `lgamma` returns the log of absolute gamma |
 | `pow` | Float `base exponent → result` at the selected b16, bf16, f32, or f64 precision. An uncertified f64 result on finite valid input returns `unresolved_rounding` |
-| `sincos` | Float `( radians -- cosine sine )` at the selected precision |
+| `compound` | Float `x y → (1 + x)^y` at f32 precision. An uncertified result on finite valid input returns `unresolved_rounding` |
+| `sincos` | Float `( radians -- cosine sine )` at f32 or f64 precision |
 | `atan2` | Float `y x → radians` at the selected f32 or f64 precision |
+| `atan2pi` | Float `y x → angle` in multiples of π at the selected f32 or f64 precision |
 | `repeat … end` | Pops one integer count and runs the body |
 | `dot` | Pops three integers and pushes one float |
 | `matmul` | Pops five integers and pushes the integer output element count |
@@ -271,9 +274,8 @@ in `f64` programs. `u32` draws from `prng_bits` and `csprng_bits` keep the
 low 32 bits. The current automatic SIMD pairing pass applies to `f64`.
 
 `sincos` leaves cosine below sine, so `f. f.` emits sine first. It uses the
-paired upstream kernel for `f64` and the individual upstream sine and cosine
-kernels for `f32`. `atan2` currently requires `f64` and returns `arg_type`
-in other formats.
+paired upstream kernel for both `f32` and `f64`. The selected precision
+also applies to `atan2` and `atan2pi`.
 
 Use `b16` for IEEE binary16, `bf16` for bfloat16, `b80` for extended
 binary80, or `b128` for IEEE binary128. The stack stores the exact encoding.
@@ -310,10 +312,10 @@ lists which stack types the precision-selected kernels accept. A kernel
 reports `arg_type` when it lacks a matching stack type. Other integer types
 remain open.
 
-### `atan2` failure policy
+### `atan2` and `atan2pi` failure policy
 
-The `error atan2_failure` prelude is the default. If the kernel cannot
-certify rounding for two finite operands, the job reports `unresolved_rounding`
+The `error atan2_failure` prelude is the default. If binary64 `atan2` or
+`atan2pi` cannot certify rounding for two finite operands, the job reports `unresolved_rounding`
 and discards its results. An existing worker pool can run another sweep.
 Use `nan atan2_failure` in the prelude to let the job continue with a NaN
 on the float stack. Both modes propagate NaN from NaN inputs. Put the policy,
@@ -470,7 +472,7 @@ Existing programs using `integer_rounding MODE` remain accepted.
 | Emitted i64 and f64 values | 0–65,536 combined per execution |
 | Work budget | 1,000,000 units per execution |
 | Matrix input and output | 8,192 input and 4,096 output f64 values |
-| Wasm linear memory | Fixed 53 pages (3,392 KiB) per batch instance |
+| Wasm linear memory | Fixed 55 pages (3,520 KiB) per batch instance |
 
 Stack capacity is fixed in the shipped Wasm. Changing it requires changing
 `max_stack` in [the guest limits](../src/batch/program.zig) and rebuilding

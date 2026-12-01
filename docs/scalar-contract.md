@@ -29,7 +29,11 @@ entry point or initialization call. Exported scalar functions are:
 | `cr_hypot` | two f64 components | f64 magnitude | CORE-MATH binary64 Euclidean norm |
 | `cr_sincos` | f64 radians, i32 sine address, i32 cosine address | Writes two f64 values | CORE-MATH paired binary64 sine and cosine |
 | `cm_sincos64_buffer` | none | i32 | Address of two aligned f64 result cells |
-| `cr_atan2` | f64 `y`, f64 `x` | f64 | CORE-MATH binary64 quadrant-aware angle in radians |
+| `cr_atan2`, `cr_atan2pi` | f64 `y`, f64 `x` | f64 | Quadrant-aware angle in radians or multiples of π |
+| `cr_atan2f`, `cr_atan2pif` | f32 `y`, f32 `x` | f32 | Quadrant-aware angle in radians or multiples of π |
+| `cr_compoundf` | f32 increment, f32 exponent | f32 | CORE-MATH binary32 `(1 + x)^y` |
+| `cr_lgammaf`, `cr_tgammaf` | f32 | f32 | Log absolute gamma or gamma |
+| `cr_lgamma`, `cr_tgamma` | f64 | f64 | Log absolute gamma or gamma |
 | `cr_sinf16`, `cr_cosf16`, `cr_tanf16`, `cr_acosf16`, `cr_asinf16`, `cr_atanf16`, `cr_expf16`, `cr_logf16`, `cr_sqrtf16` | i32 with the binary16 encoding in the low 16 bits | i32 with an encoded binary16 | CORE-MATH binary16 kernels |
 | `cr_hypotf16`, `cr_powf16` | two i32 values with binary16 encodings in the low 16 bits | i32 with an encoded binary16 | CORE-MATH binary16 magnitude and power |
 | `cr_sqrt_bf16` | i32 with the bfloat16 encoding in the low 16 bits | i32 with an encoded bfloat16 | Equivalent Zig operations |
@@ -39,7 +43,7 @@ entry point or initialization call. Exported scalar functions are:
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
 | `cm_fma64` | f64, f64, f64 | f64 | Zig compiler-rt support primitive |
 
-The `memory` export has a fixed ten-page (640 KiB) ceiling. Scalar calls allocate
+The `memory` export has a fixed twelve-page (768 KiB) ceiling. Scalar calls allocate
 no caller-owned buffers and need no deallocation; internal stack/scratch belongs
 to the instance. Use an instance serially. There are no arbitrary-byte APIs yet.
 JavaScript callers pass numbers; Wasm rounds f32 arguments to binary32 on entry.
@@ -82,8 +86,8 @@ Batch programs default to `error atan2_failure`. An unresolved result from
 two finite operands ends that job with `unresolved_rounding` and clears its
 emitted results. Its worker remains usable for later jobs. To let the job
 continue with NaN on the float stack, start the program with
-`nan atan2_failure`. The prelude option applies to every `atan2` in the
-compiled template.
+`nan atan2_failure`. The prelude option applies to every binary64 `atan2`
+and `atan2pi` in the compiled template.
 
 The full upstream replay matched directed MPFR results for 238,256 cases,
 including the declared sign and operand symmetries. A separate test artifact
@@ -540,19 +544,43 @@ worst-case rows, their declared sign symmetries, and boundary and seeded
 inputs. The binary32 suite compares sampled outputs with MPFR and pinned
 native C and exercises all signaling NaN encodings.
 
+## Quadrant angles, compound growth, and gamma
+
+`atan2pi` consumes `( y x )` and returns the quadrant-aware angle in
+multiples of π. Both f32 and f64 stacks select their native-width kernel.
+`compound` consumes `( x y )` on an f32 stack and computes `(1 + x)^y`
+with a correctly rounded result. It follows the upstream domain `x >= -1`.
+`lgamma` computes the natural logarithm of the absolute value of gamma,
+and `tgamma` computes gamma. Both use the selected f32 or f64 stack type.
+The Wasm ABI exposes the numeric `lgamma` result. Native C additionally
+writes `signgam` as a side effect.
+
+The Wasm ports of binary64 `atan2pi` and binary32 `compound` return NaN
+if upstream reaches a rounding-failure path that would exit a native process.
+The batch runtime reports `unresolved_rounding` for those NaNs on finite,
+valid inputs. Binary64 `atan2pi` also honors `nan atan2_failure`. An
+independent control exercises both fallback paths, including subsequent jobs
+on the same workers. Domain and NaN inputs follow their upstream numeric paths.
+
+The full pinned corpus and its declared symmetries matched MPFR on 1,668,384
+binary64 `atan2pi` inputs, including four diagnostic rows. Binary64
+`lgamma` and `tgamma` matched on 1,622,333 and 549,713 inputs. The
+binary32 ports of `atan2pi` and `compound` matched both MPFR and pinned
+native C on 9,010 and 301,887 inputs.
+
 ## Full library coverage
 
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
-each function's input and output counts and whether it is selected. Ninety-eight
-declarations are selected in this increment.
+each function's input and output counts and whether it is selected. This
+increment selects 105 declarations, including every binary32 and binary64 kernel.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
 | binary16 | 43 | 11 |
 | bfloat16 | 43 | 11 |
-| binary32 | 42 | 38 |
-| binary64 | 41 | 38 |
+| binary32 | 42 | 42 |
+| binary64 | 41 | 41 |
 | binary80 | 8 | 0 |
 | binary128 | 16 | 0 |
 
@@ -566,12 +594,9 @@ oracle, and a packaged invocation at its declared precision.
 ### Port order
 
 [PLAN.md](../PLAN.md#core-math-coverage-in-priority-order) orders the ports by
-common use, available portable C, and qualification cost. The first priority
-after the current binary32 batch is binary64 geometry and scaling. These
-include inverse trig, `hypot`, `pow`, and the common exp and log variants.
-Binary16 and bfloat16 use exact bit encodings and have small enough unary
-domains for exhaustive checks. Extended precision comes later than common
-binary32 and binary64 coverage.
+common use, available portable C, and qualification cost. Binary16 and
+bfloat16 are next. They use exact bit encodings and have small enough
+unary domains for exhaustive checks. Extended precision follows.
 
 An assembly fast path in the source can coexist with an equivalent portable
 branch. For example, upstream binary64 trig can use x86 `roundsd` or ARM
