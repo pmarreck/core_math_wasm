@@ -176,5 +176,12 @@
   {"symbol":"cr_exp2q","source":"src/binary128/exp2/exp2q.c","mpfr":"exp2","precision":"binary128","nearestFenv":true,"wasmPatch":"src/wasm/exp2q.patch"},
   {"symbol":"cr_exp10q","source":"src/binary128/exp10/exp10q.c","mpfr":"exp10","precision":"binary128","nearestFenv":true,"wasmPatch":"src/wasm/exp10q.patch"},
   {"symbol":"cr_expm1q","source":"src/binary128/expm1/expm1q.c","mpfr":"expm1","precision":"binary128","nearestFenv":true,"wasmPatch":"src/wasm/expm1q.patch"},
-  {"symbol":"cr_logq","source":"src/binary128/log/logq.c","mpfr":"log","precision":"binary128","nearestFenv":true,"wasmPatch":"src/wasm/logq.patch"}
+  {"symbol":"cr_logq","source":"src/binary128/log/logq.c","mpfr":"log","precision":"binary128","nearestFenv":true,"wasmPatch":"src/wasm/logq.patch"},
+  {"symbol":"cr_asinq","source":"src/binary128/asin/asinq.c","mpfr":"asin","precision":"binary128","nearestFenv":true,"wasmPatch":"src/wasm/asinq.patch"},
+  {"symbol":"cr_acosq","source":"src/binary128/acos/acosq.c","mpfr":"acos","precision":"binary128","nearestFenv":true,"wasmPatch":"src/wasm/acosq.patch"},
+  {"symbol":"cr_atanq","source":"src/binary128/atan/atanq.c","mpfr":"atan","precision":"binary128","nearestFenv":true,"wasmPatch":"src/wasm/atanq.patch"},
+  {"symbol":"cr_sinq","source":"src/binary128/sin/sinq.c","mpfr":"sin","precision":"binary128","nearestFenv":true,"wasmPatch":"src/wasm/sinq.patch"},
+  {"symbol":"cr_cosq","source":"src/binary128/cos/cosq.c","mpfr":"cos","precision":"binary128","nearestFenv":true,"wasmPatch":"src/wasm/cosq.patch"},
+  {"symbol":"cr_tanq","source":"src/binary128/tan/tanq.c","mpfr":"tan","precision":"binary128","nearestFenv":true,"wasmPatch":"src/wasm/tanq.patch"},
+  {"symbol":"cr_atan2q","source":"src/binary128/atan2/atan2q.c","mpfr":"atan2","precision":"binary128","nearestFenv":true,"wasmPatch":"src/wasm/atan2q.patch","arity":2}
 ]

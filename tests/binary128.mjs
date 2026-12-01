@@ -6,7 +6,8 @@ import {loadProduct} from '../integration/product.mjs';
 
 const [mode,upstream,oracle,native,...roots] = process.argv.slice(2);
 assert(mode === 'sample' || mode === 'full');
-assert.equal(roots.length,mode === 'full' ? 1 : 6);
+if (mode === 'sample') assert.equal(roots.length,6);
+else assert(roots.length >= 1 && roots.length <= 6);
 const products = roots.map(root => {
   const code = readFileSync(join(root,'lib/core-math.wasm'));
   const wasm = new WebAssembly.Instance(new WebAssembly.Module(code)).exports;
@@ -26,7 +27,7 @@ function compare(actual,expected,context) {
   assert.equal(actual,expected,context());
 }
 function run(command,args,options={}) {
-  const result = spawnSync(command,args,{maxBuffer:32*1024*1024,...options});
+  const result = spawnSync(command,args,{maxBuffer:64*1024*1024,...options});
   assert.ifError(result.error);
   assert.equal(result.status,0,result.stderr.toString());
   return result.stdout;
@@ -38,14 +39,14 @@ function outputBits(view) {
   return view.getBigUint64(0,true) | (view.getBigUint64(8,true)<<64n);
 }
 
-for (const [operation,arity] of [['sqrt',1],['hypot',2],['cbrt',1],['rsqrt',1],['exp',1],['exp2',1],['exp10',1],['expm1',1],['log',1]]) {
+for (const [operation,arity] of [['sqrt',1],['hypot',2],['cbrt',1],['rsqrt',1],['exp',1],['exp2',1],['exp10',1],['expm1',1],['log',1],['asin',1],['acos',1],['atan',1],['atan2',2],['sin',1],['cos',1],['tan',1]]) {
   const symbol = 'cr_'+operation+'q';
   const path = join(upstream,'src/binary128',operation,operation+'q.wc');
   const data = run(oracle,[operation,mode,path]).toString().trimEnd().split('\n');
   const rows = data.map(line => line.split(' ').map(bits => BigInt('0x'+bits)));
   const expectedCount = mode === 'full'
-    ? {sqrt:197181,hypot:16062,cbrt:63088,rsqrt:96574,exp:466335,exp2:123042,exp10:24536,expm1:31494,log:55792}
-    : {sqrt:4431,hypot:4559,cbrt:4299,rsqrt:4332,exp:4694,exp2:4358,exp10:4262,expm1:4268,log:4292};
+    ? {sqrt:197181,hypot:16062,cbrt:63088,rsqrt:96574,exp:466335,exp2:123042,exp10:24536,expm1:31494,log:55792,asin:280686,acos:119789,atan:112188,atan2:543278,sin:200148,cos:202036,tan:128078}
+    : {sqrt:4431,hypot:4559,cbrt:4299,rsqrt:4332,exp:4694,exp2:4358,exp10:4262,expm1:4268,log:4292,asin:4640,acos:4355,atan:4474,atan2:5202,sin:4562,cos:4562,tan:4490};
   assert.equal(rows.length,expectedCount[operation],symbol+' coverage');
   const input = Buffer.alloc(rows.length*arity*16);
   for (const [i,row] of rows.entries()) {

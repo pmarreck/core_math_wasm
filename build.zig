@@ -79,7 +79,7 @@ pub fn build(b: *std.Build) void {
     lib.entry = .disabled;
     lib.link_gc_sections = true;
     lib.stack_size = 65536;
-    lib.initial_memory = (if (batch) @as(u64, 59) else 16) * 65536;
+    lib.initial_memory = (if (batch) @as(u64, 61) else 18) * 65536;
     lib.max_memory = lib.initial_memory;
     b.installArtifact(lib);
     b.getInstallStep().dependOn(&b.addInstallFile(lib.getEmittedLlvmIr(), "share/core-math/root.ll").step);

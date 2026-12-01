@@ -1,0 +1,53 @@
+--- a/upstream/src/binary128/cos/cosq.c
++++ b/upstream/src/binary128/cos/cosq.c
+@@ -92 +92 @@
+-#include <fenv.h> // for FE_INEXACT, FE_INVALID, FE_UNDERFLOW
++#include "quad.h"
+@@ -94 +93,0 @@
+-#include <math.h>
+@@ -104 +102,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -112 +110 @@
+-  __float128 f;
++  long double f;
+@@ -121,5 +119,5 @@
+-#define RM_NEAREST _MM_ROUND_NEAREST
+-#define RM_UP _MM_ROUND_UP
+-#define RM_DOWN _MM_ROUND_DOWN
+-#define FENV_GET(rm, flags) do { flags = _mm_getcsr(); rm = flags & _MM_ROUND_MASK; } while (0)
+-#define FENV_RAISE(oflags, flags) do { if (__builtin_expect(oflags != flags, 0)) _mm_setcsr(flags); } while (0)
++#define RM_NEAREST CM_QUAD_ROUND_NEAREST
++#define RM_UP CM_QUAD_ROUND_UP
++#define RM_DOWN CM_QUAD_ROUND_DOWN
++#define FENV_GET(rm, flags) do { flags = cm_quad_rounding_status(); rm = flags & CM_QUAD_ROUND_MASK; } while (0)
++#define FENV_RAISE(oflags, flags) do { if (__builtin_expect(oflags != flags, 0)) cm_quad_ignore_status(flags); } while (0)
+@@ -172 +170 @@
+-static inline __float128 asf128(u128 t) {
++static inline long double asf128(u128 t) {
+@@ -178 +176 @@
+-  __float128 r;
++  long double r;
+@@ -187 +185 @@
+-static inline u128 asu128(__float128 z) {
++static inline u128 asu128(long double z) {
+@@ -916 +914 @@
+-static inline __float128 __attribute__((always_inline)) trig(__float128 x, int cosine) {
++static inline long double __attribute__((always_inline)) trig(long double x, int cosine) {
+@@ -966 +964 @@
+-__float128 cr_cosq(__float128 x) {
++static long double cm_cosq_value(long double x) {
+@@ -970,13 +968 @@
+-#ifndef __APPLE__
+-// somewhat we need to include that for icx and the Intel math library
+-extern __float128 __cosq (__float128);
+-
+-// cosq is called cosf128 in GNU libc, and __cosq in the Intel math library
+-__float128 cosq(__float128 x) {
+-#ifdef __INTEL_CLANG_COMPILER
+-  return __cosq (x);
+-#else
+-  return cosf128 (x);
+-#endif
+-}
+-#endif
++CM_QUAD_UNARY(cr_cosq, cm_cosq_value)

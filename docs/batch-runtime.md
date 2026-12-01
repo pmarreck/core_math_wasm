@@ -148,8 +148,8 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | `to_float` | Pops one integer and pushes one float |
 | `to_int` | Pops one float and pushes one integer |
 | `sin32 cos32 exp32 log32` | Float `x → result` using a binary32 kernel |
-| `sin cos tan` | Float `radians → result` at the selected b16, bf16, f32, or f64 precision |
-| `acos asin atan` | Float `x → radians` at the selected b16, bf16, f32, or f64 precision |
+| `sin cos tan` | Float `radians → result` at b16, bf16, f32, f64, or b128 precision. An uncertified b128 tangent result on finite input returns `unresolved_rounding` |
+| `acos asin atan` | Float `x → radians` at b16, bf16, f32, f64, or b128 precision |
 | `sinpi cospi tanpi` | Float `angle → result`, with the input in multiples of π, at b16, bf16, f32, or f64 precision |
 | `asinpi acospi atanpi` | Float `x → angle`, with the result in multiples of π, at b16, bf16, f32, or f64 precision |
 | `cbrt rsqrt` | Float `x → result` using cube root or reciprocal square root at b16, bf16, f32, f64, or b128 precision |
@@ -165,7 +165,7 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | `pow` | Float `base exponent → result` at the selected b16, bf16, f32, or f64 precision. An uncertified f64 result on finite valid input returns `unresolved_rounding` |
 | `compound` | Float `x y → (1 + x)^y` at b16, bf16, or f32 precision. An uncertified f32 result on finite valid input returns `unresolved_rounding` |
 | `sincos` | Float `( radians -- cosine sine )` at b16, bf16, f32, or f64 precision |
-| `atan2` | Float `y x → radians` at b16, bf16, f32, or f64 precision |
+| `atan2` | Float `y x → radians` at b16, bf16, f32, f64, or b128 precision |
 | `atan2pi` | Float `y x → angle` in multiples of π at b16, bf16, f32, or f64 precision |
 | `repeat … end` | Pops one integer count and runs the body |
 | `dot` | Pops three integers and pushes one float |
@@ -474,7 +474,7 @@ Existing programs using `integer_rounding MODE` remain accepted.
 | Emitted i64 and f64 values | 0–65,536 combined per execution |
 | Work budget | 1,000,000 units per execution |
 | Matrix input and output | 8,192 input and 4,096 output f64 values |
-| Wasm linear memory | Fixed 59 pages (3,776 KiB) per batch instance |
+| Wasm linear memory | Fixed 61 pages (3,904 KiB) per batch instance |
 
 Stack capacity is fixed in the shipped Wasm. Changing it requires changing
 `max_stack` in [the guest limits](../src/batch/program.zig) and rebuilding

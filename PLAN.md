@@ -8,7 +8,6 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## CORE-MATH coverage in priority order
 
-- [x] Add common bfloat16 trig, `hypot`, `exp`, `log`, and `pow` with exact bit encodings (context: docs/scalar-contract.md#bfloat16-trig-exponential-logarithm-magnitude-and-power; done 2026-12-01 15:47 EST).
 - [x] Port the portable binary32 and binary64 hyperbolic, error, and base-specific functions in the first scientific batch (context: docs/scalar-contract.md#binary32-and-binary64-hyperbolic-error-and-base-specific-functions; done 2026-12-01 15:55 EST).
 - [x] Add the remaining portable binary32 and binary64 kernels, including scientific, scaled-angle, and base-specific functions (context: docs/scalar-contract.md#quadrant-angles-compound-growth-and-gamma; done 2026-12-01 16:24 EST).
 - [x] Port binary16 and bfloat16 cube root, reciprocal square root, and common exp and log variants and verify all input encodings (context: docs/scalar-contract.md#short-format-roots-and-scaling; done 2026-12-01 16:29 EST).
@@ -18,7 +17,8 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 - [x] Port binary128 square root and magnitude with a two-limb scalar ABI and verify the full corpora (context: docs/scalar-contract.md#binary128-square-root-and-magnitude; done 2026-12-01 17:06 EST).
 - [x] Port binary128 cube root and reciprocal square root and verify the full corpora (context: docs/scalar-contract.md#binary128-square-root-and-magnitude; done 2026-12-01 17:16 EST).
 - [x] Port binary128 exponential and logarithmic kernels with full pinned corpus replay (context: docs/scalar-contract.md#binary128-exponential-and-logarithmic-functions; done 2026-12-01 17:27 EST).
-- [ ] Qualify exact binary128 and binary80 representations and port broadly useful kernels through portable source paths, starting with binary128 `sqrt` and `hypot` (context: docs/scalar-contract.md#port-order).
+- [x] Complete binary128 coverage with direct and inverse trigonometry and full pinned corpus replay (context: docs/scalar-contract.md#binary128-trigonometry; done 2026-12-01 17:47 EST).
+- [ ] Qualify the exact binary80 representation and port the eight binary80 kernels through portable source paths, starting with reciprocal square root and Euclidean magnitude (context: docs/scalar-contract.md#port-order).
 - [ ] Finish kernels that require replacing architecture-specific assembly or floating-point status machinery, then verify complete coverage of the pinned inventory and its test assertions (context: docs/scalar-contract.md#port-order).
 
 ## Game workload performance

@@ -45,6 +45,8 @@ entry point or initialization call. Exported scalar functions are:
 | `cr_sqrtq` | i64 low limb, i64 high limb, i32 result address | Writes one binary128 encoding | CORE-MATH binary128 square root |
 | `cr_cbrtq`, `cr_rsqrtq` | i64 low limb, i64 high limb, i32 result address | Writes one binary128 encoding | CORE-MATH binary128 cube root and reciprocal square root |
 | `cr_expq`, `cr_exp2q`, `cr_exp10q`, `cr_expm1q`, `cr_logq` | i64 low limb, i64 high limb, i32 result address | Writes one binary128 encoding | CORE-MATH binary128 exponential and logarithmic kernels |
+| `cr_sinq`, `cr_cosq`, `cr_tanq`, `cr_asinq`, `cr_acosq`, `cr_atanq` | i64 low limb, i64 high limb, i32 result address | Writes one binary128 encoding | CORE-MATH binary128 trigonometric kernels |
+| `cr_atan2q` | Binary128 `y` and `x` as low and high i64 limbs, i32 result address | Writes one binary128 encoding | CORE-MATH binary128 quadrant angle |
 | `cr_hypotq` | Two binary128 operands as low and high i64 limbs, i32 result address | Writes one binary128 encoding | CORE-MATH binary128 Euclidean norm |
 | `cm_binary128_buffer` | none | i32 | Address of a binary128-sized result cell |
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
@@ -580,8 +582,8 @@ native C on 9,010 and 301,887 inputs.
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
 each function's input and output counts and whether it is selected. This
-increment selects 178 declarations, covering every binary16, bfloat16,
-binary32, and binary64 kernel plus nine binary128 kernels.
+increment selects 185 declarations, covering every binary16, bfloat16,
+binary32, binary64, and binary128 kernel.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
@@ -590,7 +592,7 @@ binary32, and binary64 kernel plus nine binary128 kernels.
 | binary32 | 42 | 42 |
 | binary64 | 41 | 41 |
 | binary80 | 8 | 0 |
-| binary128 | 16 | 9 |
+| binary128 | 16 | 16 |
 
 Use scalar WebAssembly parameters where they preserve the upstream type and
 signature. Both 16-bit formats use exact bit transport. All four paired
@@ -701,6 +703,33 @@ The five ports matched pinned native C and MPFR on all 701,199 cases in
 the full replay across six Wasm builds. The replay includes every numeric
 row from the upstream corpora, plus boundary inputs and seeded cases.
 
+### Binary128 trigonometry
+
+`sin`, `cos`, `tan`, `asin`, `acos`, `atan`, and `atan2` accept
+`b128 stacktypes`. The scalar functions use the same limb order and
+output buffer as the binary128 roots. Pass `y` before `x` to `atan2`
+at both entry points. The separate scalar `sin` and `cos` calls use
+the upstream binary128 sources.
+
+The Wasm ports select the pinned kernels' nearest-even paths and retain their
+wide integer reduction. They keep the original width of reduction limbs and
+test wide branch conditions before passing them to C's branch-hint intrinsic.
+If the final binary128 tangent fallback cannot certify
+rounding for a finite argument, the scalar call returns a quiet NaN and the
+program reports `unresolved_rounding`.
+
+All 1,586,203 trigonometry replay cases matched pinned native C and MPFR
+across six packaged builds. The replay covers the full upstream corpora,
+the sign mirrors specified in the upstream harness, and generated edge cases.
+
+In a single-thread Node benchmark, 4,096 directions produced the same
+binary128 heading, sine, and cosine through separate scalar calls and
+through a precompiled program. Warmed median time for the three outputs
+was 1,029.5 ns with scalar calls and 1,189.1 ns with the precompiled
+program on Linux x86-64. The M4 Max measured 537.3 ns and 611.0 ns,
+respectively. The scalar inputs were already encoded and the precompiled
+program bound 32 input pairs per invocation.
+
 ### Selective scalar packaging
 
 The default package links the complete verified scalar surface. A
@@ -714,8 +743,8 @@ pin.
 ### Port order
 
 [PLAN.md](../PLAN.md#core-math-coverage-in-priority-order) orders the ports by
-common use, available portable C, and qualification cost. Extended
-precision is next, starting with binary128 square root and magnitude.
+common use, available portable C, and qualification cost. Binary80 is the
+remaining precision.
 
 An assembly fast path in the source can coexist with an equivalent portable
 branch. For example, upstream binary64 trig can use x86 `roundsd` or ARM

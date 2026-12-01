@@ -192,12 +192,14 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     });
                 },
                 .atan2, .atan2_nan, .atan2pi, .atan2pi_nan => {
-                    if (is_wide) return .arg_type;
+                    if (Float == f80 or (Float == f128 and (op == .atan2pi or op == .atan2pi_nan))) return .arg_type;
                     if (self.nf < 2) return .underflow;
                     self.nf -= 1;
                     const x = self.floats[self.nf];
                     const y = &self.floats[self.nf - 1];
-                    const result = if (Float == u16)
+                    const result = if (Float == f128)
+                        wide_kernels.atan2(y.*, x)
+                    else if (Float == u16)
                         kernels.binaryShort(self.short_format, op, y.*, x)
                     else
                         kernels.binary(Float, op, y.*, x);
@@ -272,12 +274,12 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                 => {
                     if (Float == f80) return .arg_type;
                     if (Float == f128) switch (op) {
-                        .cbrt, .rsqrt, .exp, .exp2, .exp10, .expm1, .log => {},
+                        .cbrt, .rsqrt, .exp, .exp2, .exp10, .expm1, .log, .sin, .cos, .tan, .asin, .acos, .atan => {},
                         else => return .arg_type,
                     };
                     if (self.nf == 0) return .underflow;
                     const value = &self.floats[self.nf - 1];
-                    value.* = if (Float == f128)
+                    const result = if (Float == f128)
                         switch (op) {
                             .cbrt => wide_kernels.cbrt(value.*),
                             .rsqrt => wide_kernels.rsqrt(value.*),
@@ -286,12 +288,21 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                             .exp10 => wide_kernels.exp10(value.*),
                             .expm1 => wide_kernels.expm1(value.*),
                             .log => wide_kernels.log(value.*),
+                            .asin => wide_kernels.asin(value.*),
+                            .acos => wide_kernels.acos(value.*),
+                            .atan => wide_kernels.atan(value.*),
+                            .sin => wide_kernels.sin(value.*),
+                            .cos => wide_kernels.cos(value.*),
+                            .tan => wide_kernels.tan(value.*),
                             else => unreachable,
                         }
                     else if (Float == u16)
                         (if (self.short_format == .b16) kernels.unaryBinary16(op, value.*) else kernels.unaryBfloat16(op, value.*))
                     else
                         kernels.unary(Float, op, value.*);
+                    if (Float == f128 and op == .tan and std.math.isNan(result) and std.math.isFinite(value.*))
+                        return .unresolved_rounding;
+                    value.* = result;
                 },
                 .sin32, .cos32, .exp32, .log32 => {
                     if (self.nf == 0) return .underflow;

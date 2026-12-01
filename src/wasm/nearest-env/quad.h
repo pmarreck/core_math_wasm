@@ -32,4 +32,13 @@ typedef union {
     out[1] = result.limbs[1]; \
   }
 
+#define CM_QUAD_BINARY(symbol, compute) \
+  void symbol(uint64_t a_low, uint64_t a_high, uint64_t b_low, uint64_t b_high, uint64_t out[2]) { \
+    const cm_quad_cell a = {.limbs = {a_low, a_high}}; \
+    const cm_quad_cell b = {.limbs = {b_low, b_high}}; \
+    const cm_quad_cell result = {.value = compute(a.value, b.value)}; \
+    out[0] = result.limbs[0]; \
+    out[1] = result.limbs[1]; \
+  }
+
 #endif

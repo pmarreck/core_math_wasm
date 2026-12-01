@@ -18,6 +18,8 @@ _Static_assert(sizeof(Binary128) == 16, "requires the IEEE binary128 representat
 
 typedef int (*Unary)(mpfr_ptr, mpfr_srcptr, mpfr_rnd_t);
 static Unary unary;
+typedef int (*Binary)(mpfr_ptr, mpfr_srcptr, mpfr_srcptr, mpfr_rnd_t);
+static Binary evaluate_binary;
 static mpfr_t left, right, result;
 static uint64_t state = UINT64_C(0x1cd78caef69395ad);
 
@@ -56,12 +58,12 @@ static void run_case(Binary128 x, Binary128 y, int binary) {
   mpfr_set_float128(left, x.value, MPFR_RNDN);
   int inexact;
   if (binary) {
-    if (snan(x) || snan(y)) {
+    if (evaluate_binary == mpfr_hypot && (snan(x) || snan(y))) {
       mpfr_set_nan(result);
       inexact = 0;
     } else {
       mpfr_set_float128(right, y.value, MPFR_RNDN);
-      inexact = mpfr_hypot(result, left, right, MPFR_RNDN);
+      inexact = evaluate_binary(result, left, right, MPFR_RNDN);
     }
   } else if (unary == mpfr_rec_sqrt && x.bits.low == 0 && x.bits.high == UINT64_C(0x8000000000000000)) {
     mpfr_set_inf(result, -1);
@@ -99,11 +101,16 @@ static void boundaries(int binary) {
 int main(int argc, char **argv) {
   if (argc != 4 ||
       (strcmp(argv[2], "sample") && strcmp(argv[2], "full"))) return 2;
-  const int binary = !strcmp(argv[1], "hypot"), full = !strcmp(argv[2], "full");
+  evaluate_binary = !strcmp(argv[1], "hypot") ? mpfr_hypot : !strcmp(argv[1], "atan2") ? mpfr_atan2 : NULL;
+  const int binary = evaluate_binary != NULL, full = !strcmp(argv[2], "full");
+  const int mirror = evaluate_binary == mpfr_atan2 || !strcmp(argv[1], "asin") ||
+    !strcmp(argv[1], "atan") || !strcmp(argv[1], "sin") || !strcmp(argv[1], "cos") || !strcmp(argv[1], "tan");
   const struct { const char *name; Unary operation; } operations[] = {
     {"sqrt", mpfr_sqrt}, {"cbrt", mpfr_cbrt}, {"rsqrt", mpfr_rec_sqrt},
     {"exp", mpfr_exp}, {"exp2", mpfr_exp2}, {"exp10", mpfr_exp10},
     {"expm1", mpfr_expm1}, {"log", mpfr_log},
+    {"asin", mpfr_asin}, {"acos", mpfr_acos}, {"atan", mpfr_atan},
+    {"sin", mpfr_sin}, {"cos", mpfr_cos}, {"tan", mpfr_tan},
   };
   for (size_t i = 0; i < sizeof operations / sizeof operations[0]; ++i)
     if (!strcmp(argv[1], operations[i].name)) unary = operations[i].operation;
@@ -119,23 +126,33 @@ int main(int argc, char **argv) {
     char *start = line, *end;
     while (isspace((unsigned char)*start)) ++start;
     if (!*start || *start == '#') continue;
-    if (unary == mpfr_exp2 && !strcmp(start, "Error 10290\n")) {
+    if ((unary == mpfr_exp2 && !strcmp(start, "Error 10290\n")) ||
+        (unary == mpfr_acos && !strcmp(start, "x***\n")) ||
+        (unary == mpfr_tan && !strcmp(start, "***\n"))) {
       ++annotations;
       continue;
     }
     const size_t index = rows++;
     if (!full && index >= 128 && index % 1021) continue;
     Binary128 x = parse(start, &end), y = {0};
-    if (binary) y = parse(end, &end);
+    if (binary) {
+      while (*end && (isspace((unsigned char)*end) || strchr(",|;&", *end))) ++end;
+      y = parse(end, &end);
+    }
     while (isspace((unsigned char)*end)) ++end;
     if (*end && *end != '#') {
       fprintf(stderr, "Unexpected annotation at row %zu: %s", rows, end);
       return 2;
     }
     run_case(x, y, binary);
+    if (mirror) {
+      x.bits.high ^= UINT64_C(0x8000000000000000);
+      run_case(x, y, binary);
+    }
   }
   if (!rows || ferror(input) || fclose(input)) return 2;
-  if (unary == mpfr_exp2 && annotations != 2) return 2;
+  const size_t expected_annotations = unary == mpfr_exp2 ? 2 : unary == mpfr_acos || unary == mpfr_tan ? 1 : 0;
+  if (annotations != expected_annotations) return 2;
   for (int i = 0; i < 4096; ++i) {
     const uint64_t xl = next(), xh = next(), yl = next(), yh = next();
     run_case((Binary128){.bits = {xl, xh}}, (Binary128){.bits = {yl, yh}}, binary);

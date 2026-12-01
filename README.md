@@ -228,8 +228,9 @@ radians and emit sine and cosine in that order.
 # 0x3b05
 ```
 
-The binary128 stack supports roots, Euclidean norm, `exp`, `exp2`, `exp10`,
-`expm1`, and `log`. The CLI emits full IEEE encodings for exact transport.
+The binary128 stack supports all 16 binary128 kernels at the pinned CORE-MATH
+revision, including roots, Euclidean norm, growth and logarithmic functions,
+and trigonometry. The CLI emits full IEEE encodings for exact transport.
 
 ```sh
 ./bin/linux-amd64/core-math-wasm 'b128 stacktypes 3.0 4.0 hypot f. 9.0 sqrt f.'

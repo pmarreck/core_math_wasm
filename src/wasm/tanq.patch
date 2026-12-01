@@ -1,0 +1,58 @@
+--- a/upstream/src/binary128/tan/tanq.c
++++ b/upstream/src/binary128/tan/tanq.c
+@@ -40 +40 @@
+-#include <fenv.h> // for FE_INEXACT, FE_INVALID, FE_UNDERFLOW
++#include "quad.h"
+@@ -42,4 +41,0 @@
+-#include <stdio.h>
+-#include <stdlib.h>
+-#include <string.h>
+-#include <math.h>
+@@ -55 +50,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -63 +58 @@
+-  __float128 f;
++  long double f;
+@@ -72,5 +67,5 @@
+-#define RM_NEAREST _MM_ROUND_NEAREST
+-#define RM_UP _MM_ROUND_UP
+-#define RM_DOWN _MM_ROUND_DOWN
+-#define FENV_GET(rm, flags) do { flags = _mm_getcsr(); rm = flags & _MM_ROUND_MASK; } while (0)
+-#define FENV_RAISE(oflags, flags) do { if (__builtin_expect(oflags != flags, 0)) _mm_setcsr(flags); } while (0)
++#define RM_NEAREST CM_QUAD_ROUND_NEAREST
++#define RM_UP CM_QUAD_ROUND_UP
++#define RM_DOWN CM_QUAD_ROUND_DOWN
++#define FENV_GET(rm, flags) do { flags = cm_quad_rounding_status(); rm = flags & CM_QUAD_ROUND_MASK; } while (0)
++#define FENV_RAISE(oflags, flags) do { if (__builtin_expect(oflags != flags, 0)) cm_quad_ignore_status(flags); } while (0)
+@@ -117 +112 @@
+-static inline __float128 asf128(u128 t) {
++static inline long double asf128(u128 t) {
+@@ -123 +118 @@
+-  __float128 r;
++  long double r;
+@@ -132 +127 @@
+-static inline u128 asu128(__float128 z) {
++static inline u128 asu128(long double z) {
+@@ -1046 +1041 @@
+-__float128 cr_tanq(__float128 x) {
++static long double cm_tanq_value(long double x) {
+@@ -1092,6 +1087 @@
+-    printf ("Unexpected worst-case found.\n");
+-    printf ("Please report to core-math@inria.fr:\n");
+-    printf ("Worst-case of tanq found: x=%s0x1.%014llx%014llxp%+d\n",
+-            sign ? "-" : "", (unsigned long long)((ax & MANTISSA_MASK) >> 56),
+-            (unsigned long long)(ax & (((u128)1 << 56) - 1)), e);
+-    exit (1);
++    return __builtin_nanl("");
+@@ -1104,10 +1094 @@
+-#ifndef __APPLE__
+-extern __float128 __tanq (__float128);
+-__float128 tanq(__float128 x) {
+-#ifdef __INTEL_CLANG_COMPILER
+-  return __tanq(x);
+-#else
+-  return tanf128(x);
+-#endif
+-}
+-#endif
++CM_QUAD_UNARY(cr_tanq, cm_tanq_value)

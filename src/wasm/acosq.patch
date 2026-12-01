@@ -1,0 +1,492 @@
+--- a/upstream/src/binary128/acos/acosq.c
++++ b/upstream/src/binary128/acos/acosq.c
+@@ -28 +28 @@
+-#include <fenv.h> // for FE_INVALID, FE_INEXACT, FE_UNDERFLOW
++#include "quad.h"
+@@ -33 +32,0 @@
+-#include <math.h>
+@@ -60 +59 @@
+-  __float128 f;
++  long double f;
+@@ -78,3 +77,3 @@
+-  o[0]  = __builtin_addcl(xy1, xy0>>64, 0, &c);
+-  o[1]  = __builtin_addcl(xy2, xy1>>64, c, &c);
+-  o[2]  = __builtin_addcl(  0, xy2>>64, c, &c);
++  o[0]  = __builtin_addcll(xy1, xy0>>64, 0, &c);
++  o[1]  = __builtin_addcll(xy2, xy1>>64, c, &c);
++  o[2]  = __builtin_addcll(  0, xy2>>64, c, &c);
+@@ -93,3 +92,3 @@
+-  o[0]  = __builtin_addcl(x1y1,     x2y0, 0, &c);
+-  o[1]  = __builtin_addcl(x2y1, x2y0>>64, c, &c);
+-  o[2]  = __builtin_addcl(   0, x2y1>>64, c, &c);
++  o[0]  = __builtin_addcll(x1y1,     x2y0, 0, &c);
++  o[1]  = __builtin_addcll(x2y1, x2y0>>64, c, &c);
++  o[2]  = __builtin_addcll(   0, x2y1>>64, c, &c);
+@@ -124,2 +123,2 @@
+-  o[0] = __builtin_addcl(a[0], b[0], 0, &c);
+-  o[1] = __builtin_addcl(a[1], b[1], c, &c);
++  o[0] = __builtin_addcll(a[0], b[0], 0, &c);
++  o[1] = __builtin_addcll(a[1], b[1], c, &c);
+@@ -135,4 +134,4 @@
+-  t  = __builtin_addcl(a1b1, a0b1>>64, 0, &c0);
+-  o0 = __builtin_addcl(o0, t,  0, &c1);
+-  o1 = __builtin_addcl(a1b1>>64,   0, c0, &c0);
+-  o1 = __builtin_addcl(o1, 0, c1, &c1);
++  t  = __builtin_addcll(a1b1, a0b1>>64, 0, &c0);
++  o0 = __builtin_addcll(o0, t,  0, &c1);
++  o1 = __builtin_addcll(a1b1>>64,   0, c0, &c0);
++  o1 = __builtin_addcll(o1, 0, c1, &c1);
+@@ -147,3 +146,3 @@
+-  o[0] = __builtin_addcl(a[0], b[0], 0, &c);
+-  o[1] = __builtin_addcl(a[1], b[1], c, &c);
+-  o[2] = __builtin_addcl(a[2], b[2], c, &c);
++  o[0] = __builtin_addcll(a[0], b[0], 0, &c);
++  o[1] = __builtin_addcll(a[1], b[1], c, &c);
++  o[2] = __builtin_addcll(a[2], b[2], c, &c);
+@@ -155,3 +154,3 @@
+-  o[0] = __builtin_subcl(a[0], b[0], 0, &c);
+-  o[1] = __builtin_subcl(a[1], b[1], c, &c);
+-  o[2] = __builtin_subcl(a[2], b[2], c, &c);
++  o[0] = __builtin_subcll(a[0], b[0], 0, &c);
++  o[1] = __builtin_subcll(a[1], b[1], c, &c);
++  o[2] = __builtin_subcll(a[2], b[2], c, &c);
+@@ -175,7 +174,7 @@
+-  o0 = __builtin_addcl(o0, a2b1, 0, &c);
+-  o1 = __builtin_addcl(o1, a2b1>>64, c, &c);
+-  o2 = __builtin_addcl(o2, 0, c, &c);
+-
+-  o[0] = __builtin_addcl(o0, a1b2, 0, &c);
+-  o[1] = __builtin_addcl(o1, a1b2>>64, c, &c);
+-  o[2] = __builtin_addcl(o2,  0, c, &c);
++  o0 = __builtin_addcll(o0, a2b1, 0, &c);
++  o1 = __builtin_addcll(o1, a2b1>>64, c, &c);
++  o2 = __builtin_addcll(o2, 0, c, &c);
++
++  o[0] = __builtin_addcll(o0, a1b2, 0, &c);
++  o[1] = __builtin_addcll(o1, a1b2>>64, c, &c);
++  o[2] = __builtin_addcll(o2,  0, c, &c);
+@@ -187,4 +186,4 @@
+-  o[0] = __builtin_addcl(a[0], b[0], 0, &c);
+-  o[1] = __builtin_addcl(a[1], b[1], c, &c);
+-  o[2] = __builtin_addcl(a[2], b[2], c, &c);
+-  o[3] = __builtin_addcl(a[3], b[3], c, &c);
++  o[0] = __builtin_addcll(a[0], b[0], 0, &c);
++  o[1] = __builtin_addcll(a[1], b[1], c, &c);
++  o[2] = __builtin_addcll(a[2], b[2], c, &c);
++  o[3] = __builtin_addcll(a[3], b[3], c, &c);
+@@ -209,19 +208,19 @@
+-  o0 = __builtin_addcl(a0b3>>64, a1b3, 0, &c);
+-  o1 = __builtin_addcl(a1b3>>64, a2b3, c, &c);
+-  o2 = __builtin_addcl(a2b3>>64, a3b3, c, &c);
+-  o3 = __builtin_addcl(a3b3>>64,    0, c, &c);
+-
+-  o0 = __builtin_addcl(o0, a3b0>>64, 0, &c);
+-  o1 = __builtin_addcl(o1, a3b2, c, &c);
+-  o2 = __builtin_addcl(o2, a3b2>>64, c, &c);
+-  o3 = __builtin_addcl(o3, 0, c, &c);
+-
+-  o0 = __builtin_addcl(o0, a3b1, 0, &c);
+-  o1 = __builtin_addcl(o1, a3b1>>64, c, &c);
+-  o2 = __builtin_addcl(o2, 0, c, &c);
+-  o3 = __builtin_addcl(o3, 0, c, &c);
+-
+-  o[0] = __builtin_addcl(o0, a2b2, 0, &c);
+-  o[1] = __builtin_addcl(o1, a2b2>>64, c, &c);
+-  o[2] = __builtin_addcl(o2, 0, c, &c);
+-  o[3] = __builtin_addcl(o3, 0, c, &c);
++  o0 = __builtin_addcll(a0b3>>64, a1b3, 0, &c);
++  o1 = __builtin_addcll(a1b3>>64, a2b3, c, &c);
++  o2 = __builtin_addcll(a2b3>>64, a3b3, c, &c);
++  o3 = __builtin_addcll(a3b3>>64,    0, c, &c);
++
++  o0 = __builtin_addcll(o0, a3b0>>64, 0, &c);
++  o1 = __builtin_addcll(o1, a3b2, c, &c);
++  o2 = __builtin_addcll(o2, a3b2>>64, c, &c);
++  o3 = __builtin_addcll(o3, 0, c, &c);
++
++  o0 = __builtin_addcll(o0, a3b1, 0, &c);
++  o1 = __builtin_addcll(o1, a3b1>>64, c, &c);
++  o2 = __builtin_addcll(o2, 0, c, &c);
++  o3 = __builtin_addcll(o3, 0, c, &c);
++
++  o[0] = __builtin_addcll(o0, a2b2, 0, &c);
++  o[1] = __builtin_addcll(o1, a2b2>>64, c, &c);
++  o[2] = __builtin_addcll(o2, 0, c, &c);
++  o[3] = __builtin_addcll(o3, 0, c, &c);
+@@ -233,5 +232,5 @@
+-  o[0] = __builtin_subcl(a[0], b[0], 0, &c);
+-  o[1] = __builtin_subcl(a[1], b[1], c, &c);
+-  o[2] = __builtin_subcl(a[2], b[2], c, &c);
+-  o[3] = __builtin_subcl(a[3], b[3], c, &c);
+-  o[4] = __builtin_subcl(a[4], b[4], c, &c);
++  o[0] = __builtin_subcll(a[0], b[0], 0, &c);
++  o[1] = __builtin_subcll(a[1], b[1], c, &c);
++  o[2] = __builtin_subcll(a[2], b[2], c, &c);
++  o[3] = __builtin_subcll(a[3], b[3], c, &c);
++  o[4] = __builtin_subcll(a[4], b[4], c, &c);
+@@ -243,5 +242,5 @@
+-  o[0] = __builtin_addcl(a[0], b[0], 0, &c);
+-  o[1] = __builtin_addcl(a[1], b[1], c, &c);
+-  o[2] = __builtin_addcl(a[2], b[2], c, &c);
+-  o[3] = __builtin_addcl(a[3], b[3], c, &c);
+-  o[4] = __builtin_addcl(a[4], b[4], c, &c);
++  o[0] = __builtin_addcll(a[0], b[0], 0, &c);
++  o[1] = __builtin_addcll(a[1], b[1], c, &c);
++  o[2] = __builtin_addcll(a[2], b[2], c, &c);
++  o[3] = __builtin_addcll(a[3], b[3], c, &c);
++  o[4] = __builtin_addcll(a[4], b[4], c, &c);
+@@ -257,4 +256,4 @@
+-  t  = __builtin_addcl(a4b1, a3b1>>64,  0, &c0);
+-  o0 = __builtin_addcl(o0, t,  0, &c1);
+-  o1 = __builtin_addcl(a4b1>>64,    0, c0, &c0);
+-  o1 = __builtin_addcl(o1, 0, c1, &c1);
++  t  = __builtin_addcll(a4b1, a3b1>>64,  0, &c0);
++  o0 = __builtin_addcll(o0, t,  0, &c1);
++  o1 = __builtin_addcll(a4b1>>64,    0, c0, &c0);
++  o1 = __builtin_addcll(o1, 0, c1, &c1);
+@@ -264,2 +263,2 @@
+-  t  = __builtin_addcl(a3b2, a2b2>>64,  0, &c0);
+-  o0 = __builtin_addcl(o0, t,  0, &c1);
++  t  = __builtin_addcll(a3b2, a2b2>>64,  0, &c0);
++  o0 = __builtin_addcll(o0, t,  0, &c1);
+@@ -267,4 +266,4 @@
+-  t  = __builtin_addcl(a4b2, a3b2>>64, c0, &c0);
+-  o1 = __builtin_addcl(o1, t, c1, &c1);
+-  o2 = __builtin_addcl(a4b2>>64,    0, c0, &c0);
+-  o2 = __builtin_addcl(o2, 0, c1, &c1);
++  t  = __builtin_addcll(a4b2, a3b2>>64, c0, &c0);
++  o1 = __builtin_addcll(o1, t, c1, &c1);
++  o2 = __builtin_addcll(a4b2>>64,    0, c0, &c0);
++  o2 = __builtin_addcll(o2, 0, c1, &c1);
+@@ -274,2 +273,2 @@
+-  t  = __builtin_addcl(a2b3, a1b3>>64,  0, &c0);
+-  o0 = __builtin_addcl(o0, t,  0, &c1);
++  t  = __builtin_addcll(a2b3, a1b3>>64,  0, &c0);
++  o0 = __builtin_addcll(o0, t,  0, &c1);
+@@ -277,2 +276,2 @@
+-  t  = __builtin_addcl(a3b3, a2b3>>64, c0, &c0);
+-  o1 = __builtin_addcl(o1, t, c1, &c1);
++  t  = __builtin_addcll(a3b3, a2b3>>64, c0, &c0);
++  o1 = __builtin_addcll(o1, t, c1, &c1);
+@@ -280,4 +279,4 @@
+-  t  = __builtin_addcl(a4b3, a3b3>>64, c0, &c0);
+-  o2 = __builtin_addcl(o2, t, c1, &c1);
+-  o3 = __builtin_addcl(a4b3>>64,    0, c0, &c0);
+-  o3 = __builtin_addcl(o3, 0, c1, &c1);
++  t  = __builtin_addcll(a4b3, a3b3>>64, c0, &c0);
++  o2 = __builtin_addcll(o2, t, c1, &c1);
++  o3 = __builtin_addcll(a4b3>>64,    0, c0, &c0);
++  o3 = __builtin_addcll(o3, 0, c1, &c1);
+@@ -287,2 +286,2 @@
+-  t  = __builtin_addcl(a1b4, a0b4>>64,  0, &c0);
+-  o0 = __builtin_addcl(o0, t,  0, &c1);
++  t  = __builtin_addcll(a1b4, a0b4>>64,  0, &c0);
++  o0 = __builtin_addcll(o0, t,  0, &c1);
+@@ -290,2 +289,2 @@
+-  t  = __builtin_addcl(a2b4, a1b4>>64, c0, &c0);
+-  o1 = __builtin_addcl(o1, t, c1, &c1);
++  t  = __builtin_addcll(a2b4, a1b4>>64, c0, &c0);
++  o1 = __builtin_addcll(o1, t, c1, &c1);
+@@ -293,2 +292,2 @@
+-  t  = __builtin_addcl(a3b4, a2b4>>64, c0, &c0);
+-  o2 = __builtin_addcl(o2, t, c1, &c1);
++  t  = __builtin_addcll(a3b4, a2b4>>64, c0, &c0);
++  o2 = __builtin_addcll(o2, t, c1, &c1);
+@@ -296,4 +295,4 @@
+-  t  = __builtin_addcl(a4b4, a3b4>>64, c0, &c0);
+-  o3 = __builtin_addcl(o3, t, c1, &c1);
+-  o4 = __builtin_addcl(a4b4>>64,    0, c0, &c0);
+-  o4 = __builtin_addcl(o4, 0, c1, &c1);
++  t  = __builtin_addcll(a4b4, a3b4>>64, c0, &c0);
++  o3 = __builtin_addcll(o3, t, c1, &c1);
++  o4 = __builtin_addcll(a4b4>>64,    0, c0, &c0);
++  o4 = __builtin_addcll(o4, 0, c1, &c1);
+@@ -315,4 +314,4 @@
+-  o0  = __builtin_addcl(a2b0, a1b0>>64,  0, &c0);
+-  o1  = __builtin_addcl(a3b0, a2b0>>64, c0, &c0);
+-  o2  = __builtin_addcl(a4b0, a3b0>>64, c0, &c0);
+-  o3  = __builtin_addcl(   0, a4b0>>64, c0, &c0);
++  o0  = __builtin_addcll(a2b0, a1b0>>64,  0, &c0);
++  o1  = __builtin_addcll(a3b0, a2b0>>64, c0, &c0);
++  o2  = __builtin_addcll(a4b0, a3b0>>64, c0, &c0);
++  o3  = __builtin_addcll(   0, a4b0>>64, c0, &c0);
+@@ -326,2 +325,2 @@
+-  t  = __builtin_addcl(a1b1, a0b1>>64,  0, &c0);
+-  o0  = __builtin_addcl( o0,        t,  0, &c1);
++  t  = __builtin_addcll(a1b1, a0b1>>64,  0, &c0);
++  o0  = __builtin_addcll( o0,        t,  0, &c1);
+@@ -329,2 +328,2 @@
+-  t  = __builtin_addcl(a2b1, a1b1>>64, c0, &c0);
+-  o1  = __builtin_addcl( o1,        t, c1, &c1);
++  t  = __builtin_addcll(a2b1, a1b1>>64, c0, &c0);
++  o1  = __builtin_addcll( o1,        t, c1, &c1);
+@@ -332,2 +331,2 @@
+-  t  = __builtin_addcl(a3b1, a2b1>>64, c0, &c0);
+-  o2  = __builtin_addcl( o2,        t, c1, &c1);
++  t  = __builtin_addcll(a3b1, a2b1>>64, c0, &c0);
++  o2  = __builtin_addcll( o2,        t, c1, &c1);
+@@ -335,2 +334,2 @@
+-  t  = __builtin_addcl(a4b1, a3b1>>64, c0, &c0);
+-  o3  = __builtin_addcl( o3,        t, c1, &c1);
++  t  = __builtin_addcll(a4b1, a3b1>>64, c0, &c0);
++  o3  = __builtin_addcll( o3,        t, c1, &c1);
+@@ -338,2 +337,2 @@
+-  t  = __builtin_addcl(   0, a4b1>>64, c0, &c0);
+-  o4  = __builtin_addcl(  0,        t, c1, &c1);
++  t  = __builtin_addcll(   0, a4b1>>64, c0, &c0);
++  o4  = __builtin_addcll(  0,        t, c1, &c1);
+@@ -356,5 +355,5 @@
+-  o[0]  = __builtin_addcl(a1b0, a0b0>>64,  0, &c0);
+-  o[1]  = __builtin_addcl(a2b0, a1b0>>64, c0, &c0);
+-  o[2]  = __builtin_addcl(a3b0, a2b0>>64, c0, &c0);
+-  o[3]  = __builtin_addcl(a4b0, a3b0>>64, c0, &c0);
+-  o[4]  = __builtin_addcl(   0, a4b0>>64, c0, &c0);
++  o[0]  = __builtin_addcll(a1b0, a0b0>>64,  0, &c0);
++  o[1]  = __builtin_addcll(a2b0, a1b0>>64, c0, &c0);
++  o[2]  = __builtin_addcll(a3b0, a2b0>>64, c0, &c0);
++  o[3]  = __builtin_addcll(a4b0, a3b0>>64, c0, &c0);
++  o[4]  = __builtin_addcll(   0, a4b0>>64, c0, &c0);
+@@ -424 +423 @@
+-  o0  = __builtin_addcl(a4a0>>64, a3a1>>64,   0, &c0);
++  o0  = __builtin_addcll(a4a0>>64, a3a1>>64,   0, &c0);
+@@ -428,4 +427,4 @@
+-  t   = __builtin_addcl(a4a1, a3a2,   0, &c1);
+-  o0  = __builtin_addcl( o0, t,   c0, &c0);
+-  t   = __builtin_addcl(a4a1>>64, a3a2>>64,  c1, &c1);
+-  o1  = __builtin_addcl( o1, t,   c0, &c0);
++  t   = __builtin_addcll(a4a1, a3a2,   0, &c1);
++  o0  = __builtin_addcll( o0, t,   c0, &c0);
++  t   = __builtin_addcll(a4a1>>64, a3a2>>64,  c1, &c1);
++  o1  = __builtin_addcll( o1, t,   c0, &c0);
+@@ -433 +432 @@
+-  o1  = __builtin_addcl( o1, a4a2,   c0, &c0);
++  o1  = __builtin_addcll( o1, a4a2,   c0, &c0);
+@@ -435,8 +434,8 @@
+-  t   = __builtin_addcl(a4a3, a4a2>>64,   c1, &c1);
+-  o2  = __builtin_addcl( 0, t,   c0, &c0);
+-  o3  = __builtin_addcl( 0, a4a3>>64,   c1, &c1);
+-
+-  o0  = __builtin_addcl(o0, o0,  0, &c0);
+-  o1  = __builtin_addcl(o1, o1, c0, &c0);
+-  o2  = __builtin_addcl(o2, o2, c0, &c0);
+-  o3  = __builtin_addcl(o3, o3, c0, &c0);
++  t   = __builtin_addcll(a4a3, a4a2>>64,   c1, &c1);
++  o2  = __builtin_addcll( 0, t,   c0, &c0);
++  o3  = __builtin_addcll( 0, a4a3>>64,   c1, &c1);
++
++  o0  = __builtin_addcll(o0, o0,  0, &c0);
++  o1  = __builtin_addcll(o1, o1, c0, &c0);
++  o2  = __builtin_addcll(o2, o2, c0, &c0);
++  o3  = __builtin_addcll(o3, o3, c0, &c0);
+@@ -448,5 +447,5 @@
+-  o[0]  = __builtin_addcl(o0, a2a2>>64,   0, &c0);
+-  o[1]  = __builtin_addcl(o1,     a3a3,  c0, &c0);
+-  o[2]  = __builtin_addcl(o2, a3a3>>64,  c0, &c0);
+-  o[3]  = __builtin_addcl(o3,     a4a4,  c0, &c0);
+-  o[4]  = __builtin_addcl(o4, a4a4>>64,  c0, &c0);
++  o[0]  = __builtin_addcll(o0, a2a2>>64,   0, &c0);
++  o[1]  = __builtin_addcll(o1,     a3a3,  c0, &c0);
++  o[2]  = __builtin_addcll(o2, a3a3>>64,  c0, &c0);
++  o[3]  = __builtin_addcll(o3,     a4a4,  c0, &c0);
++  o[4]  = __builtin_addcll(o4, a4a4>>64,  c0, &c0);
+@@ -463,11 +462,11 @@
+-  o0  = __builtin_addcl(a3a1, a3a0>>64,  0, &c0);
+-  o1  = __builtin_addcl(a3a2, a3a1>>64, c0, &c0);
+-  o2  = __builtin_addcl(   0, a3a2>>64, c0, &c0);
+-
+-  o0  = __builtin_addcl(o0, a2a1>>64,  0, &c0);
+-  o1  = __builtin_addcl(o1,        0, c0, &c0);
+-  o2  = __builtin_addcl(o2,        0, c0, &c0);
+-
+-  o0  = __builtin_addcl(o0, o0,  0, &c0);
+-  o1  = __builtin_addcl(o1, o1, c0, &c0);
+-  o2  = __builtin_addcl(o2, o2, c0, &c0);
++  o0  = __builtin_addcll(a3a1, a3a0>>64,  0, &c0);
++  o1  = __builtin_addcll(a3a2, a3a1>>64, c0, &c0);
++  o2  = __builtin_addcll(   0, a3a2>>64, c0, &c0);
++
++  o0  = __builtin_addcll(o0, a2a1>>64,  0, &c0);
++  o1  = __builtin_addcll(o1,        0, c0, &c0);
++  o2  = __builtin_addcll(o2,        0, c0, &c0);
++
++  o0  = __builtin_addcll(o0, o0,  0, &c0);
++  o1  = __builtin_addcll(o1, o1, c0, &c0);
++  o2  = __builtin_addcll(o2, o2, c0, &c0);
+@@ -478,4 +477,4 @@
+-  o[0]  = __builtin_addcl(o0,     a2a2,   0, &c0);
+-  o[1]  = __builtin_addcl(o1, a2a2>>64,  c0, &c0);
+-  o[2]  = __builtin_addcl(o2,     a3a3,  c0, &c0);
+-  o[3]  = __builtin_addcl(o3, a3a3>>64,  c0, &c0);
++  o[0]  = __builtin_addcll(o0,     a2a2,   0, &c0);
++  o[1]  = __builtin_addcll(o1, a2a2>>64,  c0, &c0);
++  o[2]  = __builtin_addcll(o2,     a3a3,  c0, &c0);
++  o[3]  = __builtin_addcll(o3, a3a3>>64,  c0, &c0);
+@@ -493 +492 @@
+-static inline __float128 reinterpret_u128_as_f128(u128 t){
++static inline long double reinterpret_u128_as_f128(u128 t){
+@@ -497 +496 @@
+-  __float128 r;
++  long double r;
+@@ -517 +516 @@
+-static inline u128 reinterpret_f128_as_u128(__float128 z){
++static inline u128 reinterpret_f128_as_u128(long double z){
+@@ -546,3 +545,3 @@
+-  o[1] = __builtin_addcl(p00>>64, p10, 0, &c);
+-  o[2] = __builtin_addcl(p10>>64, p11, c, &c);
+-  o[3] = __builtin_addcl(p11>>64, p10x, c, &c);
++  o[1] = __builtin_addcll(p00>>64, p10, 0, &c);
++  o[2] = __builtin_addcll(p10>>64, p11, c, &c);
++  o[3] = __builtin_addcll(p11>>64, p10x, c, &c);
+@@ -777 +776 @@
+-  long nz = __builtin_clzll(mz)*(e==0);
++  long nz = e == 0 && mz != 0 ? __builtin_clzll(mz) : 0;
+@@ -780 +779 @@
+-  long lz = (e<<4|mz>>60) + 161;
++  long lz = (e*16|mz>>60) + 161;
+@@ -783 +782 @@
+-  long tz = e<<11|mz>>53;
++  long tz = e*2048|mz>>53;
+@@ -877 +876 @@
+-  if(__builtin_expect(X2[3], 1)){
++  if(__builtin_expect(X2[3] != 0, 1)){
+@@ -886,3 +885,3 @@
+-    X2[0] = __builtin_addcl(X2[0],1,0,&c);
+-    X2[1] = __builtin_addcl(X2[1],0,c,&c);
+-    X2[2] = __builtin_addcl(X2[2],0,c,&c);
++    X2[0] = __builtin_addcll(X2[0],1,0,&c);
++    X2[1] = __builtin_addcll(X2[1],0,c,&c);
++    X2[2] = __builtin_addcll(X2[2],0,c,&c);
+@@ -899 +898 @@
+-static __float128 as_acosq_accurate(__float128);
++static long double as_acosq_accurate(long double);
+@@ -901 +900 @@
+-__float128 cr_acosq(__float128 x) {
++static long double cm_acosq_value(long double x) {
+@@ -915 +914 @@
+-  unsigned flagp = _mm_getcsr(), oflagp = flagp, rm = flagp&_MM_ROUND_MASK;
++  unsigned flagp = cm_quad_rounding_status(), oflagp = flagp, rm = flagp&CM_QUAD_ROUND_MASK;
+@@ -924,2 +923,2 @@
+-	X.f = 0x1.921fb54442d18469898cc51701b8p+1q;
+-	X.a += (rm != _MM_ROUND_NEAREST)*(rm==_MM_ROUND_UP);
++	X.f = 0x1.921fb54442d18469898cc51701b8p+1L;
++	X.a += (rm != CM_QUAD_ROUND_NEAREST)*(rm==CM_QUAD_ROUND_UP);
+@@ -931,2 +930,2 @@
+-      if(__builtin_expect(oflagp!=flagp, 0)) _mm_setcsr(flagp);
+-      __float128 res = reinterpret_u128_as_f128(X.a); // put into xmm register
++      if(__builtin_expect(oflagp!=flagp, 0)) cm_quad_ignore_status(flagp);
++      long double res = reinterpret_u128_as_f128(X.a); // put into xmm register
+@@ -938 +937 @@
+-	if(__builtin_expect(oflagp!=flagp, 0)) _mm_setcsr(flagp);
++	if(__builtin_expect(oflagp!=flagp, 0)) cm_quad_ignore_status(flagp);
+@@ -940 +939 @@
+-        return 0.0q / 0.0q;
++        return 0.0L / 0.0L;
+@@ -942 +941 @@
+-	return __builtin_nanf128("acosq");
++	return __builtin_nanl("");
+@@ -952 +951 @@
+-      if(__builtin_expect(oflagp!=flagp, 0)) _mm_setcsr(flagp);
++      if(__builtin_expect(oflagp!=flagp, 0)) cm_quad_ignore_status(flagp);
+@@ -954 +953 @@
+-      return 0.0q / 0.0q;
++      return 0.0L / 0.0L;
+@@ -956 +955 @@
+-      return __builtin_nanf128("acosq");
++      return __builtin_nanl("");
+@@ -977 +976 @@
+-    long hh = H[1];
++    i64 hh = H[1];
+@@ -1091 +1090 @@
+-    u128 msk = (u128)(~0ull >> (k + 0x31 + (rm == _MM_ROUND_NEAREST)))<<64|~0ull;
++    u128 msk = (u128)(~0ull >> (k + 0x31 + (rm == CM_QUAD_ROUND_NEAREST)))<<64|~0ull;
+@@ -1121 +1120 @@
+-    u128 msk = (u128)(~0ull >> (k + 0x31 + (rm == _MM_ROUND_NEAREST)))<<64|~0ull;
++    u128 msk = (u128)(~0ull >> (k + 0x31 + (rm == CM_QUAD_ROUND_NEAREST)))<<64|~0ull;
+@@ -1127,2 +1126,2 @@
+-  if(__builtin_expect(rm != _MM_ROUND_NEAREST, 0))
+-    rnd = (rm==_MM_ROUND_UP);
++  if(__builtin_expect(rm != CM_QUAD_ROUND_NEAREST, 0))
++    rnd = (rm==CM_QUAD_ROUND_UP);
+@@ -1134,2 +1133,2 @@
+-  if(__builtin_expect(oflagp!=flagp, 0)) _mm_setcsr(flagp);
+-  __float128 res = reinterpret_u128_as_f128(v.a); // put into xmm register
++  if(__builtin_expect(oflagp!=flagp, 0)) cm_quad_ignore_status(flagp);
++  long double res = reinterpret_u128_as_f128(v.a); // put into xmm register
+@@ -1147,4 +1146,4 @@
+-  o[1] = __builtin_addcl(a1b0, a0b0>>64, 0, &c);
+-  o[2] = __builtin_addcl(a2b0, a1b0>>64, c, &c);
+-  o[3] = __builtin_addcl(a3b0, a2b0>>64, c, &c);
+-  o[4] = __builtin_addcl(   0, a3b0>>64, c, &c);
++  o[1] = __builtin_addcll(a1b0, a0b0>>64, 0, &c);
++  o[2] = __builtin_addcll(a2b0, a1b0>>64, c, &c);
++  o[3] = __builtin_addcll(a3b0, a2b0>>64, c, &c);
++  o[4] = __builtin_addcll(   0, a3b0>>64, c, &c);
+@@ -1162,5 +1161,5 @@
+-  o[1] = __builtin_addcl(a1b0, a0b0>>64, 0, &c);
+-  o[2] = __builtin_addcl(a2b0, a1b0>>64, c, &c);
+-  o[3] = __builtin_addcl(a3b0, a2b0>>64, c, &c);
+-  o[4] = __builtin_addcl(a4b0, a3b0>>64, c, &c);
+-  o[5] = __builtin_addcl(   0, a4b0>>64, c, &c);
++  o[1] = __builtin_addcll(a1b0, a0b0>>64, 0, &c);
++  o[2] = __builtin_addcll(a2b0, a1b0>>64, c, &c);
++  o[3] = __builtin_addcll(a3b0, a2b0>>64, c, &c);
++  o[4] = __builtin_addcll(a4b0, a3b0>>64, c, &c);
++  o[5] = __builtin_addcll(   0, a4b0>>64, c, &c);
+@@ -1172,4 +1171,4 @@
+-  a[0] = __builtin_addcl(a[0], a[1]<<63|a[0]>>1, 0, &c);
+-  a[1] = __builtin_addcl(a[1], a[2]<<63|a[1]>>1, c, &c);
+-  a[2] = __builtin_addcl(a[2], a[3]<<63|a[2]>>1, c, &c);
+-  a[3] = __builtin_addcl(a[3],          a[3]>>1, c, &c);
++  a[0] = __builtin_addcll(a[0], a[1]<<63|a[0]>>1, 0, &c);
++  a[1] = __builtin_addcll(a[1], a[2]<<63|a[1]>>1, c, &c);
++  a[2] = __builtin_addcll(a[2], a[3]<<63|a[2]>>1, c, &c);
++  a[3] = __builtin_addcll(a[3],          a[3]>>1, c, &c);
+@@ -1181,3 +1180,3 @@
+-  a[0] = __builtin_addcl(a[0], a[1]<<62|a[0]>>2, 0, &c);
+-  a[1] = __builtin_addcl(a[1], a[2]<<62|a[1]>>2, c, &c);
+-  a[2] = __builtin_addcl(a[2],          a[2]>>2, c, &c);
++  a[0] = __builtin_addcll(a[0], a[1]<<62|a[0]>>2, 0, &c);
++  a[1] = __builtin_addcll(a[1], a[2]<<62|a[1]>>2, c, &c);
++  a[2] = __builtin_addcll(a[2],          a[2]>>2, c, &c);
+@@ -1194,4 +1193,4 @@
+-  X2[0] = __builtin_subcl(0, X2[0], 0, &c);
+-  X2[1] = __builtin_subcl(0, X2[1], c, &c);
+-  X2[2] = __builtin_subcl(0, X2[2], c, &c);
+-  X2[3] = __builtin_subcl(0, X2[3], c, &c);
++  X2[0] = __builtin_subcll(0, X2[0], 0, &c);
++  X2[1] = __builtin_subcll(0, X2[1], c, &c);
++  X2[2] = __builtin_subcll(0, X2[2], c, &c);
++  X2[3] = __builtin_subcll(0, X2[3], c, &c);
+@@ -1199 +1198 @@
+-  if(__builtin_expect(X2[3], 1)){
++  if(__builtin_expect(X2[3] != 0, 1)){
+@@ -1325,2 +1324,2 @@
+-__float128 as_acosq_accurate(__float128 x){
+-  unsigned flagp = _mm_getcsr(), oflagp = flagp, rm = flagp&_MM_ROUND_MASK;
++long double as_acosq_accurate(long double x){
++  unsigned flagp = cm_quad_rounding_status(), oflagp = flagp, rm = flagp&CM_QUAD_ROUND_MASK;
+@@ -1402,2 +1401,2 @@
+-  if(__builtin_expect(rm != _MM_ROUND_NEAREST, 0))
+-    rnd = (rm==_MM_ROUND_UP);
++  if(__builtin_expect(rm != CM_QUAD_ROUND_NEAREST, 0))
++    rnd = (rm==CM_QUAD_ROUND_UP);
+@@ -1409,2 +1408,2 @@
+-  if(__builtin_expect(oflagp!=flagp, 0)) _mm_setcsr(flagp);
+-  __float128 res = reinterpret_u128_as_f128(v.a); // put into xmm register
++  if(__builtin_expect(oflagp!=flagp, 0)) cm_quad_ignore_status(flagp);
++  long double res = reinterpret_u128_as_f128(v.a); // put into xmm register
+@@ -1414,13 +1413 @@
+-#ifndef __APPLE__
+-// somewhat we need to include that for icx and the Intel math library
+-extern __float128 __acosq (__float128);
+-
+-// acosq is called acosf128 in GNU libc, and __acosq in the Intel math library
+-__float128 acosq(__float128 x) {
+-#ifdef __INTEL_CLANG_COMPILER
+-  return __acosq (x);
+-#else
+-  return acosf128 (x);
+-#endif
+-}
+-#endif
++CM_QUAD_UNARY(cr_acosq, cm_acosq_value)
