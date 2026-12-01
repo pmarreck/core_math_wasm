@@ -10,6 +10,7 @@ Use {0}, {1}, ... to select zero-based arguments, or {} for successive arguments
 The defaults are i64 for integers and f64 for decimals with a point or exponent.
 Start with u32 f32 stacktypes to select unsigned integers and binary32 floats.
 Start with nearest_even integer_rounding to round integer results to even on ties.
+Use nan atan2_failure in the prelude to emit NaN if atan2 cannot certify rounding.
 Define inline words with : name ... ; and add comments in parentheses.
 Use if ... else ... then (or ?? ... :: ... ;;) to branch on an integer flag.
 Use . to emit an integer and f. to emit a float. Finish with both stacks empty.
@@ -106,7 +107,7 @@ function stackTypes(source) {
   for (const [token] of source.matchAll(sourceTokens)) {
     if (token.startsWith('(')) continue;
     prefix.push(token);
-    if (prefix.length === 5) break;
+    if (prefix.length === 7) break;
   }
   const index = prefix.indexOf('stacktypes');
   const types = index === -1 ? [] : prefix.slice(0,index);
@@ -183,6 +184,7 @@ const guestHints = {
   result_limit:'the program tried to emit more than 65,536 values',
   boolean:'expected a canonical Boolean (false is 0 and true is -1). Use 0<> to normalize an integer',
   expectation_failed:'expect found unequal integer values (actual expected -- actual)',
+  unresolved_rounding:'atan2 could not certify rounding. Use nan atan2_failure to allow a NaN result',
   shift_range:'a shift count must be from 0 to 63',
   exponent_range:'** expects a nonnegative i64 exponent',
 };

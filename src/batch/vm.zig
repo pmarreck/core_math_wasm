@@ -346,13 +346,18 @@ fn Machine(comptime Int: type, comptime Float: type) type {
                         else => unreachable,
                     };
                 },
-                .atan2 => {
+                .atan2, .atan2_nan => {
                     if (comptime Float != f64) return .arg_type;
                     if (self.nf < 2) return .underflow;
                     self.nf -= 1;
                     const x = self.floats[self.nf];
                     const y = &self.floats[self.nf - 1];
-                    y.* = kernels.angle(y.*, x);
+                    const result = kernels.angle(y.*, x);
+                    if (std.math.isNan(result)) {
+                        @branchHint(.unlikely);
+                        if (op == .atan2 and std.math.isFinite(y.*) and std.math.isFinite(x)) return .unresolved_rounding;
+                    }
+                    y.* = result;
                 },
                 .sin, .cos, .acos, .asin, .atan, .sin32, .cos32, .exp32, .log32 => {
                     if (self.nf == 0) return .underflow;

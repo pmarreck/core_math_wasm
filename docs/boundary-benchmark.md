@@ -210,6 +210,24 @@ checks on its first sweep, and the twelve-CPU case used the runner's one timing
 retry. JSON and Markdown reports contain the full size sweep, CPU times, and
 per-process samples.
 
+### Stack type specialization
+
+We reran the same forecast with the default i64 and f64 stacks before and
+after adding u32 and f32 in `f44ca00`. Three fresh processes per variant ran
+in alternating order, with four warmups and eight timed samples per size in
+each process. The table shows median wall milliseconds per 128 forecasts.
+
+| Matrix order | Linux amd64 SIMD before | Linux amd64 SIMD after | Apple M4 Max SIMD before | Apple M4 Max SIMD after |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 0.521 | 0.513 | 0.241 | 0.255 |
+| 16 | 1.821 | 1.853 | 1.026 | 1.056 |
+| 24 | 5.685 | 5.773 | 3.071 | 3.147 |
+| 32 | 13.877 | 13.858 | 7.457 | 7.582 |
+
+Linux used Node 24.22.3 pinned to one logical CPU. macOS used Node
+24.21.0 with the same Wasm bytes and a single calling thread. The SIMD
+artifact grew from 189,617 to 229,983 bytes.
+
 ## Shared template across Node workers
 
 `./bm --case template_pool_1 --seed 42` and `./bm --case template_pool_12 --seed 42`

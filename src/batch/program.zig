@@ -49,6 +49,7 @@ pub const Status = enum(u32) {
     shift_range,
     exponent_range,
     expectation_failed,
+    unresolved_rounding,
 };
 
 // These ordinals are used by template.zig. Bump its version if they change.
@@ -123,6 +124,7 @@ pub const Word = enum(u8) {
     acos,
     asin,
     atan,
+    atan2_nan,
 };
 
 const IntegerRounding = enum {
@@ -186,7 +188,7 @@ pub const Program = struct {
             dest.* = std.enums.fromInt(Kind, kind) orelse return .arg_type;
             if (!self.types.allows(dest.*)) return .arg_type;
         }
-        var compiler: Compiler = .{ .program = self, .input = source, .rounding = config.rounding };
+        var compiler: Compiler = .{ .program = self, .input = source, .rounding = config.rounding, .atan2_failure = config.atan2_failure };
         const plain = compiler.compilePlain(source[lexer.cursor..]);
         if (plain == .ok) return .ok;
         // Plain words cannot contain '(' or ':'. Retry only when the source
@@ -198,20 +200,42 @@ pub const Program = struct {
 };
 
 const rounding_word = "integer_rounding";
+const atan2_failure_word = "atan2_failure";
+const Atan2Failure = enum { @"error", nan };
 
-fn readConfiguration(lexer: *text.Lexer) error{Syntax}!struct { types: StackTypes, rounding: IntegerRounding } {
+const Configuration = struct {
+    types: StackTypes = .{},
+    rounding: IntegerRounding = .toward_zero,
+    atan2_failure: Atan2Failure = .@"error",
+};
+
+fn readConfiguration(lexer: *text.Lexer) error{Syntax}!Configuration {
     var types: ?StackTypes = null;
     var rounding: ?IntegerRounding = null;
-    for (0..2) |_| {
+    var atan2_failure: ?Atan2Failure = null;
+    for (0..3) |_| {
         if (try stacks.read(lexer)) |configured| {
             if (types != null) return error.Syntax;
             types = configured;
         } else if (try readRounding(lexer)) |mode| {
             if (rounding != null) return error.Syntax;
             rounding = mode;
+        } else if (try readAtan2Failure(lexer)) |mode| {
+            if (atan2_failure != null) return error.Syntax;
+            atan2_failure = mode;
         } else break;
     }
-    return .{ .types = types orelse .{}, .rounding = rounding orelse .toward_zero };
+    return .{ .types = types orelse .{}, .rounding = rounding orelse .toward_zero, .atan2_failure = atan2_failure orelse .@"error" };
+}
+
+fn readAtan2Failure(lexer: *text.Lexer) error{Syntax}!?Atan2Failure {
+    var lookahead = lexer.*;
+    const first = try lookahead.next() orelse return null;
+    const mode = std.meta.stringToEnum(Atan2Failure, first) orelse return null;
+    const next = try lookahead.next() orelse return null;
+    if (!std.mem.eql(u8, next, atan2_failure_word)) return null;
+    lexer.* = lookahead;
+    return mode;
 }
 
 fn readRounding(lexer: *text.Lexer) error{Syntax}!?IntegerRounding {
@@ -239,6 +263,7 @@ const Compiler = struct {
     program: *Program,
     input: []const u8,
     rounding: IntegerRounding,
+    atan2_failure: Atan2Failure,
     dictionary: text.Dictionary = .{},
     linker: flow.Linker = .{},
 
@@ -271,7 +296,7 @@ const Compiler = struct {
         const name = (lexer.next() catch return .syntax) orelse return .syntax;
         if (wordFor(name) != null or flowWord(name) != null or booleanLiteral(name) != null or
             std.meta.stringToEnum(IntegerRounding, name) != null or
-            std.mem.eql(u8, name, rounding_word) or stacks.reserved(name)) return .syntax;
+            std.mem.eql(u8, name, rounding_word) or std.mem.eql(u8, name, atan2_failure_word) or stacks.reserved(name)) return .syntax;
         const definition = self.dictionary.find(self.input, name) orelse return .syntax;
         var body = text.Lexer.within(self.input, definition.body);
         lexer.cursor = @as(usize, definition.body.end) + 1;
@@ -358,7 +383,10 @@ const Compiler = struct {
             if (index >= self.program.arity) return error.Arity;
             return .{ .param = index };
         }
-        if (wordFor(token)) |word| return .{ .word = self.rounding.resolve(word) };
+        if (wordFor(token)) |word| {
+            if (word == .atan2 and self.atan2_failure == .nan) return .{ .word = .atan2_nan };
+            return .{ .word = self.rounding.resolve(word) };
+        }
         if (booleanLiteral(token)) |value| return .{ .int = if (value == 0) 0 else self.program.types.trueValue() };
         return parseLiteral(token, self.program.types);
     }
@@ -438,7 +466,7 @@ fn canonical(instruction: Instruction, true_value: i64) bool {
 }
 
 inline fn wordFor(token: []const u8) ?Word {
-    if (std.meta.stringToEnum(Word, token)) |word| return word;
+    if (std.meta.stringToEnum(Word, token)) |word| return if (word == .atan2_nan) null else word;
     if (token.len == 1) return switch (token[0]) {
         '+' => .add,
         '-' => .sub,

@@ -1,3 +1,6 @@
+const std = @import("std");
+const options = @import("options");
+
 const fractional_bits = 384;
 const unit = @as(u512, 1) << fractional_bits;
 const fraction_mask = (@as(u64, 1) << 52) - 1;
@@ -20,6 +23,8 @@ comptime {
 
 fn tinyAtan2(y: f64, x: f64) callconv(.c) f64 {
     // CORE-MATH calls this only when its own rounding enclosure fails.
+    const unresolved = std.math.nan(f64);
+    if (options.uncertified_atan2) return unresolved;
     const y_bits: u64 = @bitCast(y);
     const x_bits: u64 = @bitCast(x);
     const x_parts = Parts.unpack(x_bits);
@@ -27,11 +32,11 @@ fn tinyAtan2(y: f64, x: f64) callconv(.c) f64 {
     const shift = fractional_bits + y_parts.exponent - x_parts.exponent;
     if (x_bits == 0 or x_bits >= 0x7ff0000000000000 or
         y_bits & ~sign_mask >= 0x7ff0000000000000 or shift < 0 or shift > 459)
-        @trap();
+        return unresolved;
 
     const lo = divide(@as(u512, y_parts.significand) << @as(u9, @intCast(shift)), x_parts.significand).floor;
     const hi = lo + 1;
-    if (lo < unit >> 200 or hi > unit >> 27) @trap();
+    if (lo < unit >> 200 or hi > unit >> 27) return unresolved;
 
     const square_lo = multiply(lo, lo, false);
     const square_hi = multiply(hi, hi, true);
@@ -56,7 +61,7 @@ fn tinyAtan2(y: f64, x: f64) callconv(.c) f64 {
 
     // The first omitted term is negative and smaller than 2^-405 / 15.
     const rounded = roundPositive(bound_lo - 1);
-    if (rounded != roundPositive(bound_hi)) @trap();
+    if (rounded != roundPositive(bound_hi)) return unresolved;
     return @bitCast(rounded | (y_bits & sign_mask));
 }
 

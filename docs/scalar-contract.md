@@ -62,9 +62,30 @@ numeric path and explicit FMA, with C exception-flag and `errno` bookkeeping
 removed. When its rounding guard is reached for a tiny angle with positive
 `x`, the module encloses the angle using integer arithmetic and the alternating
 Taylor series. It returns only when both bounds round to the same binary64
-result. An input outside the fallback's certified domain, or a residual
-rounding ambiguity, still traps at that guard. The native reference builds the
-unchanged pinned C with its C floating-point environment intact.
+result. The guard returns NaN for inputs outside that domain or if the bounds
+still disagree. A NaN from two finite operands means rounding could not be
+certified. Hosts can check `Number.isNaN(angle)` for finite inputs and decide
+how to handle the individual calculation. NaN inputs still propagate NaN.
+The native reference builds the unchanged pinned C with its C floating-point
+environment intact.
+
+Batch programs default to `error atan2_failure`. An unresolved result from
+two finite operands ends that job with `unresolved_rounding` and clears its
+emitted results. Its worker remains usable for later jobs. To let the job
+continue with NaN on the float stack, start the program with
+`nan atan2_failure`. The prelude option applies to every `atan2` in the
+compiled template.
+
+The full upstream replay matched directed MPFR results for 238,256 cases,
+including the declared sign and operand symmetries. A separate test artifact
+disables refinement after the upstream guard. It exercises the scalar NaN,
+both batch policies, and a second sweep on the same workers after an error.
+
+On one Linux amd64 CPU with Node 24.22.3, a warmed test of 262,144 calls
+took 18.99 ms before the change and 18.91 ms after it at the scalar ABI.
+The precompiled path took 18.61 ms before and 18.86 ms after. The medians
+come from ten samples with alternating build order. The check for the policy
+runs only when the kernel returns NaN.
 
 ```sh
 ./build --cli

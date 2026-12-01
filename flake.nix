@@ -15,8 +15,8 @@
     make = pkgs: let
       version = "0.1.0";
       kernels = builtins.fromJSON (builtins.readFile ./kernels.json);
-      mkModule = { profile ? "ReleaseFast", broken ? false, lang ? false, simd ? false, packing ? "short" }: pkgs.stdenvNoCC.mkDerivation {
-        pname = "core-math-wasm${if broken then "-unfused-control" else if simd then "-batch-simd" else if lang then "-batch" else ""}${pkgs.lib.optionalString (simd && packing != "short") "-packing-${packing}"}";
+      mkModule = { profile ? "ReleaseFast", broken ? false, lang ? false, simd ? false, packing ? "short", uncertifiedAtan2 ? false }: pkgs.stdenvNoCC.mkDerivation {
+        pname = "core-math-wasm${if broken then "-unfused-control" else if simd then "-batch-simd" else if lang then "-batch" else ""}${pkgs.lib.optionalString (simd && packing != "short") "-packing-${packing}"}${pkgs.lib.optionalString uncertifiedAtan2 "-atan2-guard-control"}";
         inherit version;
         src = pkgs.lib.fileset.toSource {
           root = ./.;
@@ -42,6 +42,7 @@
           if [ "''${NIX_BUILD_CORES:-0}" -gt 0 ]; then zig_jobs=(-j"$NIX_BUILD_CORES"); fi
           zig build "''${zig_jobs[@]}" -Doptimize=${profile} -Dbroken-fma=${if broken then "true" else "false"} \
             -Dbatch=${if lang then "true" else "false"} -Dsimd=${if simd then "true" else "false"} \
+            ${pkgs.lib.optionalString uncertifiedAtan2 "-Duncertified-atan2=true"} \
             -Dpacking=${packing} --prefix "$out"
           runHook postBuild
         '';
@@ -92,6 +93,7 @@
       language = mkModule { lang = true; };
       languageSafe = mkModule { lang = true; profile = "ReleaseSafe"; };
       languageSimd = mkModule { lang = true; simd = true; };
+      atan2GuardControl = mkModule { lang = true; simd = true; uncertifiedAtan2 = true; };
       languageSimdGeneric = mkModule { lang = true; simd = true; packing = "generic"; };
       languageSimdScalar = mkModule { lang = true; simd = true; packing = "none"; };
       cli = pkgs.writeShellApplication {
@@ -243,7 +245,7 @@
           test -f '${typescriptCheck}' || exit 1
           node '${self}/tests/run.mjs' '${module}' '${safe}' '${broken}' '${oracle}/bin/oracle' '${core-math}' '${batch}/batch.wasm' \
             '${language}' '${languageSafe}' '${languageSimd}' '${cli}/bin/core-math-wasm' \
-            '${nativeReference}/bin/core-math-native-reference' '${atan2Vectors}' '${unary64Vectors}' || exit "$?"
+            '${nativeReference}/bin/core-math-native-reference' '${atan2Vectors}' '${unary64Vectors}' '${atan2GuardControl}' || exit "$?"
         '';
       };
     in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd languageSimdGeneric languageSimdScalar cli nativeReference upstreamBinary64; };

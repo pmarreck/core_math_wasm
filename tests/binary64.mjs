@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
-import {loadProduct} from '../integration/product.mjs';
+import {loadProduct, loadTemplatePool} from '../integration/product.mjs';
 
-const [vectors, unary64, native, upstream, fast, safe, broken, batch, batchSafe, simd] = process.argv.slice(2);
+const [vectors, unary64, native, upstream, fast, safe, broken, batch, batchSafe, simd, guardControl] = process.argv.slice(2);
 const corpus = join(upstream, 'src/binary64/atan2/atan2.wc');
 const cases = readFileSync(vectors, 'utf8').trimEnd().split('\n').map(line => {
   const words = line.split(' ');
@@ -92,6 +92,38 @@ for (const root of [batch, batchSafe, simd]) {
   assert.throws(() => client.run(), {code:'underflow'});
 }
 console.log(`Binary64 atan2 matches MPFR on ${cases.length} rows across all six Wasm builds. Pinned native C matches on ${nativeCases.length} rows and hits its rounding guard on ${guards.size} distinct inputs.`);
+
+// The control disables refinement after the real upstream guard. This lets us
+// exercise the failure policy even though the shipping fallback solves these cases.
+const {Batch: GuardBatch, module: guardModule} = await loadProduct(guardControl);
+const {TemplatePool} = await loadTemplatePool(guardControl);
+const guardExports = new WebAssembly.Instance(guardModule, {}).exports;
+const difficult = [...guardCases.values()].map(([y, x]) => [asNumber(y), asNumber(x)]);
+for (const pair of difficult) assert(Number.isNaN(guardExports.cr_atan2(...pair)));
+assert.equal(guardExports.cr_atan2(1, 1), Math.PI / 4);
+
+const guardBatch = new GuardBatch(guardModule);
+const guardProgram = '1 . $0 $1 atan2 f. 2 .';
+const guardSchema = ['f64','f64'];
+assert.throws(() => guardBatch.compile('nan atan2_failure error atan2_failure 1 .'), {code:'syntax'});
+const explicitError = guardBatch.compile(`error atan2_failure ${guardProgram}`, guardSchema);
+guardBatch.bind(explicitError, difficult[0]);
+assert.throws(() => guardBatch.run(), {code:'unresolved_rounding'});
+guardBatch.bind(explicitError, [NaN, 1]);
+assert.deepEqual(guardBatch.run(), [1n, NaN, 2n]);
+guardBatch.release(explicitError);
+for (const prelude of ['', 'nan atan2_failure u32 f64 stacktypes nearest_even integer_rounding ']) {
+  const pool = await TemplatePool.create(guardModule, prelude + guardProgram, guardSchema, {workers:2});
+  try {
+    const jobs = [{args:[1,1]}, {args:difficult[0]}];
+    if (!prelude) await assert.rejects(pool.run(jobs), {jobIndex:1, code:'unresolved_rounding'});
+    else assert.deepEqual((await pool.run(jobs)).map(r => r.values), [[1n, Math.PI / 4, 2n], [1n, NaN, 2n]]);
+    assert.deepEqual((await pool.run(jobs.slice(0,1)))[0].values, [1n, Math.PI / 4, 2n]);
+  } finally {
+    await pool.close();
+  }
+}
+console.log('Uncertified atan2 refinement leaves scalar and Node workers alive with the selected policy');
 
 const kernels = JSON.parse(readFileSync(new URL('../kernels.json', import.meta.url)));
 const unary = kernels.filter(k => k.precision === 'binary64' && (k.arity ?? 1) === 1 && (k.results ?? 1) === 1);

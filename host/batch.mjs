@@ -3,7 +3,7 @@ const names = [
   'invalid_handle', 'arity', 'arg_type', 'not_bound', 'underflow', 'overflow',
   'divide_zero', 'conversion', 'loop_limit', 'work_limit', 'final_shape', 'matrix_bounds',
   'missing_seed', 'invalid_template', 'result_limit', 'boolean', 'shift_range', 'exponent_range',
-  'expectation_failed',
+  'expectation_failed', 'unresolved_rounding',
 ];
 
 export class BatchError extends Error {

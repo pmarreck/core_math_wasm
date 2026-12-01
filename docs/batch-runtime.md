@@ -259,6 +259,16 @@ in an `f32` program. The planned float types are `b16` (IEEE binary16),
 `bf16` (bfloat16), `b80` (extended binary80), and `b128` (IEEE binary128).
 Other integer types remain open.
 
+### `atan2` failure policy
+
+The `error atan2_failure` prelude is the default. If the kernel cannot
+certify rounding for two finite operands, the job reports `unresolved_rounding`
+and discards its results. An existing worker pool can run another sweep.
+Use `nan atan2_failure` in the prelude to let the job continue with a NaN
+on the float stack. Both modes propagate NaN from NaN inputs. Put the policy,
+`stacktypes`, and `integer_rounding` before the body, in any order. Use each
+directive at most once. [Scalar `atan2` contract](scalar-contract.md#binary64-atan2).
+
 ### Widened integer intermediates
 
 Forth's `*/` takes `( value multiplier divisor -- quotient )` and computes
@@ -522,4 +532,4 @@ Status numbers in order from zero are `ok`, `input_limit`, `syntax`,
 `arg_type`, `not_bound`, `underflow`, `overflow`, `divide_zero`,
 `conversion`, `loop_limit`, `work_limit`, `final_shape`, `matrix_bounds`,
 `missing_seed`, `invalid_template`, `result_limit`, `boolean`, `shift_range`,
-`exponent_range`, and `expectation_failed`.
+`exponent_range`, `expectation_failed`, and `unresolved_rounding`.

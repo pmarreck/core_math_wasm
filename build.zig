@@ -13,6 +13,7 @@ pub fn build(b: *std.Build) void {
     });
     const options = b.addOptions();
     options.addOption(bool, "broken_fma", b.option(bool, "broken-fma", "Unfused test control") orelse false);
+    options.addOption(bool, "uncertified_atan2", b.option(bool, "uncertified-atan2", "Disable atan2 guard refinement for the test control") orelse false);
     options.addOption(Packing, "packing", b.option(Packing, "packing", "SIMD guest expression packing strategy") orelse .short);
     const root = b.createModule(.{
         .root_source_file = b.path(if (batch) "src/batch-root.zig" else "src/root.zig"),
