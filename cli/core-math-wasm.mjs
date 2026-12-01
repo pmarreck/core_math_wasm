@@ -9,7 +9,7 @@ Run a bounded Forth-like CORE-MATH program. Use spaces, tabs, or line breaks.
 Use {0}, {1}, ... to select zero-based arguments, or {} for successive arguments.
 The defaults are i64 for integers and f64 for decimals with a point or exponent.
 Start with u32 f32 stacktypes to select unsigned integers and binary32 floats.
-The b16 and bf16 stacks take exact positional bit patterns such as 0x3c00.
+The b16, bf16, b80, and b128 stacks take positional floats as exact hexadecimal bit patterns.
 Start with nearest_even integer_rounding to round integer results to even on ties.
 Use nan atan2_failure in the prelude to emit NaN if atan2 cannot certify rounding.
 Define inline words with : name ... ; and add comments in parentheses.
@@ -79,21 +79,22 @@ function parseOptions(args) {
 
 const integer = /^[+-]?[0-9]+$/u;
 const decimal = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/u;
+const hexDigits = {b16:4, bf16:4, b80:20, b128:32};
 
 function cell(token, position, types) {
+  const width = hexDigits[types.float];
   if (integer.test(token)) {
     const value = BigInt(token);
     const checked = types.int === 'u32' ? BigInt.asUintN(32, value) : BigInt.asIntN(64, value);
     if (checked === value) return value;
-  } else if (types.float === 'b16' || types.float === 'bf16') {
-    if (/^0[xX][0-9a-fA-F]{4}$/u.test(token)) return {kind:types.float, bits:BigInt(token)};
+  } else if (width !== undefined) {
+    if (token.length === width + 2 && /^0[xX][0-9a-fA-F]+$/u.test(token)) return {kind:types.float, bits:BigInt(token)};
   } else if (decimal.test(token)) {
     const value = Number(token);
     if (Number.isFinite(types.float === 'f32' ? Math.fround(value) : value)) return value;
   }
   const integers = types.int === 'u32' ? 'an unsigned u32' : 'a signed i64';
-  const floats = types.float === 'b16' || types.float === 'bf16'
-    ? `a ${types.float} bit pattern like 0x3c00` : `finite ${types.float} decimal`;
+  const floats = width === undefined ? `finite ${types.float} decimal` : `a ${types.float} bit pattern with ${width} hex digits`;
   throw new UsageError(`argument ${position} must be ${integers} integer or ${floats}`);
 }
 
@@ -119,7 +120,7 @@ function stackTypes(source) {
   const types = index === -1 ? [] : prefix.slice(0,index);
   const includes = name => types.includes(name) || types.includes(name.toUpperCase()) ||
     types.includes(name[0].toUpperCase() + name.slice(1));
-  return {int:includes('u32') ? 'u32' : 'i64', float:['f32','b16','bf16'].find(includes) ?? 'f64'};
+  return {int:includes('u32') ? 'u32' : 'i64', float:['f32','b16','bf16','b80','b128'].find(includes) ?? 'f64'};
 }
 
 function sourceFor(source) {
@@ -169,7 +170,7 @@ function dataFor(file) {
 }
 
 function scalarText(value) {
-  if (typeof value === 'object') return `0x${value.bits.toString(16).padStart(4, '0')}`;
+  if (typeof value === 'object') return `0x${value.bits.toString(16).padStart(hexDigits[value.kind], '0')}`;
   return Object.is(value, -0) ? '-0' : String(value);
 }
 

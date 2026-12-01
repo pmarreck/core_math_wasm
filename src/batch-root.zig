@@ -3,6 +3,7 @@ const p = @import("batch/program.zig");
 const template = @import("batch/template.zig");
 const vm = @import("batch/vm.zig");
 const packing = @import("batch/packing.zig");
+const wide_float = @import("batch/wide-float.zig");
 
 comptime {
     _ = @import("atan2-fallback.zig");
@@ -17,10 +18,11 @@ const Slot = struct {
 
 var slots: [8]Slot = @splat(.{});
 var bound: u32 = 0;
-var arguments: [p.max_params]p.Value = undefined;
-var source: [p.max_source]u8 = undefined;
+var arguments: vm.Arguments = .{};
+var source: [template.max_len]u8 = undefined;
 var kinds: [p.max_params]u8 = undefined;
 var wire_arguments: [p.max_params]u64 = undefined;
+var wire_high: [p.max_params]u64 = undefined;
 var data: [p.max_data]f64 = undefined;
 var seed_bytes: [32]u8 = undefined;
 var matrices: vm.Matrices = .{};
@@ -53,12 +55,14 @@ export fn batch_buffer(region: u32) usize {
         4 => @intFromPtr(&seed_bytes),
         5 => @intFromPtr(&output),
         6 => @intFromPtr(&results.cells),
+        7 => @intFromPtr(&wire_high),
+        8 => @intFromPtr(&results.high),
         else => 0,
     };
 }
 
 export fn batch_compile(source_len: u32, argc: u32) u32 {
-    if (source_len > source.len or argc > kinds.len) {
+    if (source_len > p.max_source or argc > kinds.len) {
         _ = setStatus(.input_limit);
         return 0;
     }
@@ -117,7 +121,7 @@ export fn batch_bind(handle: u32, argc: u32) u32 {
     clearResult();
     const slot = resolve(handle) orelse return setStatus(.invalid_handle);
     if (argc != slot.program.arity) return setStatus(.arity);
-    for (wire_arguments[0..argc], kinds[0..argc], slot.program.kinds[0..argc], arguments[0..argc]) |bits, kind, expected, *arg| {
+    for (wire_arguments[0..argc], kinds[0..argc], slot.program.kinds[0..argc], arguments.values[0..argc], 0..) |bits, kind, expected, *arg, index| {
         if (kind != @backingInt(expected)) return setStatus(.arg_type);
         arg.* = switch (expected) {
             .int => .{ .int = @bitCast(bits) },
@@ -125,6 +129,13 @@ export fn batch_bind(handle: u32, argc: u32) u32 {
             .u32 => .{ .int = std.math.cast(u32, bits) orelse return setStatus(.arg_type) },
             .f32 => .{ .float = @as(f32, @bitCast(std.math.cast(u32, bits) orelse return setStatus(.arg_type))) },
             .b16, .bf16 => .{ .short = std.math.cast(u16, bits) orelse return setStatus(.arg_type) },
+            .b80, .b128 => blk: {
+                const high = wire_high[index];
+                const format = slot.program.types.precision.wide().?;
+                if (!wide_float.canonical(format, wide_float.combine(bits, high))) return setStatus(.arg_type);
+                arguments.high[index] = high;
+                break :blk .{ .wide = bits };
+            },
         };
     }
     bound = handle;
@@ -139,7 +150,7 @@ export fn batch_run(data_len: u32, seed: u64, stream: u64, secure_seed_len: u32)
     matrices.count = 0;
     const outcome = vm.evaluate(
         &slot.program,
-        arguments[0..slot.program.arity],
+        &arguments,
         data[0..data_len],
         &matrices,
         seed,

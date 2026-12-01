@@ -7,10 +7,11 @@ const Machine = @import("machine.zig").Machine;
 const storage = @import("storage.zig");
 pub const Results = storage.Results;
 pub const Matrices = storage.Matrices;
+pub const Arguments = storage.Arguments;
 
 pub fn evaluate(
     program: *const p.Program,
-    args: []const p.Value,
+    args: *const Arguments,
     data: []const f64,
     matrices: *Matrices,
     seed: u64,
@@ -25,6 +26,10 @@ pub fn evaluate(
         3 => evaluateTyped(u32, f32, program, args, data, matrices, seed, stream, secure_seed, results),
         4, 6 => evaluateTyped(i64, u16, program, args, data, matrices, seed, stream, secure_seed, results),
         5, 7 => evaluateTyped(u32, u16, program, args, data, matrices, seed, stream, secure_seed, results),
+        8 => evaluateTyped(i64, f80, program, args, data, matrices, seed, stream, secure_seed, results),
+        9 => evaluateTyped(u32, f80, program, args, data, matrices, seed, stream, secure_seed, results),
+        10 => evaluateTyped(i64, f128, program, args, data, matrices, seed, stream, secure_seed, results),
+        11 => evaluateTyped(u32, f128, program, args, data, matrices, seed, stream, secure_seed, results),
         else => unreachable,
     };
 }
@@ -33,7 +38,7 @@ fn evaluateTyped(
     comptime Int: type,
     comptime Float: type,
     program: *const p.Program,
-    args: []const p.Value,
+    args: *const Arguments,
     data: []const f64,
     matrices: *Matrices,
     seed: u64,
@@ -57,7 +62,7 @@ fn evaluateTyped(
     return execute(Int, Float, false, program, args, &vm);
 }
 
-fn execute(comptime Int: type, comptime Float: type, comptime use_packing: bool, program: *const p.Program, args: []const p.Value, vm: *Machine(Int, Float)) p.Status {
+fn execute(comptime Int: type, comptime Float: type, comptime use_packing: bool, program: *const p.Program, args: *const Arguments, vm: *Machine(Int, Float)) p.Status {
     var ip: usize = 0;
     var frames: [p.max_depth]Loop(Int) = undefined;
     var depth: usize = 0;
@@ -71,7 +76,7 @@ fn execute(comptime Int: type, comptime Float: type, comptime use_packing: bool,
             if (length != 0 and vm.nf + pair.peak <= p.max_stack and
                 vm.results.cells.len - vm.results.count >= 2 and vm.charge(cost))
             {
-                const lanes = packing.evaluate(program.instructions[ip..][0 .. length - 1], program.instructions[ip + length ..][0 .. length - 1], args);
+                const lanes = packing.evaluate(program.instructions[ip..][0 .. length - 1], program.instructions[ip + length ..][0 .. length - 1], &args.values);
                 _ = vm.results.emit(.float, @bitCast(lanes[0]));
                 _ = vm.results.emit(.float, @bitCast(lanes[1]));
                 ip += 2 * length;
@@ -87,15 +92,22 @@ fn execute(comptime Int: type, comptime Float: type, comptime use_packing: bool,
                 if (status != .ok) return status;
             },
             .float => |value| {
-                const status = vm.push(.{ .float = value });
+                const status = vm.push(.{ .float = value }, 0);
                 if (status != .ok) return status;
             },
             .short => |bits| {
-                const status = vm.push(.{ .short = bits });
+                const status = vm.push(.{ .short = bits }, 0);
+                if (status != .ok) return status;
+            },
+            .wide => |bits| {
+                if (Float != f80 and Float != f128) return .arg_type;
+                const status = vm.push(.{ .wide = bits }, program.literal_high[ip - 1]);
                 if (status != .ok) return status;
             },
             .param => |slot| {
-                const status = vm.push(args[slot]);
+                const value = args.values[slot];
+                const high = if ((Float == f80 or Float == f128) and value == .wide) args.high[slot] else 0;
+                const status = vm.push(value, high);
                 if (status != .ok) return status;
             },
             .word => |word| {

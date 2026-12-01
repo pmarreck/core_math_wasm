@@ -1,5 +1,10 @@
 const p = @import("program.zig");
 
+pub const Arguments = struct {
+    values: [p.max_params]p.Value = undefined,
+    high: [p.max_params]u64 = undefined,
+};
+
 pub const ResultCell = extern struct {
     bits: u64,
     kind: u64,
@@ -7,6 +12,7 @@ pub const ResultCell = extern struct {
 
 pub const Results = struct {
     cells: [p.max_results]ResultCell = undefined,
+    high: [p.max_results]u64 = undefined,
     count: usize = 0,
 
     pub fn emit(self: *Results, kind: p.Kind, bits: u64) p.Status {
@@ -14,6 +20,13 @@ pub const Results = struct {
         self.cells[self.count] = .{ .kind = @backingInt(kind), .bits = bits };
         self.count += 1;
         return .ok;
+    }
+
+    pub fn emitWide(self: *Results, kind: p.Kind, bits: u128) p.Status {
+        const index = self.count;
+        const status = self.emit(kind, @truncate(bits));
+        if (status == .ok) self.high[index] = @truncate(bits >> 64);
+        return status;
     }
 };
 

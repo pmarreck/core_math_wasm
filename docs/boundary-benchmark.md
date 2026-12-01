@@ -241,6 +241,11 @@ the order-8 f64 SIMD forecast went from 0.462 to 0.486 ms per 128 forecasts.
 The order-16, -24, and -32 medians moved by less than 1%. The scalar f64
 forecast also stayed within 1% at all four sizes.
 
+Binary80 and binary128 grew the SIMD artifact to 367,447 bytes and fixed
+linear memory at 3 MiB per instance. In the same paired Linux setup, the
+default f64 SIMD forecast medians changed by less than 1% at all four sizes.
+The order-8 median went from 0.493 to 0.491 ms per 128 forecasts.
+
 ## Shared template across Node workers
 
 `./bm --case template_pool_1 --seed 42` and `./bm --case template_pool_12 --seed 42`

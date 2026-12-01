@@ -2,15 +2,18 @@ const std = @import("std");
 const text = @import("source.zig");
 const tokens = @import("tokens.zig");
 const short_float = @import("short-float.zig");
+const wide_float = @import("wide-float.zig");
 
-pub const Kind = enum(u8) { int = 1, float = 2, u32 = 3, f32 = 4, b16 = 5, bf16 = 6 };
-pub const Value = union(enum) { int: i64, float: f64, short: u16 };
+pub const Kind = enum(u8) { int = 1, float = 2, u32 = 3, f32 = 4, b16 = 5, bf16 = 6, b80 = 7, b128 = 8 };
+pub const Value = union(enum) { int: i64, float: f64, short: u16, wide: u64 };
 
 pub const FloatPrecision = enum(u3) {
     f64,
     f32,
     b16,
     bf16,
+    b80,
+    b128,
     _,
 
     pub fn short(self: FloatPrecision) ?short_float.Format {
@@ -20,9 +23,17 @@ pub const FloatPrecision = enum(u3) {
             else => null,
         };
     }
+
+    pub fn wide(self: FloatPrecision) ?wide_float.Format {
+        return switch (self) {
+            .b80 => .b80,
+            .b128 => .b128,
+            else => null,
+        };
+    }
 };
 
-const Named = enum { i64, u32, f64, f32, b16, bf16 };
+const Named = enum { i64, u32, f64, f32, b16, bf16, b80, b128 };
 pub const directive = "stacktypes";
 
 pub const Types = packed struct(u8) {
@@ -40,6 +51,8 @@ pub const Types = packed struct(u8) {
             .f32 => .f32,
             .b16 => .b16,
             .bf16 => .bf16,
+            .b80 => .b80,
+            .b128 => .b128,
             else => unreachable,
         };
     }
@@ -62,7 +75,7 @@ pub const Types = packed struct(u8) {
     }
 
     pub fn valid(self: Types) bool {
-        return self.reserved == 0 and @backingInt(self.precision) <= @backingInt(FloatPrecision.bf16);
+        return self.reserved == 0 and @backingInt(self.precision) <= @backingInt(FloatPrecision.b128);
     }
 };
 
@@ -84,7 +97,7 @@ pub fn read(lexer: *text.Lexer) error{Syntax}!?Types {
                 seen_int = true;
                 types.unsigned_int = kind == .u32;
             },
-            .f64, .f32, .b16, .bf16 => {
+            .f64, .f32, .b16, .bf16, .b80, .b128 => {
                 if (seen_float) return error.Syntax;
                 seen_float = true;
                 types.precision = switch (kind) {
@@ -92,6 +105,8 @@ pub fn read(lexer: *text.Lexer) error{Syntax}!?Types {
                     .f32 => .f32,
                     .b16 => .b16,
                     .bf16 => .bf16,
+                    .b80 => .b80,
+                    .b128 => .b128,
                     else => unreachable,
                 };
             },

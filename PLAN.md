@@ -8,12 +8,11 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 - [x] Add `stacktypes` with fixed `i64` or `u32` and `f64` or `f32` stacks, including typed CLI, raw ABI and worker templates (context: docs/batch-runtime.md#program-stack-types; done 2026-12-01 12:27 EST).
 - [x] Make binary64 `atan2` report uncertified rounding without trapping and let batch callers set the handling policy in the prelude (context: docs/scalar-contract.md#binary64-atan2; done 2026-12-01 12:37 EST).
 - [x] Implement exact `b16` and `bf16` stack types, bit patterns, arithmetic, CLI and worker templates (context: docs/batch-runtime.md#program-stack-types; done 2026-12-01 13:10 EST).
-- [ ] Implement exact `b80` and `b128` stack types and expose each available `sincos` kernel as a two-result word at its declared precision (context: docs/batch-runtime.md#program-stack-types).
+- [x] Implement exact `b80` and `b128` stacks and precision-aware `sincos` dispatch for available kernels (context: docs/batch-runtime.md#program-stack-types; done 2026-12-01 13:25 EST).
 - [x] Implement checked widened-intermediate `*/` and `*/mod` and verify fixed-point results for all four integer rounding modes (context: docs/batch-runtime.md#widened-integer-intermediates; done 2026-12-01 13:02 EST).
 - [x] Measure compiler pairing of independent float expressions on Linux amd64 and Apple Silicon. Retain generic pairing and the short path, which ran the calibration pipeline 1.92× and 2.16× as fast as the scalar interpreter respectively (context: docs/boundary-benchmark.md#automatic-simd-pairing; done 2026-11-30 23:20 EST; commit 56d2f8c).
 - [x] Benchmark threaded 3D rotation and point-cloud registration with multiple typed results per object. Twelve workers finished 256 objects in 2.066 ms versus 4.492 ms for native JS (context: docs/boundary-benchmark.md#3d-point-cloud-registration; done 2026-11-30 22:53 EST; commit 56b2629).
 - [x] Emit ordered i64 and f64 values, require empty stacks, and verify the new raw ABI, CLI and worker result arrays (context: docs/batch-runtime.md#emitting-results; done 2026-11-30 22:38 EST; commit 8dea4ba).
-- [x] Package the bounded program CLI with quoted positional placeholders, structured output and packaged contract tests (context: README.md; done 2026-11-30 21:51 EST; commit f32bd6f).
 
 ## CORE-MATH coverage in priority order
 

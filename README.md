@@ -106,7 +106,8 @@ bitwise operations, checked shifts and powers, and bounded loops.
 
 Programs default to `i64` integers and `f64` floats. Put `u32 f32 stacktypes`
 at the beginning to use checked unsigned integers and binary32 arithmetic.
-You can set either stack on its own. [Stack type reference](docs/batch-runtime.md#program-stack-types).
+You can set either stack on its own. The float stack also supports `b16`, `bf16`,
+`b80`, and `b128` with exact bit-pattern arguments and results. [Stack type reference](docs/batch-runtime.md#program-stack-types).
 
 Use `.` to emit an integer result and `f.` to emit a float. A program can emit
 up to 65,536 values and must finish with both stacks empty. The CLI prints

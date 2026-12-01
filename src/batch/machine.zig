@@ -8,6 +8,8 @@ const scaled = @import("scaled.zig");
 const kernels = @import("kernels.zig");
 const storage = @import("storage.zig");
 const short_float = @import("short-float.zig");
+const wide_float = @import("wide-float.zig");
+const wide_arithmetic = @import("wide-arithmetic.zig");
 
 pub fn Machine(comptime Int: type, comptime Float: type) type {
     return struct {
@@ -15,6 +17,7 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
         const IntBits = @Int(.unsigned, @bitSizeOf(Int));
         const FloatBits = @Int(.unsigned, @bitSizeOf(Float));
         const Number = if (Float == u16) f64 else Float;
+        const is_wide = Float == f80 or Float == f128;
         data: []const f64,
         matrices: *storage.Matrices,
         results: *storage.Results,
@@ -38,11 +41,12 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
             return true;
         }
 
-        pub fn push(self: *Self, value: p.Value) p.Status {
+        pub fn push(self: *Self, value: p.Value, high: u64) p.Status {
             return switch (value) {
                 .int => |n| self.pushInt(@intCast(n)),
-                .float => |n| if (Float == u16) .arg_type else self.pushFloat(@floatCast(n)),
+                .float => |n| if (Float == u16 or is_wide) .arg_type else self.pushFloat(@floatCast(n)),
                 .short => |n| if (Float == u16) self.pushFloat(n) else .arg_type,
+                .wide => |low| if (is_wide) self.pushFloat(@bitCast(@as(FloatBits, @truncate(wide_float.combine(low, high))))) else .arg_type,
             };
         }
 
@@ -75,7 +79,13 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
 
         inline fn floatKind(self: *const Self) p.Kind {
             if (Float == u16) return if (self.short_format == .b16) .b16 else .bf16;
-            return if (Float == f32) .f32 else .float;
+            return switch (Float) {
+                f32 => .f32,
+                f64 => .float,
+                f80 => .b80,
+                f128 => .b128,
+                else => unreachable,
+            };
         }
 
         pub fn word(self: *Self, op: p.Word) p.Status {
@@ -88,7 +98,9 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                 .@"f." => {
                     if (self.nf == 0) return .underflow;
                     self.nf -= 1;
-                    return self.results.emit(self.floatKind(), @as(FloatBits, @bitCast(self.floats[self.nf])));
+                    const bits: FloatBits = @bitCast(self.floats[self.nf]);
+                    if (is_wide) return self.results.emitWide(self.floatKind(), bits);
+                    return self.results.emit(self.floatKind(), bits);
                 },
                 .add, .sub, .mul => {
                     if (self.ni < 2) return .underflow;
@@ -172,8 +184,8 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     target.* = self.fromNumber(switch (op) {
                         .fadd => a + b,
                         .fsub => a - b,
-                        .fmul => a * b,
-                        .fdiv => a / b,
+                        .fmul => if (is_wide) wide_arithmetic.multiply(a, b) else a * b,
+                        .fdiv => if (is_wide) wide_arithmetic.divide(a, b) else a / b,
                         else => unreachable,
                     });
                 },
@@ -191,13 +203,15 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     y.* = result;
                 },
                 .sin, .cos, .acos, .asin, .atan, .sin32, .cos32, .exp32, .log32 => {
-                    if (Float == u16 and op != .sin32 and op != .cos32 and op != .exp32 and op != .log32) return .arg_type;
+                    if ((Float == u16 or is_wide) and op != .sin32 and op != .cos32 and op != .exp32 and op != .log32) return .arg_type;
                     if (self.nf == 0) return .underflow;
                     const top = &self.floats[self.nf - 1];
-                    top.* = self.fromNumber(kernels.unary(Number, op, self.toNumber(top.*)));
+                    const value = self.toNumber(top.*);
+                    const result = if (is_wide) @as(Number, kernels.unary(f32, op, @floatCast(value))) else kernels.unary(Number, op, value);
+                    top.* = self.fromNumber(result);
                 },
                 .sincos => {
-                    if (Float == u16) return .arg_type;
+                    if (Float == u16 or is_wide) return .arg_type;
                     if (self.nf == 0) return .underflow;
                     if (self.nf == p.max_stack) return .overflow;
                     const cosine = &self.floats[self.nf - 1];
@@ -222,6 +236,10 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                 .to_int, .to_int_floor, .to_int_ceil, .to_int_nearest_even => {
                     if (self.nf == 0) return .underflow;
                     self.nf -= 1;
+                    if (is_wide) {
+                        const value = rounding.wideInt(Int, self.floats[self.nf], op) orelse return .conversion;
+                        return self.pushInt(value);
+                    }
                     const n: f64 = self.toNumber(self.floats[self.nf]);
                     if (!(n >= -0x1p63 and n < 0x1p63)) return .conversion;
                     const value: i64 = switch (op) {
@@ -345,6 +363,7 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
         }
 
         fn uniform(self: *const Self, x: u64) Number {
+            if (is_wide) return @as(Number, @floatFromInt(x)) * 0x1p-64;
             if (Float == u16) return switch (self.short_format) {
                 .b16 => @as(f64, @floatFromInt(x >> 53)) * 0x1p-11,
                 .bf16 => @as(f64, @floatFromInt(x >> 56)) * 0x1p-8,

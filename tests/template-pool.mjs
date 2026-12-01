@@ -108,6 +108,17 @@ try {
 } finally {
   await halfPool.close();
 }
+const widePool = await TemplatePool.create(simd.module, 'b128 stacktypes $0 1.0 fsub f. $0 f.', ['b128'], {workers:2});
+try {
+  const value = bits => ({kind:'b128', bits});
+  const one = 0x3fffn << 112n;
+  const epsilon = 0x3f8fn << 112n;
+  const jobs = [{args:[value(one + 1n)]}, {args:[value(one + 2n)]}];
+  assert.deepEqual((await widePool.run(jobs)).map(result => result.values),
+    [[value(epsilon),value(one + 1n)], [value(epsilon + (1n << 112n)),value(one + 2n)]]);
+} finally {
+  await widePool.close();
+}
 const typedPool = await TemplatePool.create(simd.module, 'u32 f32 stacktypes $0 1 + . $1 1.0 fadd f.',
   ['u32', 'f32'], {workers:2});
 try {

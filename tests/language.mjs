@@ -9,7 +9,7 @@ const wasm = new WebAssembly.Instance(module, {}).exports;
 const wat = fs.readFileSync(`${product}/share/core-math/module.wat`, 'utf8');
 assert(!wat.includes('relaxed_'));
 assert.equal(wat.includes('f64x2.mul'), simd === 'simd', 'verify actual standard SIMD lowering');
-assert.equal(wasm.memory.buffer.byteLength, 33 * 65536);
+assert.equal(wasm.memory.buffer.byteLength, 48 * 65536);
 assert.throws(() => wasm.memory.grow(1), RangeError);
 
 const batch = new Batch(module);
@@ -247,6 +247,51 @@ for (const kind of ['b16','bf16']) {
   batch.release(workerHandle);
   batch.release(handle);
 }
+
+const one80 = 0x3fff8000000000000000n;
+const one128 = 0x3fffn << 112n;
+const ulp80 = 0x3fc08000000000000000n;
+const ulp128 = 0x3f8fn << 112n;
+assert.deepEqual(run('b80 stacktypes 1.0000000000000000001 f. 9223372036854775807.5 to_int .'),
+  [bits('b80', one80 + 1n), 9223372036854775807n]);
+assert.deepEqual(run('b128 stacktypes 1.0000000000000000000000000000000002 f. 9223372036854775807.875 to_int .'),
+  [bits('b128', one128 + 1n), 9223372036854775807n]);
+run('nearest_even integer_rounding b80 stacktypes 9223372036854775807.5 to_int .', [], {}, 'conversion');
+run('ceil integer_rounding b128 stacktypes 9223372036854775807.125 to_int .', [], {}, 'conversion');
+assert.deepEqual(run('nearest_even integer_rounding b128 stacktypes -1.5 to_int . -2.5 to_int .'), [-2n,-2n]);
+assert.deepEqual(run('b80 stacktypes 0x80000000000000000001 0x00007fffffffffffffff fdiv f. ' +
+  '0x80000000000000000001 0x3ffeffffffffffffffff fmul f.'),
+  [bits('b80',0xbfc08000000000000001n), bits('b80',0x80000000000000000001n)]);
+assert.deepEqual(run('b128 stacktypes 0xf2ecffffffffffffffffffffffffffff 0x15e0ffffffffffffffffffffffffffff fmul f. ' +
+  '0x8000562e42fda9282ae1bcbfe9311557 0xbffdd61c8e416a9ad62c05e1306ba461 fdiv f.'),
+  [bits('b128',0xc8cefffffffffffffffffffffffffffen), bits('b128',0x0000bbb82920b1bbd6bb2c2f32463bc1n)]);
+for (const [kind, one, ulp] of [['b80', one80, ulp80], ['b128', one128, ulp128]]) {
+  const handle = batch.compile(`${kind} stacktypes $0 $1 fadd f. $0 1.0 fsub f.`, [kind,kind]);
+  const installedWide = batch.installTemplate(batch.exportTemplate(handle));
+  batch.bind(installedWide, [bits(kind, one + 1n),bits(kind, ulp)]);
+  assert.deepEqual(batch.run(), [bits(kind,one + 2n),bits(kind,ulp)]);
+  batch.release(installedWide);
+  batch.release(handle);
+  const identity = batch.compile(`${kind} stacktypes $0 fdup f. f.`, [kind]);
+  const nan = kind === 'b80' ? 0x7fffc000000000001235n : 0x7fff8000000000000000000000001235n;
+  for (const word of [1n, 1n << BigInt(kind === 'b80' ? 79 : 127), nan]) {
+    const argument = bits(kind, word);
+    batch.bind(identity,[argument]);
+    assert.deepEqual(batch.run(),[argument,argument]);
+  }
+  if (kind === 'b80') assert.throws(() => batch.bind(identity,[bits(kind,1n << 63n)]), err('arg_type'));
+  batch.release(identity);
+}
+assert.throws(() => batch.compile('b80 stacktypes 0x00008000000000000000 f.'), err('syntax'));
+const longWide = batch.compile('b128 stacktypes ' + '1.0 '.repeat(4096));
+const largestTemplate = batch.exportTemplate(longWide);
+assert.equal(largestTemplate.length, 8 + 17 * 4096);
+const installedLarge = batch.installTemplate(largestTemplate);
+batch.bind(installedLarge);
+assert.throws(() => batch.run(), err('overflow'));
+assert.throws(() => batch.installTemplate(largestTemplate.subarray(0,-1)), err('invalid_template'));
+batch.release(installedLarge);
+batch.release(longWide);
 
 for (const [source, status] of [
   ['', 'syntax'], ['end', 'syntax'], ['1 repeat', 'syntax'], ['blah', 'syntax'],

@@ -16,7 +16,10 @@ export class BatchError extends Error {
 
 const encoder = new TextEncoder();
 const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
-const cellTags = Object.freeze({i64:1, f64:2, u32:3, f32:4, b16:5, bf16:6});
+const cellTags = Object.freeze({i64:1, f64:2, u32:3, f32:4, b16:5, bf16:6, b80:7, b128:8});
+const floatBitWidths = Object.freeze({b16:16, bf16:16, b80:80, b128:128});
+const encodedTypes = ['b16', 'bf16', 'b80', 'b128'];
+const maxTemplateBytes = 8 + 64 + 4096 * 17;
 
 function check(status) {
   if (status !== 0) throw new BatchError(status);
@@ -25,9 +28,9 @@ function check(status) {
 function kindOf(value) {
   if (typeof value === 'number') return 2;
   if (typeof value === 'bigint' && BigInt.asIntN(64, value) === value) return 1;
-  if (value && typeof value === 'object' && (value.kind === 'b16' || value.kind === 'bf16') &&
-      typeof value.bits === 'bigint' && BigInt.asUintN(16, value.bits) === value.bits) return cellTags[value.kind];
-  throw new TypeError('expected a signed 64-bit bigint, binary64 number, or typed 16-bit float bits');
+  if (value && typeof value === 'object' && Object.hasOwn(floatBitWidths, value.kind) &&
+      typeof value.bits === 'bigint' && BigInt.asUintN(floatBitWidths[value.kind], value.bits) === value.bits) return cellTags[value.kind];
+  throw new TypeError('expected a signed 64-bit bigint, number, or typed float bits');
 }
 
 function u64(value) {
@@ -49,7 +52,7 @@ export class Batch {
     this.#wasm = new WebAssembly.Instance(module, {}).exports;
     this.#view = new DataView(this.#wasm.memory.buffer);
     this.#bytes = new Uint8Array(this.#view.buffer);
-    this.#offsets = Array.from({length: 7}, (_, i) => this.#wasm.batch_buffer(i));
+    this.#offsets = Array.from({length: 9}, (_, i) => this.#wasm.batch_buffer(i));
     if (littleEndian) {
       this.#data = new Float64Array(this.#view.buffer, this.#offsets[3], 8192);
       this.#matrix = new Float64Array(this.#view.buffer, this.#offsets[5], 4096);
@@ -93,7 +96,7 @@ export class Batch {
 
   installTemplate(bytes) {
     if (!(bytes instanceof Uint8Array)) throw new TypeError('expected a Uint8Array template');
-    if (bytes.length > 65536) throw new BatchError(1);
+    if (bytes.length > maxTemplateBytes) throw new BatchError(1);
     const offset = this.#offsets[0];
     this.#bytes.set(bytes, offset);
     const handle = this.#wasm.batch_install_template(bytes.length);
@@ -114,12 +117,15 @@ export class Batch {
       } else if (schema[i] === 4 && kind === 2) kind = 4;
       this.#bytes[this.#offsets[1] + i] = kind;
       const at = this.#offsets[2] + 8 * i;
-      if (kind === 1 || kind === 3) this.#view.setBigInt64(at, value, true);
+      if (kind === 2) this.#view.setFloat64(at, value, true);
+      else if (kind === 1 || kind === 3) this.#view.setBigInt64(at, value, true);
       else if (kind === 4) {
         this.#view.setFloat32(at, value, true);
         this.#view.setUint32(at + 4, 0, true);
-      } else if (kind >= 5) this.#view.setBigUint64(at, value.bits, true);
-      else this.#view.setFloat64(at, value, true);
+      } else {
+        this.#view.setBigUint64(at, value.bits, true);
+        if (kind >= 7) this.#view.setBigUint64(this.#offsets[7] + 8 * i, value.bits >> 64n, true);
+      }
     }
     check(this.#wasm.batch_bind(handle, args.length));
   }
@@ -153,10 +159,14 @@ export class Batch {
     for (let i = 0; i < count; ++i) {
       const at = this.#offsets[6] + 16 * i;
       const kind = this.#bytes[at + 8];
-      values[i] = kind === 1 || kind === 3 ? this.#view.getBigInt64(at, true)
-        : kind === 4 ? this.#view.getFloat32(at, true)
-        : kind === 2 ? this.#view.getFloat64(at, true)
-        : {kind:kind === 5 ? 'b16' : 'bf16', bits:this.#view.getBigUint64(at, true)};
+      if (kind === 2) values[i] = this.#view.getFloat64(at, true);
+      else if (kind === 1 || kind === 3) values[i] = this.#view.getBigInt64(at, true);
+      else if (kind === 4) values[i] = this.#view.getFloat32(at, true);
+      else {
+        const low = this.#view.getBigUint64(at, true);
+        const high = kind >= 7 ? this.#view.getBigUint64(this.#offsets[8] + 8 * i, true) : 0n;
+        values[i] = {kind:encodedTypes[kind - 5], bits:low | (high << 64n)};
+      }
     }
     return values;
   }

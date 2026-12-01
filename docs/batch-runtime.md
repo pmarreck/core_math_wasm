@@ -127,7 +127,8 @@ and parameter schema, so a worker can run them with its own arguments.
 Each `$0` through `$63` reads one position from the schema passed to `compile`
 or `TemplatePool.create` and pushes it on that type's stack. Supply integer
 arguments as JavaScript `bigint`s and f32/f64 arguments as JavaScript `number`s.
-For b16 and bf16, supply `{kind, bits}` with `bits` as a 16-bit `bigint`.
+For b16, bf16, b80, and b128, supply `{kind, bits}` with the encoded bits as
+an unsigned `bigint`.
 Every binding must match the schema's arity and selected types, including
 positions the program never reads. Each run starts and must finish with both
 stacks empty. A leftover value on either stack returns `final_shape`.
@@ -263,31 +264,39 @@ paired upstream kernel for `f64` and the individual upstream sine and cosine
 kernels for `f32`. `atan2` currently requires `f64` and returns `arg_type`
 in other formats.
 
-Use `b16 stacktypes` for IEEE binary16 or `bf16 stacktypes` for bfloat16.
-The stack stores the exact encoding. Arithmetic rounds to the selected
-format after each operation. Decimal literals round directly to the selected
-type. Four-digit hexadecimal literals like `0x8000` enter the 16-bit encoding
-directly, including signed zeros, infinities, and NaN payloads. The CLI uses
-that hexadecimal form for b16 and bf16 positional arguments and emitted
-results. JavaScript and worker calls use objects such as
-`{kind: 'b16', bits: 0x3c00n}` for both arguments and results. The other
-numeric types retain their JavaScript number or bigint interface.
+Use `b16` for IEEE binary16, `bf16` for bfloat16, `b80` for extended
+binary80, or `b128` for IEEE binary128. The stack stores the exact encoding.
+Arithmetic rounds to the selected format after each operation. Decimal
+literals round directly to the selected type. Hexadecimal literals enter the
+bit pattern directly, including signed zeros, infinities, and NaN payloads.
+Use four hex digits for b16 and bf16, 20 for b80, and 32 for b128. Binary80
+accepts canonical encodings, with its explicit integer bit matching the
+exponent class. The CLI uses the hexadecimal form for these types' positional
+arguments and emitted results. JavaScript and worker calls use objects such
+as `{kind: 'b16', bits: 0x3c00n}` for both arguments and results.
 
 ```sh
 ./bin/linux-amd64/core-math-wasm --json 'b16 stacktypes {0} 3.0 fdiv f. 0x8000 f.' 0x3c00
 # {"values":[{"kind":"b16","value":"0x3555"},{"kind":"b16","value":"0x8000"}],"output":[]}
+./bin/linux-amd64/core-math-wasm 'b128 stacktypes {0} 1.0 fsub f.' 0x3fff0000000000000000000000000001
+# 0x3f8f0000000000000000000000000000
 ```
 
-All 65,536 bit patterns for each format round-tripped through packaged Wasm.
+All 65,536 bit patterns for each 16-bit format round-tripped through packaged Wasm.
 We also checked 32,768 arithmetic results per format against independent
 packing routines, alongside decimal rounding and worker tests in `./test`.
 
 Uniform draws use 11 bits in b16 and 8 bits in bf16. The associated curves
 combine those draws in binary64 before rounding the result to the stack type.
+Binary80 and binary128 uniform draws use all 64 random bits. Their curves use
+the selected precision. Both extended formats use software arithmetic in Wasm.
+The runtime rounds wide products and quotients from exact significands.
+This avoids precision errors observed in the pinned compiler's Wasm helpers.
+The packaged runtime matched MPFR on 19,008 arithmetic cases per wide format,
+including subnormals, overflow, signed zeros, infinities, and NaNs.
 The `32`-suffixed words use their named binary32 kernels. The precision-selected
-trig words, including `sincos`, return `arg_type` for b16 and bf16 until kernels
-at those precisions are available. The planned float types are `b80` (extended
-binary80) and `b128` (IEEE binary128). Other integer types remain open.
+trig words, including `sincos`, return `arg_type` for b16, bf16, b80, and b128
+until kernels at those precisions are available. Other integer types remain open.
 
 ### `atan2` failure policy
 
@@ -440,7 +449,7 @@ Existing programs using `integer_rounding MODE` remain accepted.
 | Emitted i64 and f64 values | 0–65,536 combined per execution |
 | Work budget | 1,000,000 units per execution |
 | Matrix input and output | 8,192 input and 4,096 output f64 values |
-| Wasm linear memory | Fixed 33 pages (2,112 KiB) per batch instance |
+| Wasm linear memory | Fixed 48 pages (3 MiB) per batch instance |
 
 Stack capacity is fixed in the shipped Wasm. Changing it requires changing
 `max_stack` in [the guest limits](../src/batch/program.zig) and rebuilding
@@ -552,18 +561,22 @@ outputs with one uninterrupted run, including jobs that use both generators.
 ## Raw Wasm ABI
 
 `batch_buffer(i)` returns a byte offset in the exported fixed memory.
-Regions 0 through 6 contain source bytes (65536), schema or argument kind
+Regions 0 through 6 contain source or template bytes (69704), schema or argument kind
 bytes (64), little-endian argument payloads (64 × u64), input data
 (8192 × f64), seed bytes (32), matrix output (4096 × f64), and emitted results
 (65536 × 16 bytes), respectively.
-Kind 1 is i64, 2 is f64, 3 is u32, 4 is f32, 5 is b16, and 6 is bf16.
+Regions 7 and 8 contain the high u64 words of wide arguments and wide results
+at the same indices as their low words. Each region is little-endian.
+Kind 1 is i64, 2 is f64, 3 is u32, 4 is f32, 5 is b16, 6 is bf16, 7 is b80,
+and 8 is b128.
 Kinds 3 through 6 store their bits at the low end of the payload and require
 the unused high bits to be zero. Use only designated staging ranges.
 The raw memory export is for a cooperating host. Treat the compiled program
 source, argument values and dimensions as untrusted at the guest boundary.
 
-`batch_compile(sourceBytes, argc)` returns a nonzero instance-local handle or
-zero. Read `batch_status()` on failure. `batch_export_template(handle)` writes
+`batch_compile(sourceBytes, argc)` accepts up to 65536 source bytes and returns
+a nonzero instance-local handle or zero. Read `batch_status()` on failure.
+`batch_export_template(handle)` writes
 compiled bytes to region 0 and returns the length. `batch_install_template(len)`
 validates that bytecode in region 0 and returns a fresh local handle. Both
 return zero on error. `batch_bind(handle, argc)` copies the
@@ -571,8 +584,9 @@ kind-checked payloads. `batch_run(dataElements, seedBits, streamBits, seedBytes)
 executes the active binding. Seed length is either zero or 32. Run and bind
 invalidate previous outputs. After a successful run, `batch_result_count()`
 gives the number of valid records in region 6. Each record begins with a
-little-endian u64 payload carrying the selected type's bit pattern. A
-little-endian u64 kind follows at byte offset 8. Read `batch_output_count()`
+little-endian u64 payload. For kinds 7 and 8 it carries bits 0–63, with the
+remaining bits in region 8. A little-endian u64 kind follows at byte offset 8.
+Read `batch_output_count()`
 for the number of valid matrix elements in region 5. On failure both counts
 are zero.
 `batch_release(handle)` invalidates that handle and its binding, if active.

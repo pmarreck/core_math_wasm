@@ -4,7 +4,7 @@ const builtin = @import("builtin");
 const text = @import("source.zig");
 const flow = @import("flow.zig");
 const stacks = @import("stack-types.zig");
-const short_float = @import("short-float.zig");
+const literals = @import("literals.zig");
 
 pub const packing = @import("options").packing;
 pub const pack_expressions = packing != .none and builtin.cpu.arch == .wasm32 and
@@ -176,6 +176,7 @@ pub const Instruction = union(enum) {
     short: u16,
     param: u8,
     control: flow.Operation,
+    wide: u64,
 };
 
 pub const Pairing = packed struct(u8) {
@@ -189,6 +190,7 @@ comptime {
 
 pub const Program = struct {
     instructions: [max_instructions]Instruction = undefined,
+    literal_high: [max_instructions]u64 = undefined,
     kinds: [max_params]Kind = undefined,
     count: u16 = 0,
     arity: u8 = 0,
@@ -322,6 +324,7 @@ const Compiler = struct {
         var size: u16 = 0;
         var structure: flow.Linker = .{};
         var single: ?text.Range = null;
+        var high: u64 = undefined;
         while (body.next() catch return .syntax) |token| {
             if (self.dictionary.find(self.input, token)) |entry| {
                 if (entry.instructions == text.Definition.pending) return .syntax;
@@ -330,7 +333,7 @@ const Compiler = struct {
                 size = @min(max_instructions + 1, size + entry.instructions);
                 continue;
             }
-            _ = self.decodeValue(token, true) catch |err| {
+            _ = self.decodeValue(token, &high, true) catch |err| {
                 if (err == error.Arity) return .arity;
                 const word = flowWord(token, true) orelse return .syntax;
                 _ = structure.link(null, 0, structure.sourceWord(word, 0)) catch |problem| return compileStatus(problem);
@@ -384,7 +387,7 @@ const Compiler = struct {
     fn append(self: *Compiler, token: []const u8, scope: usize, comptime allow_aliases: bool) Status {
         const count = self.program.count;
         if (count == max_instructions) return .instruction_limit;
-        var instruction = self.decodeValue(token, allow_aliases) catch |err| blk: {
+        var instruction = self.decodeValue(token, &self.program.literal_high[count], allow_aliases) catch |err| blk: {
             if (err == error.Arity) return .arity;
             const word = flowWord(token, allow_aliases) orelse return .syntax;
             const operation = self.linker.link(&self.program.instructions, count, self.linker.sourceWord(word, scope)) catch |problem| return compileStatus(problem);
@@ -396,9 +399,9 @@ const Compiler = struct {
         return .ok;
     }
 
-    inline fn decodeValue(self: *const Compiler, token: []const u8, comptime allow_aliases: bool) error{ Syntax, Arity }!Instruction {
+    inline fn decodeValue(self: *const Compiler, token: []const u8, high: *u64, comptime allow_aliases: bool) error{ Syntax, Arity }!Instruction {
         if (token[0] == '$') {
-            const index = decimal(u8, token[1..]) orelse return error.Syntax;
+            const index = literals.decimal(u8, token[1..]) orelse return error.Syntax;
             if (index >= self.program.arity) return error.Arity;
             return .{ .param = index };
         }
@@ -407,34 +410,9 @@ const Compiler = struct {
             return .{ .word = self.rounding.resolve(word) };
         }
         if (booleanLiteral(token, allow_aliases)) |value| return .{ .int = if (value == 0) 0 else self.program.types.trueValue() };
-        return parseLiteral(token, self.program.types);
+        return literals.parse(token, self.program.types, high);
     }
 };
-
-noinline fn parseLiteral(token: []const u8, types: StackTypes) error{Syntax}!Instruction {
-    if (token.len > 64) return error.Syntax;
-    const digits = if (token[0] == '-' or token[0] == '+') token[1..] else token;
-    if (decimal(u64, digits) != null) {
-        const value = std.fmt.parseInt(i64, token, 10) catch return error.Syntax;
-        if (!types.containsInt(value)) return error.Syntax;
-        return .{ .int = value };
-    }
-    if (types.precision.short()) |format| {
-        if (token.len == 6 and token[0] == '0' and (token[1] == 'x' or token[1] == 'X')) {
-            for (token[2..]) |char| if (!std.ascii.isHex(char)) return error.Syntax;
-            return .{ .short = std.fmt.parseInt(u16, token[2..], 16) catch return error.Syntax };
-        }
-        if (!decimalFloat(token)) return error.Syntax;
-        return .{ .short = short_float.parseDecimal(format, token) catch return error.Syntax };
-    }
-    if (!decimalFloat(token)) return error.Syntax;
-    const value: f64 = if (types.precision == .f32)
-        std.fmt.parseFloat(f32, token) catch return error.Syntax
-    else
-        std.fmt.parseFloat(f64, token) catch return error.Syntax;
-    if (!std.math.isFinite(value)) return error.Syntax;
-    return .{ .float = value };
-}
 
 fn compileStatus(err: error{ Syntax, Nesting }) Status {
     return switch (err) {
@@ -468,8 +446,8 @@ fn optimizeBoolean(word: Word, previous: []const Instruction, true_value: i64) W
             // A comparison or a checked logical operation leaves a canonical
             // flag after a successful run. The next dup supplies it twice.
             const duplicated = second == .word and second.word == .dup and canonical(first, true_value);
-            const literals = first == .int and canonical(first, true_value) and second == .int and canonical(second, true_value);
-            if (duplicated or literals) return switch (word) {
+            const constants = first == .int and canonical(first, true_value) and second == .int and canonical(second, true_value);
+            if (duplicated or constants) return switch (word) {
                 .@"and" => .band,
                 .@"or" => .bor,
                 .xor => .bxor,
@@ -515,21 +493,4 @@ inline fn wordFor(token: []const u8, comptime allow_aliases: bool) ?Word {
         .{ "^^", .xor },
     });
     return aliases.get(token);
-}
-
-fn decimal(comptime T: type, digits: []const u8) ?T {
-    if (digits.len == 0) return null;
-    for (digits) |ch| if (ch < '0' or ch > '9') return null;
-    return std.fmt.parseInt(T, digits, 10) catch null;
-}
-
-fn decimalFloat(token: []const u8) bool {
-    // parseFloat checks the grammar. Exclude hex, separators, and special values.
-    var has_marker = false;
-    for (token) |ch| switch (ch) {
-        '0'...'9', '+', '-' => {},
-        '.', 'e', 'E' => has_marker = true,
-        else => return false,
-    };
-    return has_marker;
 }

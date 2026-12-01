@@ -1,6 +1,7 @@
-export type CellKind = 'i64' | 'u32' | 'f64' | 'f32' | 'b16' | 'bf16';
+export type CellKind = 'i64' | 'u32' | 'f64' | 'f32' | 'b16' | 'bf16' | 'b80' | 'b128';
 export type ShortFloat = {readonly kind: 'b16' | 'bf16'; readonly bits: bigint};
-export type Cell = bigint | number | ShortFloat;
+export type WideFloat = {readonly kind: 'b80' | 'b128'; readonly bits: bigint};
+export type Cell = bigint | number | ShortFloat | WideFloat;
 
 declare const handle: unique symbol;
 export type CompiledProgram = { readonly [handle]: true };
