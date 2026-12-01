@@ -43,6 +43,43 @@ multiply/add nor using relaxed multiply-add satisfies this contract. The
 packaged LLVM IR and Wasm text are retained for inspection; numerical runtime
 checks remain required because lowering alone does not prove correct results.
 
+## Native C compatibility
+
+Native CORE-MATH uses the C floating-point environment to select rounding.
+Standard Wasm has fixed nearest-even arithmetic. Correct rounding in both
+environments can yield different result bits when the C caller selects a
+directed mode. The guest language's integer division and float-to-integer
+conversion have their own separate rules. [CORE-MATH FAQ](https://core-math.gitlabpages.inria.fr/faq.html)
+and [Wasm numerics](https://webassembly.github.io/spec/core/exec/numerics.html#floating-point-operations).
+
+A Linux amd64 probe called `cr_sinf` from the pinned upstream C source with
+`fesetround`, using `-O2 -fno-fast-math -frounding-math -ffp-contract=off`.
+For input `0x30800000` (`2⁻³⁰`), both bounds of a 256-bit MPFR interval round
+to the same result under each C mode. The packaged Wasm result is `0x30800000`.
+
+| Native C rounding mode | Native result bits | MPFR result bits |
+| --- | --- | --- |
+| Nearest, ties to even | `0x30800000` | `0x30800000` |
+| Downward | `0x307fffff` | `0x307fffff` |
+| Upward | `0x30800000` | `0x30800000` |
+| Toward zero | `0x307fffff` | `0x307fffff` |
+
+The proposed exact-compatibility target is a named native reference build.
+Pin the upstream revision, platform, compiler, flags, libc and floating-point
+environment. Accept binary32 operands as raw bits, make the rounding direction
+explicit, and return the result bits from the actual C call. Define exception
+flags and `errno` separately if they become part of the API. A native companion
+can provide those results by calling the reference kernels directly. It needs
+a native build for each supported platform. The existing Wasm benchmarks apply
+to the portable Wasm artifact.
+
+If the exact profile must be self-contained Wasm, qualify nearest-even result
+parity against that reference for every binary32 input in the promised domain
+of each export. Specify NaN handling at the ABI before claiming bitwise parity.
+Directed modes in standalone Wasm would require software rounding and separate
+qualification. The current MPFR suite establishes nearest-even correctness for
+its tested cases.
+
 ## Build and evidence paths
 
 `./build` invokes canonical `nix build`; `./build --safe` selects ReleaseSafe.

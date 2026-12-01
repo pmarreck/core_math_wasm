@@ -106,12 +106,12 @@ const sine = instance.exports.cr_sinf(Math.PI / 4);
 console.log(sine); // 0.7071067690849304
 ```
 
-The contract is round-to-nearest, ties-to-even, with subnormals and signed zero;
-NaN payloads, C exception flags, errno and directed rounding are not promised.
+The Wasm contract uses round-to-nearest, ties-to-even, with subnormals and signed
+zero. The native C rounding environment can produce different result bits.
 The suite compares actual Wasm result bits against independent MPFR results,
-including upstream hard cases and FMA controls. Finite tests do not establish
-exhaustive correctness for every input. The supported builder is Linux amd64;
-Node/V8 and Wasmtime are the initial runtime targets.
+including upstream hard cases and FMA controls. The supported builder is Linux
+amd64, with Node/V8 and Wasmtime as initial runtime targets.
+[Numerical contract and native C comparison](docs/scalar-contract.md#native-c-compatibility)
 
 The batching runtime compiles readable programs into reusable handles with
 typed positional arguments. It has checked i64 and f64 stacks, guest-enforced
