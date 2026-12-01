@@ -61,6 +61,8 @@ success(['1.0 acos f. -0.0 asin f. 1.0 atan f.'], '0\n-0\n0.7853981633974483\n')
 success(['0.0 tan f. 27.0 cbrt f. 16.0 rsqrt f. 3.0 4.0 hypot f.'], '0\n3\n0.25\n5\n');
 success(['0.0 Exp f. 3.0 EXP2 f. 0.0 expm1 f. 1.0 log f. 16.0 log2 f. 1000.0 log10 f. -0.0 log1p f.'], '1\n8\n0\n0\n4\n3\n-0\n');
 success(['f32 stacktypes 0.0 exp f. 3.0 exp2 f. 16.0 log2 f.'], '1\n8\n4\n');
+success(['--json','2.0 10.0 pow f. -2.0 3.0 pow f. -2.0 0.5 pow f.'],
+  {values:[{kind:'f64',value:1024}, {kind:'f64',value:-8}, {kind:'f64',value:'NaN'}],output:[]});
 success(['{0} {1} > ?? {0} :: {1} ;; .', '3', '8'], '8\n');
 success(['5 1 do i 2* . 2 +loop'], '2\n6\n');
 success(['{} 8 expect .', '8'], '8\n');

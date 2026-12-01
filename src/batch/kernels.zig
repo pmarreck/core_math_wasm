@@ -15,6 +15,7 @@ extern fn cr_tan(f64) f64;
 extern fn cr_cbrt(f64) f64;
 extern fn cr_rsqrt(f64) f64;
 extern fn cr_hypot(f64, f64) f64;
+extern fn cr_pow(f64, f64) f64;
 extern fn cr_acosf(f32) f32;
 extern fn cr_asinf(f32) f32;
 extern fn cr_atanf(f32) f32;
@@ -32,6 +33,7 @@ extern fn cr_log1pf(f32) f32;
 
 pub const angle = cr_atan2;
 pub const hypot = cr_hypot;
+pub const pow = cr_pow;
 pub const log32 = cr_logf;
 
 pub inline fn unary(comptime Float: type, op: p.Word, value: Float) Float {

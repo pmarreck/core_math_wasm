@@ -215,6 +215,20 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     const x = &self.floats[self.nf - 1];
                     x.* = kernels.hypot(x.*, self.floats[self.nf]);
                 },
+                .pow => {
+                    if (Float != f64) return .arg_type;
+                    if (self.nf < 2) return .underflow;
+                    self.nf -= 1;
+                    const exponent = self.floats[self.nf];
+                    const base = &self.floats[self.nf - 1];
+                    const result = kernels.pow(base.*, exponent);
+                    if (std.math.isNan(result)) {
+                        @branchHint(.unlikely);
+                        if (std.math.isFinite(base.*) and std.math.isFinite(exponent) and
+                            (base.* >= 0 or @trunc(exponent) == exponent)) return .unresolved_rounding;
+                    }
+                    base.* = result;
+                },
                 .exp, .exp2, .expm1, .log, .log2, .log1p, .log10 => {
                     if (Float == u16 or is_wide or (Float == f32 and op == .log10)) return .arg_type;
                     if (self.nf == 0) return .underflow;

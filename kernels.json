@@ -32,5 +32,6 @@
   {"symbol":"cr_log","source":"src/binary64/log/log.c","headers":["src/binary64/log/dint.h"],"wasmPatch":"src/wasm/log.patch","mpfr":"log","precision":"binary64"},
   {"symbol":"cr_log2","source":"src/binary64/log2/log2.c","mpfr":"log2","precision":"binary64"},
   {"symbol":"cr_log10","source":"src/binary64/log10/log10.c","headers":["src/binary64/log10/dint.h"],"wasmPatch":"src/wasm/log10.patch","mpfr":"log10","precision":"binary64"},
-  {"symbol":"cr_log1p","source":"src/binary64/log1p/log1p.c","mpfr":"log1p","precision":"binary64"}
+  {"symbol":"cr_log1p","source":"src/binary64/log1p/log1p.c","mpfr":"log1p","precision":"binary64"},
+  {"symbol":"cr_pow","source":"src/binary64/pow/pow.c","headers":["src/binary64/pow/pow.h","src/binary64/pow/dint.h","src/binary64/pow/qint.h"],"wasmPatch":"src/wasm/pow.patch","nearestFenv":true,"mpfr":"pow","precision":"binary64","arity":2}
 ]

@@ -33,7 +33,7 @@ entry point or initialization call. Exported scalar functions are:
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
 | `cm_fma64` | f64, f64, f64 | f64 | Zig compiler-rt support primitive |
 
-The `memory` export has a fixed four-page (256 KiB) ceiling. Scalar calls allocate
+The `memory` export has a fixed five-page (320 KiB) ceiling. Scalar calls allocate
 no caller-owned buffers and need no deallocation; internal stack/scratch belongs
 to the instance. Use an instance serially. There are no arbitrary-byte APIs yet.
 JavaScript callers pass numbers; Wasm rounds f32 arguments to binary32 on entry.
@@ -162,7 +162,6 @@ nix run .#check-upstream-binary64 -- cr_hypot cr_rsqrt cr_cbrt cr_tan
 `cr_log1p` export the pinned CORE-MATH algorithms. The Wasm build gives `exp`
 and `exp2` the nearest-even environment described above. The `log` and
 `log10` header patches remove dependencies used by disabled debug output.
-The additional tables bring scalar linear memory to four fixed pages.
 The batch words use the selected f32 or f64 kernel where available. `log10`
 currently takes f64.
 
@@ -173,6 +172,23 @@ sampled cases against the pinned native reference across all six Wasm builds.
 ```sh
 nix run .#check-upstream-binary64 -- \
   cr_exp cr_exp2 cr_expm1 cr_log cr_log2 cr_log10 cr_log1p
+```
+
+## Binary64 power
+
+`cr_pow(base, exponent)` uses the pinned CORE-MATH algorithm and its
+successive rounding checks. The Wasm port uses `f64.nearest` for nearest
+integer rounding and the fixed nearest-even environment for the kernel.
+The last rounding guard returns a quiet NaN in the scalar ABI. The `pow`
+batch word reports `unresolved_rounding` for that outcome when both operands
+are finite and the result lies in the real domain. Domain errors such as a
+negative base with a fractional exponent return NaN as a numerical result.
+All 1,007,668 cases matched MPFR, including the complete pinned hard-case
+file. The guard-control build routes a selected input to the final guard and
+verifies that the same worker can process later jobs.
+
+```sh
+nix run .#check-upstream-binary64 -- cr_pow
 ```
 
 ## Binary64 paired sine and cosine
@@ -365,7 +381,7 @@ nix run .#check-upstream-binary64 -- \
 
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
-each function's input and output counts and whether it is selected. Thirty-four
+each function's input and output counts and whether it is selected. Thirty-five
 declarations are selected in this increment.
 
 | Upstream precision | Declarations | Selected |
@@ -373,7 +389,7 @@ declarations are selected in this increment.
 | binary16 | 43 | 0 |
 | bfloat16 | 43 | 0 |
 | binary32 | 42 | 16 |
-| binary64 | 41 | 18 |
+| binary64 | 41 | 19 |
 | binary80 | 8 | 0 |
 | binary128 | 16 | 0 |
 

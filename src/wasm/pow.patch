@@ -1,0 +1,105 @@
+--- a/upstream/src/binary64/pow/pow.c
++++ b/upstream/src/binary64/pow/pow.c
+@@ -55,8 +55,6 @@
+ */
+
+-#include <stdio.h> // needed in case of rounding-test failure
+ #include <stdint.h>
+-#include <stdlib.h> // for exit
+ #ifdef CORE_MATH_SUPPORT_ERRNO
+ #include <errno.h>
+ #endif
+@@ -1507,6 +1505,9 @@
+ // Correctly rounded power function
+ double cr_pow (double x, double y) {
++#ifdef CORE_MATH_WASM_TEST_POW_GUARD
++  if (x == 2.0 && y == 10.0) goto unresolved;
++#endif
+   double s = 1.0; /* sign of the result */
+   double x0 = x; // original value of x
+
+   f64_u _x = {.f = x};
+@@ -1977,10 +1978,11 @@
+                       in [1, 2) */
+     return (qR.sgn == 0x0) ? 1.0 + 0x1p-100 : 1.0 - 0x1p-100;
+
+-  printf ("Unexpected worst-case found.\n");
+-  printf ("Please report to core-math@inria.fr:\n");
+-  printf ("Worst-case of pow found: x,y=%la,%la\n", x, y);
+-  exit (1);
++#ifdef CORE_MATH_WASM_TEST_POW_GUARD
++unresolved:
++#endif
++  /* Return a quiet NaN when the last interval cannot certify rounding. */
++  return __builtin_nan ("");
+
+ #else
+   return -0.0;
+--- a/upstream/src/binary64/pow/pow.h
++++ b/upstream/src/binary64/pow/pow.h
+@@ -29,8 +29,8 @@
+ #define CR_POW_H
+
+ #include <stdint.h>
+-#include <math.h> // needed for NAN and INFINITY
+-#include <errno.h>
++#define NAN __builtin_nan ("")
++#define INFINITY __builtin_inf ()
+
+ /*
+   Type definition
+@@ -59,7 +59,7 @@
+ /* __builtin_roundeven was introduced in gcc 10:
+    https://gcc.gnu.org/gcc-10/changes.html,
+    and in clang 17 */
+-#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__))
++#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__) || defined(__wasm__))
+ # define roundeven_finite(x) __builtin_roundeven (x)
+ #else
+ /* round x to nearest integer, breaking ties to even */
+--- a/upstream/src/binary64/pow/dint.h
++++ b/upstream/src/binary64/pow/dint.h
+@@ -36,8 +36,6 @@
+ #define DINT_H
+
+ #include <stdint.h>
+-#include <inttypes.h>
+-#include <stdio.h>
+
+ /*
+   Type and structure definitions
+@@ -184,11 +182,6 @@
+   return c1 ? c1 : cmpu (a->hi, b->hi);
+ }
+
+-// Prints a dint64_t value for debugging purposes
+-static inline void print_dint(const dint64_t *a) {
+-  printf("{.hi=0x%"PRIx64", .lo=0x%"PRIx64", .ex=%"PRId64", .sgn=0x%"PRIx64"}\n", a->hi, a->lo, a->ex,
+-         a->sgn);
+-}
+
+ // Add two dint64_t values, with error bounded by 2 ulps (ulp_128)
+ // (more precisely 1 ulp when a and b have same sign, 2 ulps otherwise)
+--- a/upstream/src/binary64/pow/qint.h
++++ b/upstream/src/binary64/pow/qint.h
+@@ -36,8 +36,6 @@
+ #define QINT_H
+
+ #include <stdint.h>
+-#include <stdio.h>
+-#include <inttypes.h>
+
+ /*
+   Type definition
+@@ -878,11 +876,6 @@
+     }
+ }
+
+-// Prints a qint64_t value for debugging purposes
+-static inline void print_qint(const qint64_t *a) {
+-  printf("{.hh=0x%"PRIx64", .hl=0x%"PRIx64", .lh=0x%"PRIx64", .ll=0x%"PRIx64", .ex=%"PRId64", .sgn=0x%"PRIx64"}\n",
+-         a->hh, a->hl, a->lh, a->ll, a->ex, a->sgn);
+-}
+ /*
+   Approximation tables
+ */

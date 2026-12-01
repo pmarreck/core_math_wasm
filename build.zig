@@ -13,7 +13,8 @@ pub fn build(b: *std.Build) void {
     });
     const options = b.addOptions();
     options.addOption(bool, "broken_fma", b.option(bool, "broken-fma", "Unfused test control") orelse false);
-    options.addOption(bool, "uncertified_atan2", b.option(bool, "uncertified-atan2", "Disable atan2 guard refinement for the test control") orelse false);
+    const guard_control = b.option(bool, "rounding-guard-control", "Expose rounding guard outcomes in the test control") orelse false;
+    options.addOption(bool, "uncertified_atan2", guard_control);
     options.addOption(Packing, "packing", b.option(Packing, "packing", "SIMD guest expression packing strategy") orelse .short);
     const root = b.createModule(.{
         .root_source_file = b.path(if (batch) "src/batch-root.zig" else "src/root.zig"),
@@ -41,11 +42,17 @@ pub fn build(b: *std.Build) void {
     const names = b.allocator.alloc([]const u8, parsed.value.len + extras.len) catch @panic("out of memory");
     const c_flags = [_][]const u8{ "-std=c11", "-O2", "-fno-fast-math", "-ffp-contract=off", "-ffunction-sections", "-fdata-sections" };
     const nearest_flags = c_flags ++ [_][]const u8{"-Isrc/wasm/nearest-env"};
+    const pow_guard_flags = nearest_flags ++ [_][]const u8{"-DCORE_MATH_WASM_TEST_POW_GUARD"};
     for (parsed.value, 0..) |kernel, i| {
         names[i] = kernel.symbol;
         root.addCSourceFile(.{
             .file = b.path(b.fmt("upstream/{s}", .{kernel.source})),
-            .flags = if (kernel.nearestFenv) &nearest_flags else &c_flags,
+            .flags = if (guard_control and std.mem.eql(u8, kernel.symbol, "cr_pow"))
+                &pow_guard_flags
+            else if (kernel.nearestFenv)
+                &nearest_flags
+            else
+                &c_flags,
         });
     }
     @memcpy(names[parsed.value.len..], extras);
@@ -54,7 +61,7 @@ pub fn build(b: *std.Build) void {
     lib.entry = .disabled;
     lib.link_gc_sections = true;
     lib.stack_size = 65536;
-    lib.initial_memory = (if (batch) @as(u64, 48) else 4) * 65536;
+    lib.initial_memory = (if (batch) @as(u64, 48) else 5) * 65536;
     lib.max_memory = lib.initial_memory;
     b.installArtifact(lib);
     b.getInstallStep().dependOn(&b.addInstallFile(lib.getEmittedLlvmIr(), "share/core-math/root.ll").step);

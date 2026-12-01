@@ -26,9 +26,10 @@ static int nan64(uint64_t u) { return (u & UINT64_C(0x7fffffffffffffff)) > UINT6
 static int signaling64(uint64_t u) { return nan64(u) && !(u & UINT64_C(0x0008000000000000)); }
 
 static uint64_t certify_binary64(const char *name, unary f, binary g, uint64_t first, uint64_t second) {
-  // IEEE hypot propagates a signaling NaN even alongside infinity. MPFR
-  // only has quiet NaNs, so apply the signaling-input rule before conversion.
-  if (g == mpfr_hypot && (signaling64(first) || signaling64(second))) return UINT64_C(0x7ff8000000000000);
+  // IEEE hypot and pow propagate signaling NaNs in cases where quiet NaNs
+  // can be ignored. MPFR only provides quiet NaNs.
+  if ((g == mpfr_hypot || g == mpfr_pow) && (signaling64(first) || signaling64(second)))
+    return UINT64_C(0x7ff8000000000000);
   // CORE-MATH defines rsqrt(-0) as 1/sqrt(-0). MPFR's reciprocal square-root
   // function returns positive infinity for either zero encoding.
   if (f == mpfr_rec_sqrt && first == UINT64_C(0x8000000000000000)) return UINT64_C(0xfff0000000000000);
@@ -72,24 +73,38 @@ static uint64_t parse_binary64(char *text, char **rest) {
   return bits64(value);
 }
 
+static void pow64_edges(void) {
+  const uint64_t inputs[] = {0,0x8000000000000000,1,0x8000000000000001,
+    0x0010000000000000,0x8010000000000000,0x3ff0000000000000,0xbff0000000000000,
+    0x4000000000000000,0xc000000000000000,0x3fe0000000000000,0xbfe0000000000000,
+    0x7ff0000000000000,0xfff0000000000000,0x7ff8000000000001,0x7ff0000000000001};
+  for (unsigned i = 0; i < sizeof inputs / sizeof *inputs; ++i)
+    for (unsigned j = 0; j < sizeof inputs / sizeof *inputs; ++j)
+      binary64_case("pow", mpfr_pow, inputs[i], inputs[j]);
+}
+
 static int binary64_vectors(const char *name, binary g, const char *path, int full) {
   FILE *source = fopen(path, "r");
   if (!source) { perror(path); return 2; }
   mpfr_inits2(53, a, b, (mpfr_ptr)0);
   mpfr_inits2(256, lo, hi, (mpfr_ptr)0);
+  const int power = g == mpfr_pow;
+  if (power) pow64_edges();
   char line[256];
   size_t cases = 0;
   while (fgets(line, sizeof line, source)) {
     char *start = line, *rest;
     while (isspace((unsigned char)*start)) ++start;
     if (!*start || *start == '#') continue;
+    const size_t index = cases++;
+    if (power && !full && index >= 128 && index % 1021 != 0) continue;
     const uint64_t y = parse_binary64(start, &rest);
     while (isspace((unsigned char)*rest)) ++rest;
     if (*rest != ',') { fputs("Expected comma in binary64 corpus\n", stderr); return 2; }
     const uint64_t x = parse_binary64(rest + 1, &rest);
     while (isspace((unsigned char)*rest)) ++rest;
     if (*rest && *rest != '#') { fputs("Unexpected data after binary64 pair\n", stderr); return 2; }
-    if (full) {
+    if (full && !power) {
       // The pinned checker requests both independent sign mirrors and swap.
       const uint64_t sign = UINT64_C(0x8000000000000000);
       for (int swap = 0; swap < 2; ++swap)
@@ -98,7 +113,6 @@ static int binary64_vectors(const char *name, binary g, const char *path, int fu
             binary64_case(name, g, (swap ? x : y) ^ (sign * first_sign),
                        (swap ? y : x) ^ (sign * second_sign));
     } else binary64_case(name, g, y, x);
-    ++cases;
   }
   if (!cases || ferror(source) || fclose(source)) return 2;
   for (int i = 0; i < 4096; ++i) {
@@ -264,6 +278,8 @@ int main(int argc, char **argv) {
   if (argc == 3 && !strcmp(argv[1], "--full-atan2")) return binary64_vectors("atan2", mpfr_atan2, argv[2], 1);
   if (argc == 3 && !strcmp(argv[1], "--hypot")) return binary64_vectors("hypot", mpfr_hypot, argv[2], 0);
   if (argc == 3 && !strcmp(argv[1], "--full-hypot")) return binary64_vectors("hypot", mpfr_hypot, argv[2], 1);
+  if (argc == 3 && !strcmp(argv[1], "--pow")) return binary64_vectors("pow", mpfr_pow, argv[2], 0);
+  if (argc == 3 && !strcmp(argv[1], "--full-pow")) return binary64_vectors("pow", mpfr_pow, argv[2], 1);
   if (argc == 4 && !strcmp(argv[1], "--unary64")) return unary64_vectors(argv[2], argv[3], 0, 1);
   if ((argc == 4 || argc == 5) && !strcmp(argv[1], "--full-unary64")) {
     if (argc == 5 && strcmp(argv[4], "--mirror")) return 2;
