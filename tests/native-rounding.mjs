@@ -3,7 +3,7 @@ import {spawnSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 
 const [modulePath, nativeReference, oracle, upstream] = process.argv.slice(2);
-const kernels = JSON.parse(readFileSync(new URL('../kernels.json', import.meta.url)));
+const kernels = JSON.parse(readFileSync(new URL('../kernels.json', import.meta.url))).filter(k => k.precision === 'binary32');
 const wasm = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(modulePath)), {}).exports;
 const bits = new DataView(new ArrayBuffer(4));
 

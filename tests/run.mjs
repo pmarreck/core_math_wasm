@@ -1,7 +1,7 @@
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
-const [fast,safe,broken,oracle,upstream,batch,lang,langSafe,langSimd,cli,nativeReference] = process.argv.slice(2);
+const [fast,safe,broken,oracle,upstream,batch,lang,langSafe,langSimd,cli,nativeReference,atan2Vectors] = process.argv.slice(2);
 const start = process.hrtime.bigint();
 const spans = [];
 let failed = false;
@@ -10,6 +10,7 @@ for (const [name,script,args] of [
   ['ReleaseSafe','verify.mjs',[`${safe}/lib/core-math.wasm`,oracle,upstream]],
   ['unfused-control','verify.mjs',[`${broken}/lib/core-math.wasm`,oracle,upstream,'broken']],
   ['scalar-rounding-reference','native-rounding.mjs',[`${fast}/lib/core-math.wasm`,nativeReference,oracle,upstream]],
+  ['binary64-atan2','atan2.mjs',[atan2Vectors,nativeReference,upstream,fast,safe,broken,lang,langSafe,langSimd]],
   ['structure-and-wasmtime','structure.mjs',[fast]],
   ['bounded-batch-fixture','batch.mjs',[`${fast}/lib/core-math.wasm`,batch]],
   ...[lang,langSafe,langSimd].flatMap((product,i) => [

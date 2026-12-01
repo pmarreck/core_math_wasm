@@ -4,14 +4,22 @@
 #include <stdio.h>
 #include <string.h>
 
-#define KERNEL(symbol) extern float symbol(float);
+#define KERNEL32(symbol) extern float symbol(float);
+#define KERNEL64_BINARY(symbol) extern double symbol(double, double);
 #include "kernels.h"
-#undef KERNEL
+#undef KERNEL32
+#undef KERNEL64_BINARY
 
-static const struct { const char *name; float (*call)(float); } kernels[] = {
-#define KERNEL(symbol) {#symbol, symbol},
+static const struct {
+  const char *name;
+  size_t input_size;
+  union { float (*unary32)(float); double (*binary64)(double, double); } call;
+} kernels[] = {
+#define KERNEL32(symbol) {#symbol, 4, {.unary32 = symbol}},
+#define KERNEL64_BINARY(symbol) {#symbol, 16, {.binary64 = symbol}},
 #include "kernels.h"
-#undef KERNEL
+#undef KERNEL32
+#undef KERNEL64_BINARY
 };
 
 static const struct { const char *name; int direction; } modes[] = {
@@ -21,34 +29,52 @@ static const struct { const char *name; int direction; } modes[] = {
   {"toward_zero", FE_TOWARDZERO},
 };
 
+static uint64_t read_bits(const unsigned char *bytes, size_t size) {
+  uint64_t bits = 0;
+  for (size_t i = 0; i < size; ++i) bits |= (uint64_t)bytes[i] << (8 * i);
+  return bits;
+}
+
 int main(int argc, char **argv) {
   if (argc != 3) {
-    fputs("Usage: core-math-native-reference MODE SYMBOL < input.f32le > output.f32le\n", stderr);
+    fputs("Usage: core-math-native-reference MODE SYMBOL < inputs.le > outputs.le\n", stderr);
     return 2;
   }
-  float (*kernel)(float) = NULL;
-  for (size_t i = 0; i < sizeof(kernels) / sizeof(kernels[0]); ++i)
-    if (!strcmp(argv[2], kernels[i].name)) kernel = kernels[i].call;
+  size_t kernel = 0;
+  while (kernel < sizeof(kernels) / sizeof(kernels[0]) && strcmp(argv[2], kernels[kernel].name)) ++kernel;
   size_t mode = 0;
   while (mode < sizeof(modes) / sizeof(modes[0]) && strcmp(argv[1], modes[mode].name)) ++mode;
-  if (!kernel || mode == sizeof(modes) / sizeof(modes[0]) ||
+  if (kernel == sizeof(kernels) / sizeof(kernels[0]) || mode == sizeof(modes) / sizeof(modes[0]) ||
       fesetround(modes[mode].direction) || fegetround() != modes[mode].direction) {
     fputs("Unknown kernel or unsupported rounding mode\n", stderr);
     return 2;
   }
 
   _Static_assert(sizeof(float) == sizeof(uint32_t), "requires binary32 float");
-  unsigned char bytes[4];
+  _Static_assert(sizeof(double) == sizeof(uint64_t), "requires binary64 double");
+  const size_t input_size = kernels[kernel].input_size;
+  const size_t output_size = input_size == 4 ? 4 : 8;
+  unsigned char bytes[16];
   size_t count;
-  while ((count = fread(bytes, 1, sizeof(bytes), stdin)) == sizeof(bytes)) {
-    uint32_t bits = (uint32_t)bytes[0] | (uint32_t)bytes[1] << 8 |
-      (uint32_t)bytes[2] << 16 | (uint32_t)bytes[3] << 24;
-    float value;
-    memcpy(&value, &bits, sizeof(bits));
-    value = kernel(value);
-    memcpy(&bits, &value, sizeof(bits));
-    for (size_t i = 0; i < sizeof(bytes); ++i) bytes[i] = (unsigned char)(bits >> (8 * i));
-    if (fwrite(bytes, 1, sizeof(bytes), stdout) != sizeof(bytes)) return 1;
+  while ((count = fread(bytes, 1, input_size, stdin)) == input_size) {
+    uint64_t result;
+    if (input_size == 4) {
+      uint32_t bits = (uint32_t)read_bits(bytes, 4);
+      float value;
+      memcpy(&value, &bits, sizeof(bits));
+      value = kernels[kernel].call.unary32(value);
+      memcpy(&bits, &value, sizeof(bits));
+      result = bits;
+    } else {
+      const uint64_t ybits = read_bits(bytes, 8), xbits = read_bits(bytes + 8, 8);
+      double y, x;
+      memcpy(&y, &ybits, sizeof(y));
+      memcpy(&x, &xbits, sizeof(x));
+      const double value = kernels[kernel].call.binary64(y, x);
+      memcpy(&result, &value, sizeof(result));
+    }
+    for (size_t i = 0; i < output_size; ++i) bytes[i] = (unsigned char)(result >> (8 * i));
+    if (fwrite(bytes, 1, output_size, stdout) != output_size) return 1;
   }
   if (count || ferror(stdin) || fflush(stdout)) return 1;
   return 0;

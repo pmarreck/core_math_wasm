@@ -4,6 +4,10 @@ const template = @import("batch/template.zig");
 const vm = @import("batch/vm.zig");
 const packing = @import("batch/packing.zig");
 
+comptime {
+    _ = @import("atan2-fallback.zig");
+}
+
 const Slot = struct {
     program: p.Program = undefined,
     generation: u28 = 0,

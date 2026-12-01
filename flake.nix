@@ -20,7 +20,7 @@
         inherit version;
         src = pkgs.lib.fileset.toSource {
           root = ./.;
-          fileset = pkgs.lib.fileset.unions ([ ./LICENSE ./build.zig ./build.zig.zon ./kernels.json ./batch-exports.json ./tests/inventory.mjs ]
+          fileset = pkgs.lib.fileset.unions ([ ./LICENSE ./build.zig ./build.zig.zon ./kernels.json ./batch-exports.json ./tests/inventory.mjs ./src/wasm ./src/atan2-fallback.zig ]
             ++ (if lang then [ ./src/batch-root.zig ./src/batch ./host ] else [ ./src/root.zig ]));
         };
         nativeBuildInputs = [ pkgs.zig_0_17 pkgs.nodejs pkgs.wabt ];
@@ -31,9 +31,12 @@
           export ZIG_GLOBAL_CACHE_DIR="$TMPDIR/zig-global"
           export ZIG_LOCAL_CACHE_DIR="$TMPDIR/zig-local"
           mkdir upstream
-          ${nixpkgs.lib.concatMapStringsSep "\n" (k: ''
-            mkdir -p "upstream/$(dirname '${k.source}')"
-            cp '${core-math}/${k.source}' 'upstream/${k.source}'
+          ${nixpkgs.lib.concatMapStringsSep "\n" (k: let copySource = file: ''
+            mkdir -p "upstream/$(dirname '${file}')"
+            cp '${core-math}/${file}' 'upstream/${file}'
+          ''; in nixpkgs.lib.concatMapStringsSep "\n" copySource ([ k.source ] ++ (k.headers or []))
+            + nixpkgs.lib.optionalString (k ? wasmPatch) ''
+            patch --batch --fuzz=0 -p1 < '${k.wasmPatch}'
           '') kernels}
           zig_jobs=()
           if [ "''${NIX_BUILD_CORES:-0}" -gt 0 ]; then zig_jobs=(-j"$NIX_BUILD_CORES"); fi
@@ -53,6 +56,12 @@
           cp '${core-math}/LICENSE' "$out/share/core-math/licenses/CORE-MATH.txt"
           ${nixpkgs.lib.concatMapStringsSep "\n" (k: ''
             cp '${core-math}/${k.source}' "$out/share/core-math/licenses/${k.symbol}.c"
+            ${nixpkgs.lib.concatMapStringsSep "\n" (header: ''
+              cp '${core-math}/${header}' "$out/share/core-math/licenses/${k.symbol}-${baseNameOf header}"
+            '') (k.headers or [])}
+            ${nixpkgs.lib.optionalString (k ? wasmPatch) ''
+              cp '${k.wasmPatch}' "$out/share/core-math/licenses/${k.symbol}-wasm.patch"
+            ''}
           '') kernels}
           cp '${pkgs.zig_0_17.src}/LICENSE' "$out/share/core-math/licenses/Zig.txt"
           cp '${pkgs.zig_0_17}/lib/zig/libc/musl/COPYRIGHT' "$out/share/core-math/licenses/musl.txt"
@@ -185,6 +194,9 @@
         buildPhase = "$CC -std=c11 -O2 -Wall -Wextra ${./tests/oracle.c} -lmpfr -lgmp -o oracle";
         installPhase = "mkdir -p $out/bin; cp oracle $out/bin/";
       };
+      atan2Vectors = pkgs.runCommand "core-math-atan2-mpfr-vectors" {} ''
+        '${oracle}/bin/oracle' --atan2 '${core-math}/src/binary64/atan2/atan2.wc' > "$out"
+      '';
       nativeReference = pkgs.stdenv.mkDerivation {
         pname = "core-math-native-reference";
         inherit version;
@@ -193,7 +205,9 @@
         strictDeps = true;
         buildPhase = ''
           cp '${pkgs.writeText "kernels.h" (nixpkgs.lib.concatMapStringsSep "\n" (k:
-            assert k.precision == "binary32"; "KERNEL(${k.symbol})") kernels)}' kernels.h
+            if k.precision == "binary32" && (k.arity or 1) == 1 then "KERNEL32(${k.symbol})"
+            else if k.precision == "binary64" && k.arity == 2 then "KERNEL64_BINARY(${k.symbol})"
+            else throw "native reference signature missing for ${k.symbol}") kernels)}' kernels.h
           $CC -std=gnu11 -O2 -Wall -Wextra -fno-fast-math -frounding-math -ffp-contract=off -I. \
             '${./tests/native-rounding.c}' ${nixpkgs.lib.concatMapStringsSep " " (k: "'${core-math}/${k.source}'") kernels} \
             -lm -o core-math-native-reference
@@ -213,7 +227,7 @@
           test -f '${typescriptCheck}' || exit 1
           node '${self}/tests/run.mjs' '${module}' '${safe}' '${broken}' '${oracle}/bin/oracle' '${core-math}' '${batch}/batch.wasm' \
             '${language}' '${languageSafe}' '${languageSimd}' '${cli}/bin/core-math-wasm' \
-            '${nativeReference}/bin/core-math-native-reference' || exit "$?"
+            '${nativeReference}/bin/core-math-native-reference' '${atan2Vectors}' || exit "$?"
         '';
       };
     in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd languageSimdGeneric languageSimdScalar cli nativeReference; };

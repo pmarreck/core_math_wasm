@@ -1,5 +1,9 @@
 const options = @import("options");
 
+comptime {
+    _ = @import("atan2-fallback.zig");
+}
+
 // These support exports exercise the same compiler-rt FMA lowering used by C.
 // The deliberately unfused variant exists only in the negative-control package.
 export fn cm_fma32(a: f32, b: f32, c: f32) f32 {

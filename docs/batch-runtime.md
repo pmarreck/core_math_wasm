@@ -132,12 +132,14 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | `add sub mul div` or `+ - * /` | i64 `a b → result`, with `a` the left operand |
 | `dup swap drop` | i64 `a → a a`, `a b → b a`, `a → empty` respectively |
 | `.` | Pops one i64 and appends it to the result array |
+| `expect` | Integer `( actual expected -- actual )`. Requires equal values |
 | `fadd fsub fmul fdiv` | f64 `a b → result`, with `a` the left operand |
 | `fdup fswap fdrop` | f64 `a → a a`, `a b → b a`, `a → empty` respectively |
 | `f.` | Pops one f64 and appends it to the result array |
 | `to_float` | Pops one i64 and pushes one f64 |
 | `to_int` | Pops one f64 and pushes one i64 |
 | `sin32 cos32 exp32 log32` | f64 `x → result` using the binary32 kernel |
+| `atan2` | f64 `y x → radians`, using the binary64 CORE-MATH kernel |
 | `repeat … end` | Pops one i64 count and runs the body |
 | `dot` | Pops three i64 values and pushes one f64 |
 | `matmul` | Pops five i64 values and pushes the i64 output element count |
@@ -184,6 +186,13 @@ Stack underflow returns `underflow`. A full stack or a result outside the
 signed i64 range returns `overflow`. Out-of-range shift counts return
 `shift_range`, and negative exponents return `exponent_range`.
 
+`expect` requires two integers and checks them for exact equality. On success
+it drops the expected value and leaves the actual value on the stack. For
+example, `6 7 * 42 expect .` emits `42`, and `2 3 < true expect .` checks
+that the comparison succeeded and emits the true flag. Too few operands gives `underflow`.
+A mismatch gives `expectation_failed` and discards all results from the run,
+including values emitted before the check.
+
 ### Selection and control flow
 
 `select` consumes `( yes no flag )` and pushes `yes` for a nonzero flag or
@@ -211,10 +220,20 @@ emits `4`, `2`, and `0`. All these loops have the bounds below. The flag and
 index conventions follow the [Forth standard for `IF`](https://forth-standard.org/standard/core/IF)
 and [`+LOOP`](https://forth-standard.org/standard/core/PlusLOOP).
 
-Additional integer formats remain open. An in-band two-bit tag would reduce
-the range of a full-width i64, and 128-bit integers would need a multi-limb
-or memory representation at the Wasm boundary. Unsigned types also need
-explicit arithmetic and overflow rules. See [project intent](../INTENT.md#open-design-choices).
+### Program stack types
+
+Planned syntax is `u32 f32 stacktypes` at the start of the source. The
+declaration accepts one or both types in either order, with at most one type
+per stack. A stack omitted from the declaration keeps its current default
+of `i64` or `f64`. Each stack keeps its selected type for the entire program,
+including across loops and expanded word definitions. The compiler can bind
+numeric words to the declared widths once and include the types in each
+reusable template.
+
+The first new types are `u32` and `f32`. Other integer widths and signedness,
+binary16, bfloat16, binary80, and binary128 remain open for the program language.
+Exact standalone kernel access at the upstream precision is part of the
+[scalar coverage goal](scalar-contract.md#full-library-coverage).
 
 ### Automatic SIMD pairing
 
@@ -465,4 +484,4 @@ Status numbers in order from zero are `ok`, `input_limit`, `syntax`,
 `arg_type`, `not_bound`, `underflow`, `overflow`, `divide_zero`,
 `conversion`, `loop_limit`, `work_limit`, `final_shape`, `matrix_bounds`,
 `missing_seed`, `invalid_template`, `result_limit`, `boolean`, `shift_range`,
-and `exponent_range`.
+`exponent_range`, and `expectation_failed`.

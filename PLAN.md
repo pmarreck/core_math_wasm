@@ -1,14 +1,17 @@
 # PLAN
 
 Intent: INTENT.md. Design and evidence: docs/scalar-contract.md, docs/batch-runtime.md, docs/verification.md, docs/boundary-benchmark.md.
-Coverage: 4 of 193 inventoried upstream declarations selected; the other 189 remain unqualified across all precisions (details: docs/scalar-contract.md).
+Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## First callable artifact
 
+- [ ] Expose and qualify every kernel in the pinned CORE-MATH inventory at its original precision, including the multiple-result signatures (context: docs/scalar-contract.md#full-library-coverage).
+- [ ] Verify the recorded contact bearing in Node and Chromium through the packaged binary64 `atan2` and qualify the actual worker replay (context: docs/scalar-contract.md#binary64-atan2).
 - [ ] Qualify bitwise standalone Wasm parity with the pinned native reference for the supported binary32 inputs and opted-in C rounding modes (context: docs/scalar-contract.md#native-c-compatibility).
 
 ## Batching runtime
 
+- [ ] Implement the leading `stacktypes` declaration with one fixed integer and one fixed float type per program, starting with `u32` and `f32` alongside the existing defaults (context: docs/batch-runtime.md#program-stack-types).
 - [x] Measure compiler pairing of independent float expressions on Linux amd64 and Apple Silicon. Retain generic pairing and the short path, which ran the calibration pipeline 1.92× and 2.16× as fast as the scalar interpreter respectively (context: docs/boundary-benchmark.md#automatic-simd-pairing; done 2026-11-30 23:20 EST; commit 56d2f8c).
 - [x] Benchmark threaded 3D rotation and point-cloud registration with multiple typed results per object. Twelve workers finished 256 objects in 2.066 ms versus 4.492 ms for native JS (context: docs/boundary-benchmark.md#3d-point-cloud-registration; done 2026-11-30 22:53 EST; commit 56b2629).
 - [x] Emit ordered i64 and f64 values, require empty stacks, and verify the new raw ABI, CLI and worker result arrays (context: docs/batch-runtime.md#emitting-results; done 2026-11-30 22:38 EST; commit 8dea4ba).

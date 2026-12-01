@@ -167,6 +167,7 @@ const guestHints = {
   missing_seed:'a CSPRNG word needs --secure-seed FILE (32 bytes), or --secure-seed - to read from stdin',
   result_limit:'the program tried to emit more than 65,536 values',
   boolean:'expected a canonical Boolean (false is 0 and true is -1). Use 0<> to normalize an integer',
+  expectation_failed:'expect found unequal integer values (actual expected -- actual)',
   shift_range:'a shift count must be from 0 to 63',
   exponent_range:'** expects a nonnegative i64 exponent',
 };

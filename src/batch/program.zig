@@ -46,6 +46,7 @@ pub const Status = enum(u32) {
     boolean,
     shift_range,
     exponent_range,
+    expectation_failed,
 };
 
 // These ordinals are used by template.zig. Bump its version if they change.
@@ -112,6 +113,8 @@ pub const Word = enum(u8) {
     @"**",
     select,
     fselect,
+    atan2,
+    expect,
 };
 
 const IntegerRounding = enum {

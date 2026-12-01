@@ -43,8 +43,11 @@ success(['-V'], /^\d+\.\d+\.\d+\n$/);
 success(['0 {0} repeat {1} add end .', '7', '-9'], '-63\n');
 success(['{1} {0} sub . 2.5 f.', '12', '31'], '19\n2.5\n');
 success(['nearest_even integer_rounding {0} {1} div .', '-7', '2'], '-4\n');
+success(['{0} {1} atan2 f.', '1.0', '-1.0'], '2.356194490192345\n');
 success(['{0} {1} > ?? {0} :: {1} ;; .', '3', '8'], '8\n');
 success(['5 1 do i 2* . 2 +loop'], '2\n6\n');
+success(['{} 8 expect .', '8'], '8\n');
+success(['true -1 expect . false 0 expect .'], '-1\n0\n');
 success(['-', '3', '2'], '9\n4\n', ':sq ( any comment, with {} and $63 ) dup *;\r\n{}(adjacent)sq .\t{} sq .');
 success(['--show-program', '( {} {63} $63 ) {} .', '5'], '5\n', undefined,
   /^core-math-wasm: program "\( \{\} \{63\} \$63 \) \$0 \."\ncore-math-wasm: argument types \[i64\]\n$/);
@@ -66,6 +69,7 @@ success(['--show-program', '{0} . {} to_float f.', '7'], '7\n7\n', undefined,
 failure(['{1}', '7'], 2, /program needs argument \$1 \(position 2 after PROGRAM\), but received 1/);
 failure(['65537 repeat end 1'], 1, /loop_limit: repeat expects an i64 count from 0 to 65,536/);
 failure(['1 . 8 true && .'], 1, /boolean: expected a canonical Boolean/);
+failure(['1 . 7 8 expect .'], 1, /expectation_failed: expect found unequal integer values/);
 failure(['true if 1 then .'], 1, /Every if needs else and then/);
 failure(['prng_triangular'], 1, /final_shape: both stacks must finish empty.*f\. to emit a float/);
 failure(['csprng f.'], 1, /missing_seed: a CSPRNG word needs --secure-seed FILE \(32 bytes\)/);

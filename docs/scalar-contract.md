@@ -1,8 +1,8 @@
-# First scalar artifact
+# Scalar ABI and verification
 
 This increment wraps upstream CORE-MATH rather than rewriting its algorithms.
 `kernels.json` is the build/export selection. Zig compiles the selected C sources
-unchanged from official upstream revision
+from official upstream revision
 `4531625f19bbc37c122cb3a6d3084c00db98a70a`; `flake.lock` pins its NAR content hash.
 The official Git transport succeeded; no mirror or access-control bypass is used.
 Nixpkgs revision `78cc855faf4382e44b781c23bf9f456b924ef0e2` supplies Zig 0.17.1.
@@ -18,6 +18,7 @@ entry point or initialization call. Exported scalar functions are:
 | `cr_cosf` | f32 | f32 | CORE-MATH binary32 cosine |
 | `cr_expf` | f32 | f32 | CORE-MATH binary32 exponential |
 | `cr_logf` | f32 | f32 | CORE-MATH binary32 logarithm |
+| `cr_atan2` | f64 `y`, f64 `x` | f64 | CORE-MATH binary64 quadrant-aware angle in radians |
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
 | `cm_fma64` | f64, f64, f64 | f64 | Zig compiler-rt support primitive |
 
@@ -43,6 +44,35 @@ multiply/add nor using relaxed multiply-add satisfies this contract. The
 packaged LLVM IR and Wasm text are retained for inspection; numerical runtime
 checks remain required because lowering alone does not prove correct results.
 
+## Binary64 atan2
+
+`cr_atan2(y, x)` accepts and returns binary64 directly. On the batch float
+stack, `atan2` consumes `( y x )` and pushes the angle in radians. The two
+inputs reach the same kernel in both APIs. The Wasm build keeps the upstream
+numeric path and explicit FMA, with C exception-flag and `errno` bookkeeping
+removed. When its rounding guard is reached for a tiny angle with positive
+`x`, the module encloses the angle using integer arithmetic and the alternating
+Taylor series. It returns only when both bounds round to the same binary64
+result. An input outside the fallback's certified domain, or a residual
+rounding ambiguity, still traps at that guard. The native reference builds the
+unchanged pinned C with its C floating-point environment intact.
+
+```sh
+./build --cli
+./bin/linux-amd64/core-math-wasm '{0} {1} atan2 f.' 1.0 -1.0
+# 2.356194490192345
+```
+
+In the recorded Quiet Depths recon run, the Elm worker passed binary64 operands
+`c0877d9553fb9f75` and `4091290ee4d9cf7f` at call index 4. Node 24.22.3's
+`Math.atan2` returned `bfe334e681d829bc`. Chromium 158.0.8127.36, the packaged
+Wasm in both engines, and directed MPFR bounds agreed on `bfe334e681d829bb`.
+Across the full 1,962-call replay, swapping in Wasm `atan2` still left a world
+divergence at call 4. With `atan2` shared, the initial worker trace had 74 `sin`
+and 42 `cos` results that differed across engines for identical inputs. The
+probe used the shipped worker from Quiet Depths revision
+`a148d7c3589edcce7ebaccd9078fdb29c23fd7c8` with a temporary math override.
+
 ## Native C compatibility
 
 Native CORE-MATH uses the C floating-point environment to select rounding.
@@ -66,8 +96,10 @@ to the same result under each C mode. The packaged Wasm result is `0x30800000`.
 
 The compatibility target is standalone Wasm. The `native-reference` Nix
 package builds the selected, unchanged C sources for Linux amd64 using the
-pinned toolchain and C library. It takes raw little-endian binary32 operands
-on stdin and emits the native result bits on stdout. Its first argument
+pinned toolchain and C library. It reads raw little-endian operands on stdin
+and emits the native result bits on stdout. `cr_atan2` reads consecutive
+binary64 `(y, x)` pairs and emits one binary64 result per pair. The binary32
+kernels read and write one binary32 value per record. The first argument
 selects the hardware rounding direction with `fesetround`. Its second
 argument names the kernel. For example:
 
@@ -138,8 +170,8 @@ product-plus-addend before rounding to the destination precision. This covers
 the full binary64 exponent span. NaNs are checked by classification.
 
 Cases include signed zeros, subnormals, endpoints, infinities, NaNs, deterministic
-bit-pattern sweeps, every hexadecimal floating literal in each selected upstream
-source and adjacent input bit patterns. This includes the sine/cosine hard-case
+bit-pattern sweeps, every hexadecimal floating literal in the selected binary32
+sources and adjacent input bit patterns. This includes the sine/cosine hard-case
 databases. FMA includes cancellation, midpoint double rounding, overflow recovery,
 subnormal rounding and cartesian exceptional-value triples. A separately compiled
 deliberately unfused module must fail both FMA precisions while preserving the
@@ -147,13 +179,35 @@ scalar results. Node/V8 exercises the full vectors; Wasmtime exercises smoke
 cases including a cancellation case. WABT validates the module and exposes its
 Wasm instructions. These tools have distinct roles; none ships as a math import.
 
-This is finite qualification, not an exhaustive binary32-domain proof or proof
-of all upstream numerical guarantees. The machine inventory discovers 193
-upstream `function_under_test.h` declarations across precisions; only the four
-selected binary32 functions are exported here. The other 189 declarations and
-all directed-rounding, extended-precision, C exception and architecture-specific
-requirements remain outside the qualified surface. New functions need explicit
-portability investigation, oracle mapping and real exported-module tests.
+The binary64 `atan2` test compares every upstream `atan2.wc` pair and 4,096
+deterministic random pairs against directed MPFR intervals at nearest-even.
+It also compares the pinned native C when it produces a result. A separate
+assertion invokes unchanged native C on the 25 distinct inputs that trigger
+its rounding guard, covering 26 corpus rows. Every Wasm build must match MPFR
+on those inputs and the recorded bearing. The corpus includes signed zeros,
+subnormals, infinities and NaNs.
+
+## Full library coverage
+
+The goal is to expose and qualify every one of the 193 declarations discovered
+at the pinned upstream revision. The packaged inventory records the status of
+each function. Five declarations are selected in this increment.
+
+| Upstream precision | Declarations | Selected |
+| --- | ---: | ---: |
+| binary16 | 43 | 0 |
+| bfloat16 | 43 | 0 |
+| binary32 | 42 | 4 |
+| binary64 | 41 | 1 |
+| binary80 | 8 | 0 |
+| binary128 | 16 | 0 |
+
+Use scalar WebAssembly parameters where they preserve the upstream type and
+signature. The remaining ABI work includes exact small-format bit transport,
+extended-precision value layout, and four `sincos` kernels with two outputs.
+Upstream's test harness classifies the other functions as 165 unary and 24
+binary kernels. Each function needs a source pin, an independent numerical
+oracle, and a packaged invocation at its declared precision.
 
 ## Primary references
 

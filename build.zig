@@ -21,7 +21,15 @@ pub fn build(b: *std.Build) void {
         .strip = true,
     });
     root.addOptions("options", options);
-    const Kernel = struct { symbol: []const u8, source: []const u8, mpfr: []const u8, precision: []const u8 };
+    const Kernel = struct {
+        symbol: []const u8,
+        source: []const u8,
+        mpfr: []const u8,
+        precision: []const u8,
+        headers: []const []const u8 = &.{},
+        wasmPatch: ?[]const u8 = null,
+        arity: u8 = 1,
+    };
     const parsed = std.json.parseFromSlice([]Kernel, b.allocator, @embedFile("kernels.json"), .{}) catch @panic("invalid kernels.json");
     const extras = if (batch)
         (std.json.parseFromSlice([][]const u8, b.allocator, @embedFile("batch-exports.json"), .{}) catch @panic("invalid batch-exports.json")).value

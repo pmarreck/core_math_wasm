@@ -14,6 +14,9 @@ call. Reduced host-boundary overhead is a hypothesis to measure.
 - Zig builds the Wasm library and integrates the upstream C/C++ sources as
   appropriate. This is a wrapper/porting project, not an independent rewrite of
   the numerical algorithms.
+- Cover every function in the pinned CORE-MATH inventory. Preserve each
+  kernel's input and output precision, including results that need a
+  memory-based ABI instead of WebAssembly scalar parameters.
 - Investigate fused multiply-add explicitly. Preserve true FMA semantics where
   the kernels require them; separate multiply and add are not interchangeable.
 - Make repeatable numerical behavior across hosts a product goal. Qualify the
@@ -24,9 +27,10 @@ call. Reduced host-boundary overhead is a hypothesis to measure.
   with fast paths for common 2D and 3D workloads. Look for SIMD opportunities
   and measure their effect. Speed is a product requirement.
 - The language has a separate integer data stack and floating-point stack.
-  Start with checked, full-width i64 cells and f64 cells, with explicit
-  conversions. u64, i32/u32, a possible two-bit
-  tag, and i128/u128 are open design questions, not accepted requirements.
+  Keep checked i64 and f64 as the defaults, with explicit conversions. A
+  program can use a leading directive such as `u32 f32 stacktypes` to choose
+  one integer cell type and one floating-point cell type for its entire run.
+  The supported set beyond the defaults and these two types remains open.
 - Every loop requires a reasonable finite counter that the guest itself
   decrements. Execution must remain bounded within Wasm rather than relying
   only on a cooperative host.
@@ -60,8 +64,8 @@ claiming a performance improvement.
 
 ## Open design choices
 
-Wider scalar precision and function coverage, additional integer cell formats,
-ball arithmetic, and additional distribution algorithms remain open. The first batching
+The ABI for extended scalar formats, additional cell types beyond the initial
+stack types, ball arithmetic, and additional distribution algorithms remain open. The first batching
 contract and numerical limits are recorded in
 [the runtime reference](docs/batch-runtime.md).
 

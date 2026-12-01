@@ -10,6 +10,7 @@ extern fn cr_sinf(f32) f32;
 extern fn cr_cosf(f32) f32;
 extern fn cr_expf(f32) f32;
 extern fn cr_logf(f32) f32;
+extern fn cr_atan2(f64, f64) f64;
 
 pub const ResultCell = extern struct {
     bits: u64,
@@ -291,6 +292,11 @@ const Machine = struct {
                 const a = &self.ints[self.ni - 1];
                 a.* = integer.binary(op, a.*, b, &self.remaining) catch |err| return integer.status(err);
             },
+            .expect => {
+                if (self.ni < 2) return .underflow;
+                const expected = self.popInt();
+                if (self.ints[self.ni - 1] != expected) return .expectation_failed;
+            },
             .not, .bnot, .@"0<>", .@"2*", .@"2/" => {
                 if (self.ni == 0) return .underflow;
                 const a = &self.ints[self.ni - 1];
@@ -333,6 +339,13 @@ const Machine = struct {
                     .fdiv => a.* / b,
                     else => unreachable,
                 };
+            },
+            .atan2 => {
+                if (self.nf < 2) return .underflow;
+                self.nf -= 1;
+                const x = self.floats[self.nf];
+                const y = &self.floats[self.nf - 1];
+                y.* = cr_atan2(y.*, x);
             },
             .fdup, .fdrop, .fswap => {
                 if (self.nf < (if (op == .fswap) @as(usize, 2) else 1)) return .underflow;

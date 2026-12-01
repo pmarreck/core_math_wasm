@@ -20,8 +20,9 @@ assert.equal(provenance.zig,'0.17.1');
 assert.equal(provenance.target,'wasm32-freestanding');
 assert.match(provenance.upstreamRevision,/^[0-9a-f]{40}$/);
 const inventory = JSON.parse(fs.readFileSync(path.join(share,'upstream-inventory.json')));
-assert.equal(inventory.filter(k=>k.selected).length,4);
-for (const file of ['CORE-MATH.txt','Zig.txt','musl.txt','cr_sinf.c','cr_cosf.c','cr_expf.c','cr_logf.c']) {
+assert.equal(inventory.filter(k=>k.selected).length,5);
+assert(inventory.some(k=>k.symbol === 'cr_atan2' && k.selected && k.precision === 'binary64'));
+for (const file of ['CORE-MATH.txt','Zig.txt','musl.txt','cr_sinf.c','cr_cosf.c','cr_expf.c','cr_logf.c','cr_atan2.c','cr_atan2-tint.h','cr_atan2-wasm.patch']) {
   assert(fs.statSync(path.join(share,'licenses',file)).size > 100,`license/source ${file}`);
 }
 for (const [name,args,expected] of [
@@ -29,6 +30,7 @@ for (const [name,args,expected] of [
   ['cr_cosf',['0'],'1'],
   ['cr_expf',['0'],'1'],
   ['cr_logf',['1'],'0'],
+  ['cr_atan2',['1','-1'],'2.356194490192345'],
   ['cm_fma64',['1.0000000000000002','0.9999999999999998','-1'],'-4.930380657631324e-32'],
 ]) {
   const r = spawnSync('wasmtime',['run','-C','cache=n','--invoke',name,modulePath,...args],{encoding:'utf8'});

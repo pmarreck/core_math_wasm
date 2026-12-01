@@ -20,6 +20,69 @@ static float float32(uint32_t u) { float x; memcpy(&x, &u, 4); return x; }
 static uint64_t bits64(double x) { uint64_t u; memcpy(&u, &x, 8); return u; }
 static double float64(uint64_t u) { double x; memcpy(&x, &u, 8); return x; }
 static int nan32(uint32_t u) { return (u & 0x7fffffff) > 0x7f800000; }
+static int nan64(uint64_t u) { return (u & UINT64_C(0x7fffffffffffffff)) > UINT64_C(0x7ff0000000000000); }
+
+static void atan2_case(uint64_t y, uint64_t x) {
+  mpfr_set_d(a, float64(y), MPFR_RNDN);
+  mpfr_set_d(b, float64(x), MPFR_RNDN);
+  for (mpfr_prec_t precision = 256; precision <= 4096; precision *= 2) {
+    mpfr_set_prec(lo, precision);
+    mpfr_set_prec(hi, precision);
+    mpfr_atan2(lo, a, b, MPFR_RNDD);
+    mpfr_atan2(hi, a, b, MPFR_RNDU);
+    const uint64_t l = bits64(mpfr_get_d(lo, MPFR_RNDN));
+    const uint64_t h = bits64(mpfr_get_d(hi, MPFR_RNDN));
+    if (l == h || (nan64(l) && nan64(h))) {
+      printf("%016" PRIx64 " %016" PRIx64 " %016" PRIx64 "\n", y, x, l);
+      return;
+    }
+  }
+  fprintf(stderr, "MPFR atan2 interval undecided: %016" PRIx64 " %016" PRIx64 "\n", y, x);
+  exit(2);
+}
+
+static uint64_t parse_binary64(char *text, char **rest) {
+  if (!strncmp(text, "+snan", 5) || !strncmp(text, "-snan", 5)) {
+    *rest = text + 5;
+    return UINT64_C(0x7ff0000000000001) | (text[0] == '-' ? UINT64_C(0x8000000000000000) : 0);
+  }
+  const double value = strtod(text, rest);
+  if (*rest == text) {
+    fputs("Invalid binary64 atan2 operand\n", stderr);
+    exit(2);
+  }
+  return bits64(value);
+}
+
+static int atan2_vectors(const char *path) {
+  FILE *source = fopen(path, "r");
+  if (!source) { perror(path); return 2; }
+  mpfr_inits2(53, a, b, (mpfr_ptr)0);
+  mpfr_inits2(256, lo, hi, (mpfr_ptr)0);
+  char line[256];
+  size_t cases = 0;
+  while (fgets(line, sizeof line, source)) {
+    char *start = line, *rest;
+    while (isspace((unsigned char)*start)) ++start;
+    if (!*start || *start == '#') continue;
+    const uint64_t y = parse_binary64(start, &rest);
+    if (*rest != ',') { fputs("Expected comma in atan2 corpus\n", stderr); return 2; }
+    const uint64_t x = parse_binary64(rest + 1, &rest);
+    while (isspace((unsigned char)*rest)) ++rest;
+    if (*rest && *rest != '#') { fputs("Unexpected data after atan2 pair\n", stderr); return 2; }
+    atan2_case(y, x);
+    ++cases;
+  }
+  if (!cases || ferror(source) || fclose(source)) return 2;
+  for (int i = 0; i < 4096; ++i) {
+    const uint64_t y = next(), x = next();
+    atan2_case(y, x);
+  }
+  mpfr_clears(a,b,lo,hi,(mpfr_ptr)0);
+  mpfr_free_cache();
+  return ferror(stdout) ? 2 : 0;
+}
+
 static void scalar(const char *name, unary f, uint32_t u) {
   float x = float32(u);
   // For finite |x| > 128, exp(±128) already rounds to the same binary32
@@ -98,6 +161,7 @@ static void source_cases(const char *root, const char *path, const char *name, u
   if (!count) { fputs("No upstream hexadecimal cases found\n", stderr); exit(2); }
 }
 int main(int argc, char **argv) {
+  if (argc == 3 && !strcmp(argv[1], "--atan2")) return atan2_vectors(argv[2]);
   const int scalar_only = argc > 2 && !strcmp(argv[1], "--round-scalar");
   if (scalar_only) {
     if (!strcmp(argv[2], "nearest_even")) scalar_rounding = MPFR_RNDN;
