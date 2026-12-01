@@ -207,12 +207,14 @@ default and selects matching binary32 kernels under `f32 stacktypes` where
 available.
 
 For exact binary16 and bfloat16 inputs, `sqrt` returns a value of the same
-format. This example takes the square root of 4 and prints the binary16
-encoding of 2.
+format. Binary16 also supports sine, cosine, tangent, inverse trig, `exp`,
+and `log` on the typed float stack. This program emits the square root of
+4 and cosine of 0 as binary16 encodings.
 
 ```sh
-./bin/linux-amd64/core-math-wasm 'b16 stacktypes {} sqrt f.' 0x4400
+./bin/linux-amd64/core-math-wasm 'b16 stacktypes {} sqrt f. 0x0000 cos f.' 0x4400
 # 0x4000
+# 0x3c00
 ```
 With Node.js:
 

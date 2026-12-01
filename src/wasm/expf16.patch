@@ -1,0 +1,10 @@
+--- a/upstream/src/binary16/exp/expf16.c
++++ b/upstream/src/binary16/exp/expf16.c
+@@ -31 +30,0 @@
+-#include <math.h> // only used during performance tests
+@@ -1048,5 +1046,0 @@
+-
+-// dummy function since GNU libc does not provide it
+-_Float16 expf16 (_Float16 x) {
+-  return (_Float16) expf ((float) x);
+-}

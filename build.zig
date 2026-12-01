@@ -44,24 +44,27 @@ pub fn build(b: *std.Build) void {
     const c_flags = [_][]const u8{ "-std=c11", "-O2", "-fno-fast-math", "-ffp-contract=off", "-ffunction-sections", "-fdata-sections" };
     const nearest_flags = c_flags ++ [_][]const u8{"-Isrc/wasm/nearest-env"};
     const pow_guard_flags = nearest_flags ++ [_][]const u8{"-DCORE_MATH_WASM_TEST_POW_GUARD"};
-    const half_flags = c_flags ++ [_][]const u8{
+    const half_abi_flags = [_][]const u8{
         "-Xclang", "-fnative-half-type", "-Xclang", "-fnative-half-arguments-and-returns",
     };
-    const half_sqrt_flags = half_flags ++ [_][]const u8{ "-D_Float16=__fp16", "-Dcr_sqrtf16=coremath_sqrtf16" };
-    root.addCSourceFile(.{ .file = b.path("src/wasm/binary16-abi.c"), .flags = &half_flags });
+    const half_wrapper_flags = c_flags ++ half_abi_flags;
+    root.addCSourceFile(.{ .file = b.path("src/wasm/binary16-abi.c"), .flags = &half_wrapper_flags });
     for (parsed.value, 0..) |kernel, i| {
         names[i] = kernel.symbol;
         if (kernel.zigPort) continue;
+        const flags: []const []const u8 = if (guard_control and std.mem.eql(u8, kernel.symbol, "cr_pow"))
+            &pow_guard_flags
+        else if (kernel.nearestFenv)
+            &nearest_flags
+        else
+            &c_flags;
+        const effective_flags = if (std.mem.eql(u8, kernel.precision, "binary16")) blk: {
+            const half_names = [_][]const u8{ "-D_Float16=__fp16", b.fmt("-D{s}=coremath_{s}", .{ kernel.symbol, kernel.symbol }) };
+            break :blk std.mem.concat(b.allocator, []const u8, &.{ flags, &half_abi_flags, &half_names }) catch @panic("out of memory");
+        } else flags;
         root.addCSourceFile(.{
             .file = b.path(b.fmt("upstream/{s}", .{kernel.source})),
-            .flags = if (guard_control and std.mem.eql(u8, kernel.symbol, "cr_pow"))
-                &pow_guard_flags
-            else if (std.mem.eql(u8, kernel.symbol, "cr_sqrtf16"))
-                &half_sqrt_flags
-            else if (kernel.nearestFenv)
-                &nearest_flags
-            else
-                &c_flags,
+            .flags = effective_flags,
         });
     }
     @memcpy(names[parsed.value.len..], extras);
@@ -70,7 +73,7 @@ pub fn build(b: *std.Build) void {
     lib.entry = .disabled;
     lib.link_gc_sections = true;
     lib.stack_size = 65536;
-    lib.initial_memory = (if (batch) @as(u64, 48) else 5) * 65536;
+    lib.initial_memory = (if (batch) @as(u64, 49) else 6) * 65536;
     lib.max_memory = lib.initial_memory;
     b.installArtifact(lib);
     b.getInstallStep().dependOn(&b.addInstallFile(lib.getEmittedLlvmIr(), "share/core-math/root.ll").step);

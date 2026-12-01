@@ -30,10 +30,12 @@ entry point or initialization call. Exported scalar functions are:
 | `cr_sincos` | f64 radians, i32 sine address, i32 cosine address | Writes two f64 values | CORE-MATH paired binary64 sine and cosine |
 | `cm_sincos64_buffer` | none | i32 | Address of two aligned f64 result cells |
 | `cr_atan2` | f64 `y`, f64 `x` | f64 | CORE-MATH binary64 quadrant-aware angle in radians |
+| `cr_sinf16`, `cr_cosf16`, `cr_tanf16`, `cr_acosf16`, `cr_asinf16`, `cr_atanf16`, `cr_expf16`, `cr_logf16`, `cr_sqrtf16` | i32 with the binary16 encoding in the low 16 bits | i32 with an encoded binary16 | CORE-MATH binary16 kernels |
+| `cr_sqrt_bf16` | i32 with the bfloat16 encoding in the low 16 bits | i32 with an encoded bfloat16 | Equivalent Zig operations |
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
 | `cm_fma64` | f64, f64, f64 | f64 | Zig compiler-rt support primitive |
 
-The `memory` export has a fixed five-page (320 KiB) ceiling. Scalar calls allocate
+The `memory` export has a fixed six-page (384 KiB) ceiling. Scalar calls allocate
 no caller-owned buffers and need no deallocation; internal stack/scratch belongs
 to the instance. Use an instance serially. There are no arbitrary-byte APIs yet.
 JavaScript callers pass numbers; Wasm rounds f32 arguments to binary32 on entry.
@@ -143,6 +145,25 @@ preserve signed zeros and require a quiet NaN for NaN results.
 In a warmed Linux amd64 sweep of every nonnegative finite binary16 encoding,
 the C port took 14.9 ns per raw call. The equivalent Zig prototype took
 15.7 ns. Both returned identical bits.
+
+## Binary16 trig, exponential, and logarithm
+
+`cr_sinf16`, `cr_cosf16`, `cr_tanf16`, `cr_asinf16`, `cr_acosf16`,
+`cr_atanf16`, `cr_expf16`, and `cr_logf16` use the same raw-bit ABI as
+`cr_sqrtf16`. Their batch words operate directly on a `b16` float stack.
+The ports use the upstream C calculations and tables through Clang's half
+carrier. Sine and tangent share one identical 8 KiB table, checked against
+both pinned sources at build time. The added tables increase the scalar and
+batch Wasm memory ceilings by one 64 KiB page each.
+
+For each word, the suite compares all 65,536 encodings with pinned native C
+and MPFR configured for binary16 precision, including gradual underflow.
+It checks both signed zeros and quiet NaN classification.
+
+The scalar ReleaseFast module grew from 339,757 to 457,250 bytes. Across
+three warmed paired Linux sessions on the recorded Quiet Depths inputs,
+binary64 `hypot` took 57.1 ns before this expansion and 57.3 ns after.
+Binary64 `exp` took 38.5 ns before and 38.0 ns after. All result bits matched.
 
 ## Binary32 tangent, roots, and base-10 logarithm
 
@@ -438,12 +459,12 @@ nix run .#check-upstream-binary64 -- \
 
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
-each function's input and output counts and whether it is selected. Forty-five
+each function's input and output counts and whether it is selected. Fifty-three
 declarations are selected in this increment.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
-| binary16 | 43 | 1 |
+| binary16 | 43 | 9 |
 | bfloat16 | 43 | 1 |
 | binary32 | 42 | 24 |
 | binary64 | 41 | 19 |

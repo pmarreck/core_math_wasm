@@ -1,0 +1,10 @@
+--- a/upstream/src/binary16/atan/atanf16.c
++++ b/upstream/src/binary16/atan/atanf16.c
+@@ -31 +30,0 @@
+-#include <math.h> // only used for performance tests
+@@ -145,5 +143,0 @@
+-
+-// dummy function since GNU libc does not provide it
+-_Float16 atanf16 (_Float16 x) {
+-  return (_Float16) atanf ((float) x);
+-}

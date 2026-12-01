@@ -12,6 +12,7 @@ static mpfr_t a, b, c, lo, hi;
 static mpfr_rnd_t scalar_rounding = MPFR_RNDN;
 typedef int (*unary)(mpfr_ptr, mpfr_srcptr, mpfr_rnd_t);
 typedef int (*binary)(mpfr_ptr, mpfr_srcptr, mpfr_srcptr, mpfr_rnd_t);
+int short_unary_vectors(const char *format, unary operation);
 static unary unary_function(const char *name);
 static uint64_t state = UINT64_C(0x63db128ea7819fc5);
 static uint64_t next(void) {
@@ -281,42 +282,6 @@ static int shaped32(const char *name, const char *path, int full) {
   return ferror(stdout) ? 2 : 0;
 }
 
-static float decode_half(uint16_t bits) {
-  const unsigned exponent = (bits >> 10) & 31;
-  const unsigned fraction = bits & 1023;
-  if (exponent == 31)
-    return float32(((uint32_t)(bits & 0x8000) << 16) | 0x7f800000 | (fraction << 13));
-  const float value = exponent ? ldexpf(1024 + fraction, (int)exponent - 25) : ldexpf(fraction, -24);
-  return bits & 0x8000 ? -value : value;
-}
-
-static uint16_t encode_half_root(float value) {
-  if (isnan(value)) return 0x7e00;
-  if (isinf(value)) return 0x7c00;
-  if (value == 0) return signbit(value) ? 0x8000 : 0;
-  // All nonzero square roots of finite binary16 inputs are normal.
-  int exponent;
-  const float fraction = frexpf(value, &exponent);
-  return (uint16_t)(((exponent + 14) << 10) | ((unsigned)ldexpf(fraction, 11) & 1023));
-}
-
-static int sqrt16_vectors(const char *format) {
-  const int bfloat = !strcmp(format, "bf16");
-  if (!bfloat && strcmp(format, "b16")) return 2;
-  mpfr_init2(a, 24);
-  mpfr_init2(lo, bfloat ? 8 : 11);
-  for (uint32_t bits = 0; bits < 65536; ++bits) {
-    mpfr_set_flt(a, bfloat ? float32(bits << 16) : decode_half(bits), MPFR_RNDN);
-    mpfr_sqrt(lo, a, MPFR_RNDN);
-    const float value = mpfr_get_flt(lo, MPFR_RNDN);
-    const uint16_t result = bfloat ? (uint16_t)(bits32(value) >> 16) : encode_half_root(value);
-    putchar(result & 255);
-    putchar(result >> 8);
-  }
-  mpfr_clears(a,lo,(mpfr_ptr)0);
-  return ferror(stdout) ? 2 : 0;
-}
-
 static void scalar(const char *name, unary f, uint32_t u) {
   if (f == mpfr_rec_sqrt && u == 0x80000000) {
     printf("%s %08x ff800000\n", name, u);
@@ -408,7 +373,7 @@ static unary unary_function(const char *name) {
     {"cosh", mpfr_cosh}, {"exp", mpfr_exp}, {"exp2", mpfr_exp2},
     {"expm1", mpfr_expm1}, {"log", mpfr_log}, {"log1p", mpfr_log1p}, {"log10", mpfr_log10},
     {"log2", mpfr_log2}, {"rsqrt", mpfr_rec_sqrt}, {"sin", mpfr_sin}, {"sinh", mpfr_sinh},
-    {"tan", mpfr_tan}, {"tanh", mpfr_tanh},
+    {"sqrt", mpfr_sqrt}, {"tan", mpfr_tan}, {"tanh", mpfr_tanh},
   };
   for (size_t i = 0; i < sizeof functions / sizeof *functions; ++i)
     if (!strcmp(name, functions[i].name)) return functions[i].call;
@@ -416,7 +381,7 @@ static unary unary_function(const char *name) {
 }
 
 int main(int argc, char **argv) {
-  if (argc == 3 && !strcmp(argv[1], "--sqrt16")) return sqrt16_vectors(argv[2]);
+  if (argc == 4 && !strcmp(argv[1], "--short-unary")) return short_unary_vectors(argv[2], unary_function(argv[3]));
   if (argc == 5 && !strcmp(argv[1], "--shaped32")) return shaped32(argv[2], argv[3], !strcmp(argv[4], "full"));
   if (argc == 3 && !strcmp(argv[1], "--atan2")) return binary64_vectors("atan2", mpfr_atan2, argv[2], 0);
   if (argc == 3 && !strcmp(argv[1], "--full-atan2")) return binary64_vectors("atan2", mpfr_atan2, argv[2], 1);

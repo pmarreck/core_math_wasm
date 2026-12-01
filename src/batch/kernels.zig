@@ -37,9 +37,31 @@ extern fn cr_exp2f(f32) f32;
 extern fn cr_expm1f(f32) f32;
 extern fn cr_log2f(f32) f32;
 extern fn cr_log1pf(f32) f32;
+extern fn cr_sinf16(u32) u32;
+extern fn cr_cosf16(u32) u32;
+extern fn cr_tanf16(u32) u32;
+extern fn cr_asinf16(u32) u32;
+extern fn cr_acosf16(u32) u32;
+extern fn cr_atanf16(u32) u32;
+extern fn cr_expf16(u32) u32;
+extern fn cr_logf16(u32) u32;
 
 pub const log32 = cr_logf;
 pub const paired = sincos.evaluate;
+
+pub inline fn unaryBinary16(op: p.Word, bits: u16) u16 {
+    return @intCast(switch (op) {
+        .sin => cr_sinf16(bits),
+        .cos => cr_cosf16(bits),
+        .tan => cr_tanf16(bits),
+        .asin => cr_asinf16(bits),
+        .acos => cr_acosf16(bits),
+        .atan => cr_atanf16(bits),
+        .exp => cr_expf16(bits),
+        .log => cr_logf16(bits),
+        else => unreachable,
+    });
+}
 
 pub inline fn binary(comptime Float: type, op: p.Word, a: Float, b: Float) Float {
     return switch (op) {

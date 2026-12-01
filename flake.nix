@@ -194,7 +194,7 @@
         strictDeps = true;
         dontConfigure = true;
         buildPhase = ''
-          $CC -std=c11 -O2 -Wall -Wextra ${./tests/oracle.c} -lmpfr -lgmp -lm -o oracle
+          $CC -std=c11 -O2 -Wall -Wextra ${./tests/oracle.c} ${./tests/short-vectors.c} -lmpfr -lgmp -lm -o oracle
           $CC -std=gnu11 -O2 -fno-fast-math -ffp-contract=off -iquote ${./src/wasm/nearest-env} \
             '-DCORE_MATH_EXP_SOURCE="${core-math}/src/binary64/exp/exp.c"' ${./tests/product-error.c} -lm -o product-error
         '';

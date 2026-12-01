@@ -1,0 +1,17 @@
+--- a/upstream/src/binary16/tan/tanf16.c
++++ b/upstream/src/binary16/tan/tanf16.c
+@@ -31 +30,0 @@
+-#include <math.h> // only used during performance tests
+@@ -1580,0 +1580,4 @@
++#define C2 cm_b16_trig_cos_fine
++extern const b32u32_u C2[];
++// The Wasm build shares this identical table with cr_sinf16.
++#if 0
+@@ -2010,0 +2014 @@
++#endif
+@@ -2057,5 +2060,0 @@
+-
+-// dummy function since GNU libc does not provide it
+-_Float16 tanf16 (_Float16 x) {
+-  return (_Float16) tanf ((float) x);
+-}

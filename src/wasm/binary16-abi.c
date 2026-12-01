@@ -2,10 +2,20 @@
 
 typedef union { __fp16 value; uint16_t bits; } Binary16;
 
-extern __fp16 coremath_sqrtf16(__fp16);
+#define CORE_MATH_BINARY16_UNARY(name) \
+  extern __fp16 coremath_##name(__fp16); \
+  uint32_t name(uint32_t bits) { \
+    const Binary16 input = {.bits = (uint16_t)bits}; \
+    const Binary16 result = {.value = coremath_##name(input.value)}; \
+    return result.bits; \
+  }
 
-uint32_t cr_sqrtf16(uint32_t bits) {
-  const Binary16 input = {.bits = (uint16_t)bits};
-  const Binary16 result = {.value = coremath_sqrtf16(input.value)};
-  return result.bits;
-}
+CORE_MATH_BINARY16_UNARY(cr_sqrtf16)
+CORE_MATH_BINARY16_UNARY(cr_sinf16)
+CORE_MATH_BINARY16_UNARY(cr_cosf16)
+CORE_MATH_BINARY16_UNARY(cr_tanf16)
+CORE_MATH_BINARY16_UNARY(cr_asinf16)
+CORE_MATH_BINARY16_UNARY(cr_acosf16)
+CORE_MATH_BINARY16_UNARY(cr_atanf16)
+CORE_MATH_BINARY16_UNARY(cr_expf16)
+CORE_MATH_BINARY16_UNARY(cr_logf16)

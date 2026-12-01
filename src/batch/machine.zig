@@ -230,14 +230,19 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     const value = &self.floats[self.nf - 1];
                     value.* = if (Float == u16) small_kernels.sqrt(self.short_format, value.*) else @sqrt(value.*);
                 },
-                .exp, .exp2, .expm1, .log, .log2, .log1p, .log10, .tan, .cbrt, .rsqrt => {
+                .exp2, .expm1, .log2, .log1p, .log10, .cbrt, .rsqrt => {
                     if (Float == u16 or is_wide) return .arg_type;
                     if (self.nf == 0) return .underflow;
                     const value = &self.floats[self.nf - 1];
                     value.* = kernels.unary(Float, op, value.*);
                 },
-                .sin, .cos, .acos, .asin, .atan, .sin32, .cos32, .exp32, .log32 => {
-                    if ((Float == u16 or is_wide) and op != .sin32 and op != .cos32 and op != .exp32 and op != .log32) return .arg_type;
+                .sin, .cos, .tan, .acos, .asin, .atan, .exp, .log => {
+                    if (is_wide or (Float == u16 and self.short_format != .b16)) return .arg_type;
+                    if (self.nf == 0) return .underflow;
+                    const value = &self.floats[self.nf - 1];
+                    value.* = if (Float == u16) kernels.unaryBinary16(op, value.*) else kernels.unary(Float, op, value.*);
+                },
+                .sin32, .cos32, .exp32, .log32 => {
                     if (self.nf == 0) return .underflow;
                     const top = &self.floats[self.nf - 1];
                     const value = self.toNumber(top.*);
