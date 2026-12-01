@@ -1,0 +1,136 @@
+const std = @import("std");
+const p = @import("batch/program.zig");
+const vm = @import("batch/vm.zig");
+
+const Slot = struct {
+    program: p.Program = undefined,
+    generation: u28 = 0,
+    live: bool = false,
+};
+
+var slots: [8]Slot = @splat(.{});
+var bound: u32 = 0;
+var arguments: [p.max_params]p.Value = undefined;
+var source: [p.max_source]u8 = undefined;
+var kinds: [p.max_params]u8 = undefined;
+var wire_arguments: [p.max_params]u64 = undefined;
+var data: [p.max_data]f64 = undefined;
+var seed_bytes: [32]u8 = undefined;
+var matrices: vm.Matrices = .{};
+var output: [p.max_output]f64 = undefined;
+var output_count: usize = 0;
+var result: ?p.Value = null;
+var status: p.Status = .ok;
+
+fn setStatus(new: p.Status) u32 {
+    status = new;
+    return @backingInt(new);
+}
+
+fn resolve(handle: u32) ?*Slot {
+    const slot = &slots[handle & 7];
+    return if (slot.live and slot.generation == handle >> 3) slot else null;
+}
+
+fn clearResult() void {
+    result = null;
+    output_count = 0;
+}
+
+export fn batch_buffer(region: u32) usize {
+    return switch (region) {
+        0 => @intFromPtr(&source),
+        1 => @intFromPtr(&kinds),
+        2 => @intFromPtr(&wire_arguments),
+        3 => @intFromPtr(&data),
+        4 => @intFromPtr(&seed_bytes),
+        5 => @intFromPtr(&output),
+        else => 0,
+    };
+}
+
+export fn batch_compile(source_len: u32, argc: u32) u32 {
+    if (source_len > source.len or argc > kinds.len) {
+        _ = setStatus(.input_limit);
+        return 0;
+    }
+    for (&slots, 0..) |*slot, index| {
+        if (slot.live or slot.generation == std.math.maxInt(u28)) continue;
+        if (setStatus(slot.program.compile(source[0..source_len], kinds[0..argc])) != 0) return 0;
+        slot.generation += 1;
+        slot.live = true;
+        return (@as(u32, slot.generation) << 3) | @as(u32, @intCast(index));
+    }
+    _ = setStatus(.storage_full);
+    return 0;
+}
+
+export fn batch_release(handle: u32) u32 {
+    const slot = resolve(handle) orelse return setStatus(.invalid_handle);
+    slot.live = false;
+    if (bound == handle) bound = 0;
+    return setStatus(.ok);
+}
+
+export fn batch_bind(handle: u32, argc: u32) u32 {
+    bound = 0;
+    clearResult();
+    const slot = resolve(handle) orelse return setStatus(.invalid_handle);
+    if (argc != slot.program.arity) return setStatus(.arity);
+    for (wire_arguments[0..argc], kinds[0..argc], slot.program.kinds[0..argc], arguments[0..argc]) |bits, kind, expected, *arg| {
+        if (kind != @backingInt(expected)) return setStatus(.arg_type);
+        arg.* = switch (expected) {
+            .int => .{ .int = @bitCast(bits) },
+            .float => .{ .float = @bitCast(bits) },
+        };
+    }
+    bound = handle;
+    return setStatus(.ok);
+}
+
+export fn batch_run(data_len: u32, seed: u64, stream: u64, secure_seed_len: u32) u32 {
+    clearResult();
+    defer std.crypto.secureZero(u8, &seed_bytes);
+    if (data_len > data.len or (secure_seed_len != 0 and secure_seed_len != seed_bytes.len)) return setStatus(.input_limit);
+    const slot = resolve(bound) orelse return setStatus(.not_bound);
+    matrices.count = 0;
+    var value: p.Value = undefined;
+    const outcome = vm.evaluate(
+        &slot.program,
+        arguments[0..slot.program.arity],
+        data[0..data_len],
+        &matrices,
+        seed,
+        stream,
+        if (secure_seed_len == 0) null else &seed_bytes,
+        &value,
+    );
+    if (outcome == .ok) {
+        result = value;
+        const values = matrices.output();
+        @memcpy(output[0..values.len], values);
+        output_count = values.len;
+    }
+    return setStatus(outcome);
+}
+
+export fn batch_status() u32 {
+    return @backingInt(status);
+}
+
+export fn batch_result_kind() u32 {
+    const value = result orelse return 0;
+    return @backingInt(std.meta.activeTag(value));
+}
+
+export fn batch_result_bits() u64 {
+    const value = result orelse return 0;
+    return switch (value) {
+        .int => |n| @bitCast(n),
+        .float => |n| @bitCast(n),
+    };
+}
+
+export fn batch_output_count() usize {
+    return output_count;
+}

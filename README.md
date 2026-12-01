@@ -11,7 +11,10 @@ and precisions are not yet exported or qualified.
 ```sh
 ./build          # canonical Nix build, ReleaseFast
 ./build --safe   # ReleaseSafe
-./test           # fresh complete MPFR, artifact, and host checks
+./build --batch       # bounded runtime, baseline Wasm
+./build --batch-simd  # bounded runtime, standard Wasm SIMD
+./test               # fresh numerical and runtime checks
+./bm                 # raw JSON on stdout and a Markdown report under .evidence/
 ```
 
 With Node.js:
@@ -30,15 +33,17 @@ including upstream hard cases and FMA controls. Finite tests do not establish
 exhaustive correctness for every input. The supported builder is Linux amd64;
 Node/V8 and Wasmtime are the initial runtime targets.
 
-See [the scalar contract](docs/scalar-contract.md) for pins, ABI, coverage,
-licenses and numerical limits, and [the batching proposal](docs/batching-proposal.md)
-for bounded Forth, matrix operations, deterministic randomization and reusable
-positional-parameter programs. Those extension semantics remain proposals.
+The batching runtime compiles readable programs into reusable handles with
+typed positional arguments. It has checked i64 and f64 stacks, guest-enforced
+loop and work limits, row-major matrix operations, and seeded PRNG and CSPRNG
+words. The SIMD module processes matrix columns in parallel while preserving
+each result's rounding order. Find examples, limits and raw ABI details in
+[the runtime reference](docs/batch-runtime.md).
 
-The [fixed-program boundary experiment](docs/boundary-benchmark.md) compares
-scalar host calls with a bounded guest loop using `./bm` and the shared profiling
-engine. Initial observations are unbaselined; Forth parsing/compilation and
-reusable-program execution are not yet implemented.
+The scalar pins, ABI, coverage, licenses and numerical limits are in
+[the scalar contract](docs/scalar-contract.md). Benchmarks use the shared
+profiling engine and preserve raw JSON alongside Markdown tables. See
+[the benchmark notes](docs/boundary-benchmark.md) for scopes and reproduction.
 
 See [INTENT.md](INTENT.md) for requirements and open choices, and
 [PLAN.md](PLAN.md) for implementation work. Nix is the required build path.

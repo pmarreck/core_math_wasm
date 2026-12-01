@@ -8,7 +8,13 @@ const bytes = fs.readFileSync(modulePath);
 const module = new WebAssembly.Module(bytes);
 assert.deepEqual(WebAssembly.Module.imports(module), [], 'module must be import-free');
 const exports = WebAssembly.Module.exports(module);
-const expected = [...kernels.map(k => k.symbol), 'cm_fma32', 'cm_fma64', 'memory'];
+const batching = mode === 'batch';
+const scalarNames = kernels.map(k => k.symbol);
+const support = batching
+  ? JSON.parse(fs.readFileSync(new URL('../batch-exports.json', import.meta.url)))
+  : ['cm_fma32', 'cm_fma64'];
+const expected = [...scalarNames, ...support, 'memory'];
+const numeric = batching ? scalarNames : [...scalarNames, ...support];
 assert.deepEqual(exports.map(e => e.name).sort(), expected.sort(), 'exact export coverage');
 assert(!bytes.includes(Buffer.from('/nix/store/')), 'no build-machine store paths');
 const wasm = new WebAssembly.Instance(module).exports;
@@ -34,7 +40,8 @@ let failures = 0;
 const mismatches = {};
 for (const line of vectors.stdout.trim().split('\n')) {
   const [name,...columns] = line.split(' ');
-  assert(expected.includes(name), `undeclared oracle function ${name}`);
+  if (batching && (name === 'cm_fma32' || name === 'cm_fma64')) continue;
+  assert(numeric.includes(name), `undeclared oracle function ${name}`);
   const width = name === 'cm_fma64' ? 64 : 32;
   const expectedBits = BigInt('0x'+columns.pop());
   const inputs = columns.map(c => fromBits(c,width));
@@ -45,7 +52,7 @@ for (const line of vectors.stdout.trim().split('\n')) {
   }
   counts[name] = (counts[name] ?? 0) + 1;
 }
-assert.deepEqual(Object.keys(counts).sort(), expected.filter(n=>n!=='memory').sort());
+assert.deepEqual(Object.keys(counts).sort(), numeric.sort());
 if (mode === 'broken') {
   assert(mismatches.cm_fma32 > 0 && mismatches.cm_fma64 > 0, 'unfused controls must fail at both precisions');
   for (const k of kernels) assert.equal(mismatches[k.symbol] ?? 0,0,'negative control must preserve scalar behavior');

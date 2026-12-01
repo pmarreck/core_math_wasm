@@ -1,6 +1,29 @@
 #!/usr/bin/env bash
 set -u
 cd -- "$(dirname -- "$0")" || exit 1
-mkdir -p .nix-out || exit 1
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help)
+      printf '%s\n' 'Usage: ./bm [--case NAME] [--seed N] [--run-id ID]' \
+        'Writes raw JSON to stdout and saves JSON and Markdown under .evidence/benchmarks/.' \
+        'See profiling.json for case names. PERFORMANCE_HISTORY_URL overrides the history directory.'
+      exit 0
+      ;;
+  esac
+done
+mkdir -p .nix-out .evidence/benchmarks || exit 1
+if [ -z "${PERFORMANCE_HISTORY_URL:-}" ]; then
+  history="${XDG_STATE_HOME:-$HOME/.local/state}/core-math-wasm-performance"
+  mkdir -p -- "$history" || exit 1
+  export PERFORMANCE_HISTORY_URL="file://$history"
+fi
 nix build .#benchmark --out-link .nix-out/benchmark || exit "$?"
-exec .nix-out/benchmark/bin/core-math-benchmark "$@"
+report_dir=$(mktemp -d .evidence/benchmarks/run.XXXXXXXX) || exit 1
+.nix-out/benchmark/bin/core-math-benchmark "$@" > "$report_dir/results.json"
+status=$?
+if [ -s "$report_dir/results.json" ]; then
+  cat "$report_dir/results.json"
+  .nix-out/benchmark/bin/core-math-benchmark-report "$report_dir/results.json" > "$report_dir/results.md" || exit 1
+  printf 'Benchmark JSON and Markdown: %s\n' "$report_dir" >&2
+fi
+exit "$status"

@@ -16,21 +16,27 @@ call. Reduced host-boundary overhead is a hypothesis to measure.
   the numerical algorithms.
 - Investigate fused multiply-add explicitly. Preserve true FMA semantics where
   the kernels require them; separate multiply and add are not interchangeable.
-- Proposed additions are matrix operations, deterministic randomization, and
-  a small Forth-like language for batching operations inside Wasm.
+- Batching uses a small Forth-like language. Include row-major matrix operations
+  with fast paths for common 2D and 3D workloads. Look for SIMD opportunities
+  and measure their effect. Speed is a product requirement.
 - The language has a separate integer data stack and floating-point stack.
-  i64 is the baseline proposed integer cell. u64, i32/u32, a possible two-bit
+  Start with checked, full-width i64 cells and f64 cells, with explicit
+  conversions. u64, i32/u32, a possible two-bit
   tag, and i128/u128 are open design questions, not accepted requirements.
 - Every loop requires a reasonable finite counter that the guest itself
   decrements. Execution must remain bounded within Wasm rather than relying
   only on a cooperative host.
 - Successful completion leaves exactly one value in total: one integer and
   no floats, or one float and no integers. Every other final stack shape errors.
-- A proposed speed optimization accepts a human-readable program containing
-  parameter placeholders, compiles it into a reusable representation returned
-  to the caller, then accepts that representation with positional arguments
-  on later calls. Reuse should avoid reparsing the original program. Exact
-  representation, lifetime, portability and trust validation remain to design.
+- Compile readable programs into instance-owned handles. Bind typed positional
+  arguments and reuse the compiled program without reparsing it. Handles live
+  for the caller's Wasm instance.
+- Provide a fast seeded PRNG and a seeded cryptographic generator. Draw on the
+  sibling random project for generator and distribution design. Reproducible
+  normalization curves and independent logical streams support deterministic
+  game tests and concurrent multiplayer computation.
+- Keep a `./bm` entry point backed by the shared profiling engine. Produce raw
+  JSON and render a Markdown table from those measurements.
 
 ## Development sequence and verification
 
@@ -48,12 +54,10 @@ claiming a performance improvement.
 
 ## Open design choices
 
-The initial precision/function set, rounding-mode contract, import policy and
-host ABI need evidence-backed proposals. Plain import-free Wasm callable from
-JavaScript and standalone runtimes is a provisional starting point. Floating
-stack precision, integer overflow/signedness, extra integer widths, matrix
-layout, generator/seed contract, instruction set and concrete execution limits
-remain open. Keep the scalar build progressing while resolving these choices.
+Wider scalar precision and function coverage, additional integer cell formats,
+and additional distribution algorithms remain open. The first batching
+contract and numerical limits are recorded in
+[the runtime reference](docs/batch-runtime.md).
 
 Implementation work is authorized. Remote repository creation, publication and
 release are not yet requested. See [PLAN.md](PLAN.md).

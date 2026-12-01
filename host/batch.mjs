@@ -1,0 +1,117 @@
+const names = [
+  'ok', 'input_limit', 'syntax', 'nesting', 'instruction_limit', 'storage_full',
+  'invalid_handle', 'arity', 'arg_type', 'not_bound', 'underflow', 'overflow',
+  'divide_zero', 'conversion', 'loop_limit', 'work_limit', 'final_shape', 'matrix_bounds',
+  'missing_seed',
+];
+
+export class BatchError extends Error {
+  constructor(status) {
+    super(names[status] ?? `unexpected batch status ${status}`);
+    this.name = 'BatchError';
+    this.code = names[status];
+  }
+}
+
+const encoder = new TextEncoder();
+const resultView = new DataView(new ArrayBuffer(8));
+
+function check(status) {
+  if (status !== 0) throw new BatchError(status);
+}
+
+function kindOf(value) {
+  if (typeof value === 'number') return 2;
+  if (typeof value === 'bigint' && BigInt.asIntN(64, value) === value) return 1;
+  throw new TypeError('expected a signed 64-bit bigint or a binary64 number');
+}
+
+function u64(value) {
+  if (typeof value === 'bigint' && BigInt.asUintN(64, value) === value) return value;
+  throw new TypeError('seed and stream must be unsigned 64-bit bigints');
+}
+
+/** One client owns one fresh, serial Wasm instance and its opaque handles. */
+export class Batch {
+  #handles = new WeakMap();
+  #wasm;
+  #view;
+  #bytes;
+  #offsets;
+
+  constructor(module) {
+    this.#wasm = new WebAssembly.Instance(module, {}).exports;
+    this.#view = new DataView(this.#wasm.memory.buffer);
+    this.#bytes = new Uint8Array(this.#view.buffer);
+    this.#offsets = Array.from({length: 6}, (_, i) => this.#wasm.batch_buffer(i));
+  }
+
+  #handle(program) {
+    const handle = this.#handles.get(program);
+    if (handle === undefined) throw new BatchError(6);
+    return handle;
+  }
+
+  compile(source, schema = []) {
+    if (typeof source !== 'string') throw new TypeError('expected a source string');
+    if (source.length > 65536 || schema.length > 64) throw new BatchError(1);
+    const offset = this.#offsets[0];
+    const {read, written} = encoder.encodeInto(source, this.#bytes.subarray(offset, offset + 65536));
+    if (read !== source.length) throw new BatchError(1);
+    for (let i = 0; i < schema.length; ++i) {
+      const tag = schema[i] === 'i64' ? 1 : schema[i] === 'f64' ? 2 : 0;
+      if (!tag) throw new BatchError(8);
+      this.#bytes[this.#offsets[1] + i] = tag;
+    }
+    const handle = this.#wasm.batch_compile(written, schema.length);
+    if (!handle) check(this.#wasm.batch_status());
+    const program = Object.freeze({});
+    this.#handles.set(program, handle);
+    return program;
+  }
+
+  bind(program, args = []) {
+    const handle = this.#handle(program);
+    if (args.length > 64) throw new BatchError(1);
+    for (let i = 0; i < args.length; ++i) {
+      const value = args[i];
+      const kind = kindOf(value);
+      this.#bytes[this.#offsets[1] + i] = kind;
+      const at = this.#offsets[2] + 8 * i;
+      if (kind === 1) this.#view.setBigInt64(at, value, true);
+      else this.#view.setFloat64(at, value, true);
+    }
+    check(this.#wasm.batch_bind(handle, args.length));
+  }
+
+  release(program) {
+    check(this.#wasm.batch_release(this.#handle(program)));
+    this.#handles.delete(program);
+  }
+
+  setData(values) {
+    if (values.length > 8192) throw new BatchError(1);
+    for (let i = 0; i < values.length; ++i) this.#view.setFloat64(this.#offsets[3] + 8 * i, values[i], true);
+    return values.length;
+  }
+
+  run({dataLength = 0, seed = 0n, stream = 0n, secureSeed} = {}) {
+    if (!Number.isInteger(dataLength) || dataLength < 0 || dataLength > 8192) throw new BatchError(1);
+    seed = u64(seed);
+    stream = u64(stream);
+    if (secureSeed !== undefined) {
+      if (!(secureSeed instanceof Uint8Array) || secureSeed.length !== 32) throw new BatchError(1);
+      this.#bytes.set(secureSeed, this.#offsets[4]);
+    }
+    check(this.#wasm.batch_run(dataLength, seed, stream, secureSeed === undefined ? 0 : 32));
+    const bits = this.#wasm.batch_result_bits();
+    if (this.#wasm.batch_result_kind() === 1) return bits;
+    resultView.setBigInt64(0, bits, true);
+    return resultView.getFloat64(0, true);
+  }
+
+  output() {
+    return Float64Array.from({length: this.#wasm.batch_output_count()},
+      (_, i) => this.#view.getFloat64(this.#offsets[5] + 8 * i, true));
+  }
+}

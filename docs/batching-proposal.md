@@ -1,5 +1,8 @@
 # Bounded batching and reusable programs: proposal
 
+Historical proposal. The implemented contract and owner decisions are in
+[the runtime reference](batch-runtime.md).
+
 These are implementation recommendations, not settled owner choices. The scalar
 artifact comes first. This document preserves both kickoff notes and the
 compile-once positional-parameter idea without committing to a full Forth system.

@@ -1,7 +1,7 @@
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
-const [fast,safe,broken,oracle,upstream,batch] = process.argv.slice(2);
+const [fast,safe,broken,oracle,upstream,batch,lang,langSafe,langSimd] = process.argv.slice(2);
 const start = process.hrtime.bigint();
 const spans = [];
 let failed = false;
@@ -11,6 +11,11 @@ for (const [name,script,args] of [
   ['unfused-control','verify.mjs',[`${broken}/lib/core-math.wasm`,oracle,upstream,'broken']],
   ['structure-and-wasmtime','structure.mjs',[fast]],
   ['bounded-batch-fixture','batch.mjs',[`${fast}/lib/core-math.wasm`,batch]],
+  ...[lang,langSafe,langSimd].flatMap((product,i) => [
+    [`language-${i}`,'language-math.mjs',[product,...(i === 2 ? ['simd'] : [])]],
+    [`language-kernels-${i}`,'verify.mjs',[`${product}/lib/core-math.wasm`,oracle,upstream,'batch']],
+  ]),
+  ['benchmark-paths','benchmark.mjs',[lang,langSimd]],
 ]) {
   const before = process.hrtime.bigint();
   const child = spawnSync(process.execPath,[fileURLToPath(new URL(script,import.meta.url)),...args],{stdio:'inherit'});

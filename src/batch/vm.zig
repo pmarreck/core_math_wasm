@@ -1,0 +1,320 @@
+const std = @import("std");
+const p = @import("program.zig");
+const matrix = @import("matrix.zig");
+const random = @import("random.zig");
+
+extern fn cr_sinf(f32) f32;
+extern fn cr_cosf(f32) f32;
+extern fn cr_expf(f32) f32;
+extern fn cr_logf(f32) f32;
+
+pub const Matrices = struct {
+    buffers: [2][p.max_output]f64 = undefined,
+    active: u1 = 0,
+    count: usize = 0,
+
+    pub fn output(self: *const Matrices) []const f64 {
+        return self.buffers[self.active][0..self.count];
+    }
+
+    fn range(self: *const Matrices, data: []const f64, offset: i64, len: usize) ?[]const f64 {
+        const source = if (offset < 0) self.output() else data;
+        // -1 names output element zero; the formula also handles minInt(i64).
+        const start: u64 = @intCast(if (offset < 0) -(offset + 1) else offset);
+        if (start > source.len or len > source.len - @as(usize, @intCast(start))) return null;
+        return source[@intCast(start)..][0..len];
+    }
+};
+
+pub fn evaluate(
+    program: *const p.Program,
+    args: []const p.Value,
+    data: []const f64,
+    matrices: *Matrices,
+    seed: u64,
+    stream: u64,
+    secure_seed: ?*const [32]u8,
+    result: *p.Value,
+) p.Status {
+    var vm: Machine = .{
+        .data = data,
+        .matrices = matrices,
+        .seed = seed,
+        .stream = stream,
+        .secure_seed = secure_seed,
+    };
+    defer if (vm.secure_initialized) std.crypto.secureZero(u8, std.mem.asBytes(&vm.secure));
+    var ip: usize = 0;
+    var frames: [p.max_depth]u32 = undefined;
+    var depth: usize = 0;
+    forLoop: while (ip < program.count) {
+        if (!vm.charge(1)) return .work_limit;
+        const instruction = program.instructions[ip];
+        ip += 1;
+        switch (instruction) {
+            .int => |value| {
+                const status = vm.push(.{ .int = value });
+                if (status != .ok) return status;
+            },
+            .float => |value| {
+                const status = vm.push(.{ .float = value });
+                if (status != .ok) return status;
+            },
+            .param => |slot| {
+                const status = vm.push(args[slot]);
+                if (status != .ok) return status;
+            },
+            .word => |word| {
+                const status = vm.word(word);
+                if (status != .ok) return status;
+            },
+            .repeat => |after| {
+                if (vm.ni == 0) return .underflow;
+                const n = vm.popInt();
+                if (n < 0 or n > p.max_repeats) return .loop_limit;
+                if (n == 0) {
+                    ip = after;
+                    continue :forLoop;
+                }
+                frames[depth] = @intCast(n);
+                depth += 1;
+            },
+            .end => |body| {
+                frames[depth - 1] -= 1;
+                if (frames[depth - 1] != 0) ip = body else depth -= 1;
+            },
+        }
+    }
+    if (vm.ni + vm.nf != 1) return .final_shape;
+    result.* = if (vm.ni == 1) .{ .int = vm.ints[0] } else .{ .float = vm.floats[0] };
+    return .ok;
+}
+
+const Machine = struct {
+    data: []const f64,
+    matrices: *Matrices,
+    seed: u64,
+    stream: u64,
+    secure_seed: ?*const [32]u8,
+    remaining: u32 = p.max_work,
+    ints: [p.max_stack]i64 = undefined,
+    floats: [p.max_stack]f64 = undefined,
+    ni: usize = 0,
+    nf: usize = 0,
+    fast_initialized: bool = false,
+    fast: std.Random.Xoshiro256 = undefined,
+    secure_initialized: bool = false,
+    secure: random.Secure = undefined,
+
+    fn charge(self: *Machine, cost: u32) bool {
+        if (cost > self.remaining) return false;
+        self.remaining -= cost;
+        return true;
+    }
+
+    fn push(self: *Machine, value: p.Value) p.Status {
+        switch (value) {
+            .int => |n| {
+                if (self.ni == p.max_stack) return .overflow;
+                self.ints[self.ni] = n;
+                self.ni += 1;
+            },
+            .float => |n| {
+                if (self.nf == p.max_stack) return .overflow;
+                self.floats[self.nf] = n;
+                self.nf += 1;
+            },
+        }
+        return .ok;
+    }
+
+    fn popInt(self: *Machine) i64 {
+        self.ni -= 1;
+        return self.ints[self.ni];
+    }
+
+    fn word(self: *Machine, op: p.Word) p.Status {
+        @setFloatMode(.strict);
+        switch (op) {
+            .add, .sub, .mul, .div => {
+                if (self.ni < 2) return .underflow;
+                const b = self.popInt();
+                const a = &self.ints[self.ni - 1];
+                if (op == .div) {
+                    if (b == 0) return .divide_zero;
+                    if (a.* == std.math.minInt(i64) and b == -1) return .overflow;
+                    a.* = @divTrunc(a.*, b);
+                } else {
+                    const checked = switch (op) {
+                        .add => @addWithOverflow(a.*, b),
+                        .sub => @subWithOverflow(a.*, b),
+                        .mul => @mulWithOverflow(a.*, b),
+                        else => unreachable,
+                    };
+                    if (checked[1] != 0) return .overflow;
+                    a.* = checked[0];
+                }
+            },
+            .dup, .drop, .swap => {
+                if (self.ni < (if (op == .swap) @as(usize, 2) else 1)) return .underflow;
+                const a = &self.ints[self.ni - 1];
+                switch (op) {
+                    .dup => return self.push(.{ .int = a.* }),
+                    .drop => self.ni -= 1,
+                    .swap => std.mem.swap(i64, a, &self.ints[self.ni - 2]),
+                    else => unreachable,
+                }
+            },
+            .fadd, .fsub, .fmul, .fdiv => {
+                if (self.nf < 2) return .underflow;
+                self.nf -= 1;
+                const b = self.floats[self.nf];
+                const a = &self.floats[self.nf - 1];
+                a.* = switch (op) {
+                    .fadd => a.* + b,
+                    .fsub => a.* - b,
+                    .fmul => a.* * b,
+                    .fdiv => a.* / b,
+                    else => unreachable,
+                };
+            },
+            .fdup, .fdrop, .fswap => {
+                if (self.nf < (if (op == .fswap) @as(usize, 2) else 1)) return .underflow;
+                const a = &self.floats[self.nf - 1];
+                switch (op) {
+                    .fdup => return self.push(.{ .float = a.* }),
+                    .fdrop => self.nf -= 1,
+                    .fswap => std.mem.swap(f64, a, &self.floats[self.nf - 2]),
+                    else => unreachable,
+                }
+            },
+            .to_float => {
+                if (self.ni == 0) return .underflow;
+                return self.push(.{ .float = @floatFromInt(self.popInt()) });
+            },
+            .to_int => {
+                if (self.nf == 0) return .underflow;
+                self.nf -= 1;
+                const n = self.floats[self.nf];
+                if (!(n >= -0x1p63 and n < 0x1p63)) return .conversion;
+                return self.push(.{ .int = @intFromFloat(n) });
+            },
+            .sin32, .cos32, .exp32, .log32 => {
+                if (self.nf == 0) return .underflow;
+                const top = &self.floats[self.nf - 1];
+                const arg: f32 = @floatCast(top.*);
+                top.* = switch (op) {
+                    .sin32 => cr_sinf(arg),
+                    .cos32 => cr_cosf(arg),
+                    .exp32 => cr_expf(arg),
+                    .log32 => cr_logf(arg),
+                    else => unreachable,
+                };
+            },
+            .dot => {
+                if (self.ni < 3) return .underflow;
+                const n = self.popInt();
+                const b = self.popInt();
+                const a = self.popInt();
+                if (n < 0 or n > p.max_output) return .matrix_bounds;
+                const len: usize = @intCast(n);
+                const av = self.matrices.range(self.data, a, len) orelse return .matrix_bounds;
+                const bv = self.matrices.range(self.data, b, len) orelse return .matrix_bounds;
+                if (!self.charge(@intCast(len))) return .work_limit;
+                return self.push(.{ .float = matrix.dot(av, bv) });
+            },
+            .matmul => return self.multiply(),
+            .prng_bits,
+            .csprng_bits,
+            .prng,
+            .csprng,
+            .prng_normal12,
+            .csprng_normal12,
+            .prng_triangular,
+            .csprng_triangular,
+            .prng_beta22,
+            .csprng_beta22,
+            .prng_exp,
+            .csprng_exp,
+            => return self.draw(op),
+        }
+        return .ok;
+    }
+
+    fn multiply(self: *Machine) p.Status {
+        if (self.ni < 5) return .underflow;
+        const n = self.popInt();
+        const k = self.popInt();
+        const m = self.popInt();
+        const b = self.popInt();
+        const a = self.popInt();
+        if (m <= 0 or k <= 0 or n <= 0 or m > 64 or k > 64 or n > 64) return .matrix_bounds;
+        const rows: usize = @intCast(m);
+        const inner: usize = @intCast(k);
+        const cols: usize = @intCast(n);
+        const av = self.matrices.range(self.data, a, rows * inner) orelse return .matrix_bounds;
+        const bv = self.matrices.range(self.data, b, inner * cols) orelse return .matrix_bounds;
+        const len = rows * cols;
+        if (!self.charge(@intCast(len * (inner + 1)))) return .work_limit;
+        const dest = self.matrices.active ^ 1;
+        matrix.multiply(av, bv, self.matrices.buffers[dest][0..len], rows, inner, cols);
+        self.matrices.active = dest;
+        self.matrices.count = len;
+        return self.push(.{ .int = @intCast(len) });
+    }
+
+    fn next(self: *Machine, secure: bool) u64 {
+        if (secure) return self.secure.next();
+        return self.fast.next();
+    }
+
+    fn draw(self: *Machine, op: p.Word) p.Status {
+        @setFloatMode(.strict);
+        const secure = switch (op) {
+            .csprng, .csprng_bits, .csprng_normal12, .csprng_triangular, .csprng_beta22, .csprng_exp => true,
+            else => false,
+        };
+        const draws: u32 = switch (op) {
+            .prng_normal12, .csprng_normal12 => 12,
+            .prng_triangular, .csprng_triangular => 2,
+            .prng_beta22, .csprng_beta22 => 3,
+            else => 1,
+        };
+        if (secure and !self.secure_initialized) {
+            const seed = self.secure_seed orelse return .missing_seed;
+            if (!self.charge(64)) return .work_limit;
+            self.secure = random.Secure.init(seed, self.stream);
+            self.secure_initialized = true;
+        } else if (!secure and !self.fast_initialized) {
+            self.fast = random.fast(self.seed, self.stream);
+            self.fast_initialized = true;
+        }
+        if (!self.charge(draws * @as(u32, if (secure) 8 else 1))) return .work_limit;
+        const x = self.next(secure);
+        switch (op) {
+            .prng_bits, .csprng_bits => return self.push(.{ .int = @bitCast(x) }),
+            .prng_exp, .csprng_exp => {
+                const u: f32 = @as(f32, @floatFromInt((x >> 40) + 1)) * 0x1p-24;
+                return self.push(.{ .float = -@as(f64, cr_logf(u)) });
+            },
+            else => {},
+        }
+        const first = random.uniform(x);
+        const result = switch (op) {
+            .prng, .csprng => first,
+            .prng_triangular, .csprng_triangular => (first + random.uniform(self.next(secure))) * 0.5,
+            .prng_beta22, .csprng_beta22 => blk: {
+                const y = random.uniform(self.next(secure));
+                const z = random.uniform(self.next(secure));
+                break :blk @max(@min(first, y), @min(@max(first, y), z));
+            },
+            .prng_normal12, .csprng_normal12 => blk: {
+                var sum = first;
+                for (1..12) |_| sum += random.uniform(self.next(secure));
+                break :blk sum - 6;
+            },
+            else => unreachable,
+        };
+        return self.push(.{ .float = result });
+    }
+};

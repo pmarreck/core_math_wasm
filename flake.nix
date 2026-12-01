@@ -14,12 +14,13 @@
     each = f: nixpkgs.lib.genAttrs systems (system: f (import nixpkgs { inherit system; }));
     make = pkgs: let
       kernels = builtins.fromJSON (builtins.readFile ./kernels.json);
-      mkModule = { profile ? "ReleaseFast", broken ? false }: pkgs.stdenvNoCC.mkDerivation {
-        pname = "core-math-wasm${if broken then "-unfused-control" else ""}";
+      mkModule = { profile ? "ReleaseFast", broken ? false, lang ? false, simd ? false }: pkgs.stdenvNoCC.mkDerivation {
+        pname = "core-math-wasm${if broken then "-unfused-control" else if simd then "-batch-simd" else if lang then "-batch" else ""}";
         version = "0.1.0";
         src = pkgs.lib.fileset.toSource {
           root = ./.;
-          fileset = pkgs.lib.fileset.unions [ ./build.zig ./build.zig.zon ./kernels.json ./src ./tests/inventory.mjs ];
+          fileset = pkgs.lib.fileset.unions ([ ./build.zig ./build.zig.zon ./kernels.json ./batch-exports.json ./tests/inventory.mjs ]
+            ++ (if lang then [ ./src/batch-root.zig ./src/batch ./host/batch.mjs ] else [ ./src/root.zig ]));
         };
         nativeBuildInputs = [ pkgs.zig_0_17 pkgs.nodejs pkgs.wabt ];
         strictDeps = true;
@@ -35,7 +36,8 @@
           '') kernels}
           zig_jobs=()
           if [ "''${NIX_BUILD_CORES:-0}" -gt 0 ]; then zig_jobs=(-j"$NIX_BUILD_CORES"); fi
-          zig build "''${zig_jobs[@]}" -Doptimize=${profile} -Dbroken-fma=${if broken then "true" else "false"} --prefix "$out"
+          zig build "''${zig_jobs[@]}" -Doptimize=${profile} -Dbroken-fma=${if broken then "true" else "false"} \
+            -Dbatch=${if lang then "true" else "false"} -Dsimd=${if simd then "true" else "false"} --prefix "$out"
           runHook postBuild
         '';
         installPhase = ''
@@ -44,6 +46,7 @@
           mv "$out/bin/core-math.wasm" "$out/lib/core-math.wasm"
           rmdir "$out/bin"
           cp kernels.json "$out/share/core-math/"
+          ${pkgs.lib.optionalString lang ''cp host/batch.mjs "$out/share/core-math/"''}
           cp '${core-math}/LICENSE' "$out/share/core-math/licenses/CORE-MATH.txt"
           ${nixpkgs.lib.concatMapStringsSep "\n" (k: ''
             cp '${core-math}/${k.source}' "$out/share/core-math/licenses/${k.symbol}.c"
@@ -59,6 +62,8 @@
             upstreamNarHash = core-math.narHash;
             zig = pkgs.zig_0_17.version;
             inherit profile;
+            batching = lang;
+            simd128 = simd;
             target = "wasm32-freestanding";
             revision = if self ? rev then "r${toString self.revCount}-${builtins.substring 0 6 self.rev}" else "unavailable";
             commit = self.rev or null;
@@ -71,6 +76,9 @@
       module = mkModule {};
       safe = mkModule { profile = "ReleaseSafe"; };
       broken = mkModule { broken = true; };
+      language = mkModule { lang = true; };
+      languageSafe = mkModule { lang = true; profile = "ReleaseSafe"; };
+      languageSimd = mkModule { lang = true; simd = true; };
       batch = pkgs.runCommand "core-math-batch-fixture" { nativeBuildInputs = [ pkgs.wabt ]; } ''
         mkdir -p "$out"
         wat2wasm '${./bench/batch.wat}' -o "$out/batch.wasm"
@@ -81,6 +89,20 @@
         runtimeInputs = [ pkgs.nodejs ];
         text = ''
           exec node '${self}/bench/probe.mjs' '${module}/lib/core-math.wasm' '${batch}/batch.wasm' "$@"
+        '';
+      };
+      languageProbe = pkgs.writeShellApplication {
+        name = "core-math-language-probe";
+        runtimeInputs = [ pkgs.nodejs ];
+        text = ''
+          exec node '${self}/bench/language.mjs' '${language}' '${languageSimd}' "$@"
+        '';
+      };
+      benchmarkReport = pkgs.writeShellApplication {
+        name = "core-math-benchmark-report";
+        runtimeInputs = [ pkgs.nodejs ];
+        text = ''
+          exec node '${./bench/report.mjs}' "$@"
         '';
       };
       benchmarkRunner = pkgs.writeShellApplication {
@@ -95,7 +117,10 @@
           exec performance-profile run --config profiling.json --mode bm "$@"
         '';
       };
-      benchmark = pkgs.symlinkJoin { name = "core-math-benchmark"; paths = [ benchmarkRunner probe ]; };
+      benchmark = pkgs.symlinkJoin {
+        name = "core-math-benchmark";
+        paths = [ benchmarkRunner probe languageProbe benchmarkReport ];
+      };
       oracle = pkgs.stdenv.mkDerivation {
         pname = "core-math-mpfr-oracle";
         version = "0.1.0";
@@ -111,10 +136,11 @@
         bashOptions = [ "nounset" "pipefail" ];
         runtimeInputs = [ pkgs.nodejs pkgs.wabt pkgs.wasmtime ];
         text = ''
-          node '${self}/tests/run.mjs' '${module}' '${safe}' '${broken}' '${oracle}/bin/oracle' '${core-math}' '${batch}/batch.wasm' || exit "$?"
+          node '${self}/tests/run.mjs' '${module}' '${safe}' '${broken}' '${oracle}/bin/oracle' '${core-math}' '${batch}/batch.wasm' \
+            '${language}' '${languageSafe}' '${languageSimd}' || exit "$?"
         '';
       };
-    in { inherit module safe broken oracle suite benchmark batch; };
+    in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd; };
   in {
     packages = each (pkgs: let p = make pkgs; in {
       default = p.module;
@@ -122,6 +148,9 @@
       test-suite = p.suite;
       benchmark = p.benchmark;
       batch-fixture = p.batch;
+      batch = p.language;
+      batch-safe = p.languageSafe;
+      batch-simd = p.languageSimd;
     });
     checks = each (pkgs: { complete = pkgs.runCommand "core-math-wasm-check" {} ''
       ${(make pkgs).suite}/bin/test-suite

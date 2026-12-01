@@ -3,5 +3,5 @@
     .version = "0.1.0",
     .fingerprint = 0xd62bcdab718ced46,
     .minimum_zig_version = "0.17.1",
-    .paths = .{ "build.zig", "build.zig.zon", "kernels.json", "src" },
+    .paths = .{ "build.zig", "build.zig.zon", "kernels.json", "batch-exports.json", "src" },
 }
