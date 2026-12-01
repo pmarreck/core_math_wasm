@@ -208,15 +208,19 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     y.* = result;
                 },
                 .compound => {
-                    if (Float != f32) return .arg_type;
+                    if (Float != u16 and Float != f32) return .arg_type;
                     if (self.nf < 2) return .underflow;
                     self.nf -= 1;
                     const y = self.floats[self.nf];
                     const x = &self.floats[self.nf - 1];
-                    const result = kernels.binary(Float, .compound, x.*, y);
-                    if (std.math.isNan(result) and x.* >= -1 and std.math.isFinite(x.*) and std.math.isFinite(y))
-                        return .unresolved_rounding;
-                    x.* = result;
+                    if (Float == u16) {
+                        x.* = kernels.binaryShort(self.short_format, .compound, x.*, y);
+                    } else {
+                        const result = kernels.binary(Float, .compound, x.*, y);
+                        if (std.math.isNan(result) and x.* >= -1 and std.math.isFinite(x.*) and std.math.isFinite(y))
+                            return .unresolved_rounding;
+                        x.* = result;
+                    }
                 },
                 .hypot => {
                     if (is_wide) return .arg_type;
@@ -249,27 +253,11 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     const value = &self.floats[self.nf - 1];
                     value.* = if (Float == u16) small_kernels.sqrt(self.short_format, value.*) else @sqrt(value.*);
                 },
-                .erf,
-                .exp10,
-                .erfc,
-                .exp2m1,
-                .exp10m1,
-                .log2p1,
-                .log10p1,
-                .asinpi,
-                .acospi,
-                .atanpi,
-                .lgamma,
-                .tgamma,
-                => {
-                    if (Float == u16 or is_wide) return .arg_type;
-                    if (self.nf == 0) return .underflow;
-                    const value = &self.floats[self.nf - 1];
-                    value.* = kernels.unary(Float, op, value.*);
-                },
                 .sin, .cos, .tan, .exp, .log, .acos, .asin, .atan,
                 .cbrt, .rsqrt, .exp2, .expm1, .log1p, .log2, .log10,
                 .acosh, .asinh, .atanh, .cosh, .sinh, .tanh, .sinpi, .cospi, .tanpi,
+                .asinpi, .acospi, .atanpi, .exp10, .exp2m1, .exp10m1, .log2p1, .log10p1,
+                .erf, .erfc, .lgamma, .tgamma,
                 => {
                     if (is_wide) return .arg_type;
                     if (self.nf == 0) return .underflow;

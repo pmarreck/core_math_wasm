@@ -238,6 +238,12 @@
             '${nativeReference}/bin/core-math-native-reference' full '${module}' "$@"
         '';
       };
+      nativeKernelSource = k:
+        # The two upstream compound translation units use the same helper name.
+        if k.symbol == "cr_compound_bf16" then pkgs.writeText "compound-bfloat-reference.c" ''
+          #define as_compoundf_special coremath_bfloat_compound_special
+          #include "${core-math}/${k.source}"
+        '' else "${core-math}/${k.source}";
       nativeReference = pkgs.stdenv.mkDerivation {
         pname = "core-math-native-reference";
         inherit version;
@@ -260,7 +266,7 @@
             else if k.precision == "binary64" && (k.arity or 1) == 2 then "KERNEL64_BINARY(${k.symbol})"
             else throw "native reference signature missing for ${k.symbol}") kernels)}' kernels.h
           $CC -std=gnu11 -O2 -Wall -Wextra -fno-fast-math -frounding-math -ffp-contract=off -I. \
-            '${./tests/native-rounding.c}' ${nixpkgs.lib.concatMapStringsSep " " (k: "'${core-math}/${k.source}'") kernels} \
+            '${./tests/native-rounding.c}' ${nixpkgs.lib.concatMapStringsSep " " (k: "'${nativeKernelSource k}'") kernels} \
             -lm -o core-math-native-reference
         '';
         installPhase = ''

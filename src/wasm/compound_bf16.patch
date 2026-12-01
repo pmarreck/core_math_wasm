@@ -1,0 +1,82 @@
+--- a/upstream/src/binaryb16/compound/compound_bf16.c
++++ b/upstream/src/binaryb16/compound/compound_bf16.c
+@@ -32 +31,0 @@
+-#include <math.h> // only used during performance tests
+@@ -39 +37,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -41 +39 @@
+-typedef union {__bf16 f; uint16_t u;} b16u16_u;
++extern float cm_round_bfloat_carrier(double);
+@@ -48 +46 @@
+-#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__))
++#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__) || defined(__wasm__))
+@@ -107,5 +104,0 @@
+-static inline int isodd(b16u16_u v) {
+-  if (v.f == 0.0f) return 0;
+-  return (v.u & 0x7fff) >> 7 == 134 - __builtin_ctz(0x80 | v.u);
+-}
+-
+@@ -114,2 +107,2 @@
+-  b16u16_u v = {.f = x};
+-  uint16_t u = v.u & 0x7fff; // mask sign bit
++  b32u32_u v = {.f = x};
++  uint16_t u = (v.u >> 16) & 0x7fff; // mask sign bit
+@@ -122,3 +115,4 @@
+-__attribute__((noinline)) __bf16 as_compoundf_special(__bf16 x, __bf16 y){
+-  b16u16_u nx = {.f = x}, ny = {.f = y};
+-  uint16_t ax = nx.u<<1, ay = ny.u<<1;
++static __attribute__((noinline)) __bf16 as_compoundf_special(__bf16 x, __bf16 y){
++  b32u32_u nx = {.f = x}, ny = {.f = y};
++  const uint16_t ux = nx.u >> 16, uy = ny.u >> 16;
++  uint16_t ax = ux<<1, ay = uy<<1;
+@@ -128 +122 @@
+-      return is_signaling_bf16 (y) ? x + y : 1.0f16;
++      return is_signaling_bf16 (y) ? x + y : 1.0f;
+@@ -143 +137 @@
+-  const b16u16_u mone = {.f = -1.0f};
++  const uint16_t mone = 0xbf80;
+@@ -148,3 +142,3 @@
+-      if (nx.u > mone.u) return 0.0f / 0.0f; // rule (g)
+-      int sy = ny.u>>15; // sign bit of y
+-      if (nx.u == mone.u){
++      if (ux > mone) return 0.0f / 0.0f; // rule (g)
++      int sy = uy>>15; // sign bit of y
++      if (ux == mone){
+@@ -166 +160 @@
+-  if (__builtin_expect (nx.u >= 0x7f80, 0)){
++  if (__builtin_expect (ux >= 0x7f80, 0)){
+@@ -169 +163 @@
+-      if (nx.u>>15) return 0.0f / 0.0f; // x = -Inf, rule (g)
++      if (ux>>15) return 0.0f / 0.0f; // x = -Inf, rule (g)
+@@ -171 +165 @@
+-      return (ny.u>>15) ? 1.0f/x : x;
++      return (uy>>15) ? 1.0f/x : x;
+@@ -174 +168 @@
+-    if (nx.u > mone.u) {
++    if (ux > mone) {
+@@ -181 +175 @@
+-    if (ny.u>>15) { // y < 0
++    if (uy>>15) { // y < 0
+@@ -590 +584,2 @@
+-  __bf16 lb = v.f - err.f, rb = v.f + err.f;
++  __bf16 lb = cm_round_bfloat_carrier (v.f - err.f);
++  __bf16 rb = cm_round_bfloat_carrier (v.f + err.f);
+@@ -829 +824 @@
+-    __bf16 res = 1.0f + x;
++    __bf16 res = cm_round_bfloat_carrier ((double) 1 + x);
+@@ -845 +840 @@
+-    return 1.0 + h * 0.5;
++    return cm_round_bfloat_carrier (1.0 + h * 0.5);
+@@ -896,2 +891,2 @@
+-    left = v.f;
+-    right = ww.f;
++    left = cm_round_bfloat_carrier (v.f);
++    right = cm_round_bfloat_carrier (ww.f);
+@@ -928 +923 @@
+-  __bf16 res = v.f;
++  __bf16 res = cm_round_bfloat_carrier (v.f);
+@@ -1056,4 +1050,0 @@
+-// dummy function since GNU libc does not provide it
+-__bf16 compound_bf16 (__bf16 x, __bf16 y) {
+-  return (__bf16) powf (1.0f + (float) x, (float) y);
+-}

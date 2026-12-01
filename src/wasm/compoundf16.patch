@@ -1,0 +1,82 @@
+--- a/upstream/src/binary16/compound/compoundf16.c
++++ b/upstream/src/binary16/compound/compoundf16.c
+@@ -47 +46,0 @@
+-#include <math.h> // needed to define compoundf since it is not in glibc
+@@ -56 +54,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -103 +101 @@
+-#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__))
++#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__) || defined(__wasm__))
+@@ -916 +914 @@
+-      return is_signalingf (y) ? x + y : 1.0f16;
++      return is_signalingf (y) ? x + y : ((_Float16)1.0f);
+@@ -920 +918 @@
+-      if (x < -1.0f16) {
++      if (x < -((_Float16)1.0f)) {
+@@ -924 +922 @@
+-        return 0.0f16 / 0.0f16; // rule (g)
++        return ((_Float16)0.0f) / ((_Float16)0.0f); // rule (g)
+@@ -927 +925 @@
+-        return 1.0f16; // rule (a)
++        return ((_Float16)1.0f); // rule (a)
+@@ -931 +929 @@
+-  const b16u16_u mone = {.f = -1.0f16};
++  const b16u16_u mone = {.f = -((_Float16)1.0f)};
+@@ -936 +934 @@
+-      if (nx.u > mone.u) return 0.0f16 / 0.0f16; // rule (g)
++      if (nx.u > mone.u) return ((_Float16)0.0f) / ((_Float16)0.0f); // rule (g)
+@@ -940 +938 @@
+-	  return 0.0f16; // Rule (c)
++	  return ((_Float16)0.0f); // Rule (c)
+@@ -942 +940 @@
+-	  return 1.0f16/0.0f16; // Rule (b)
++	  return ((_Float16)1.0f)/((_Float16)0.0f); // Rule (b)
+@@ -944 +942 @@
+-      if (x < 0.0f16){
++      if (x < ((_Float16)0.0f)){
+@@ -946 +944 @@
+-	  return 0.0f16;
++	  return ((_Float16)0.0f);
+@@ -948 +946 @@
+-	  return 1.0f16/0.0f16;
++	  return ((_Float16)1.0f)/((_Float16)0.0f);
+@@ -950 +948 @@
+-      if (x > 0.0f16){
++      if (x > ((_Float16)0.0f)){
+@@ -952 +950 @@
+-	  return 0.0f16;
++	  return ((_Float16)0.0f);
+@@ -954 +952 @@
+-	  return 1.0f16/0.0f16;
++	  return ((_Float16)1.0f)/((_Float16)0.0f);
+@@ -956 +954 @@
+-      return 1.0f16;
++      return ((_Float16)1.0f);
+@@ -965 +963 @@
+-      if (nx.u>>15) return 0.0f16 / 0.0f16; // x = -Inf, rule (g)
++      if (nx.u>>15) return ((_Float16)0.0f) / ((_Float16)0.0f); // x = -Inf, rule (g)
+@@ -967 +965 @@
+-      return (ny.u>>15) ? 1.0f16/x : x;
++      return (ny.u>>15) ? ((_Float16)1.0f)/x : x;
+@@ -974 +972 @@
+-      return 0.0f16 / 0.0f16; // x < -1.0: rule (g)
++      return ((_Float16)0.0f) / ((_Float16)0.0f); // x < -1.0: rule (g)
+@@ -981 +979 @@
+-      return 1.0f16/0.0f16;
++      return ((_Float16)1.0f)/((_Float16)0.0f);
+@@ -983 +981 @@
+-      return 0.0f16;
++      return ((_Float16)0.0f);
+@@ -985 +983 @@
+-  return 0.0f16;
++  return ((_Float16)0.0f);
+@@ -1073 +1071 @@
+-  if (__builtin_expect (res != -1.0f16, 1))
++  if (__builtin_expect (res != -((_Float16)1.0f), 1))
+@@ -1084,6 +1081,0 @@
+-#ifndef SKIP_C_FUNC_REDEF // icx provides this function
+-/* just to compile since glibc does not contain this function */
+-_Float16 compoundf16(_Float16 x, _Float16 y){
+-  return powf(1.0f+x,y);
+-}
+-#endif

@@ -1,0 +1,28 @@
+--- a/upstream/src/binaryb16/tgamma/tgamma_bf16.c
++++ b/upstream/src/binaryb16/tgamma/tgamma_bf16.c
+@@ -38 +37,0 @@
+-#include <math.h> // only used in performance test
+@@ -48 +47 @@
+-#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__))
++#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__) || defined(__wasm__))
+@@ -86 +85 @@
+-__bf16 cr_tgamma_bf16(__bf16 xf16){
++double cr_tgamma_bf16(__bf16 xf16){
+@@ -108 +107 @@
+-    __bf16 r = f;
++    double r = f;
+@@ -131 +129,0 @@
+-  int32_t k = fx; // specific tgamma_bf16: no overflow possible
+@@ -144,0 +143 @@
++    const int32_t k = (int32_t) fx; // positive and below the overflow threshold
+@@ -148,0 +148,2 @@
++  // Every bfloat16 with magnitude at least 256 is an integer.
++  const int32_t k = (int32_t) fx;
+@@ -179 +180 @@
+-  __bf16 r = f;
++  double r = f;
+@@ -187,4 +187,0 @@
+-// dummy function since GNU libc does not provide it
+-__bf16 tgamma_bf16 (__bf16 x) {
+-  return (__bf16) tgammaf ((float) x);
+-}

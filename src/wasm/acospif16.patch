@@ -1,0 +1,17 @@
+--- a/upstream/src/binary16/acospi/acospif16.c
++++ b/upstream/src/binary16/acospi/acospif16.c
+@@ -31 +30,0 @@
+-#include <math.h> // for sqrtf
+@@ -38 +36,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -69 +67 @@
+-      return (u == 0x3f800000u) ? 0.0f16 : 1.0f;
++      return (u == 0x3f800000u) ? ((_Float16)0.0f) : 1.0f;
+@@ -119 +117 @@
+-    y = sqrtf (1.0f - t) * y;
++    y = __builtin_sqrtf (1.0f - t) * y;
+@@ -128,4 +125,0 @@
+-// dummy function since GNU libc does not provide it
+-_Float16 acospif16 (_Float16 x) {
+-  return (_Float16) acosf ((float) x) / (float) M_PI;
+-}

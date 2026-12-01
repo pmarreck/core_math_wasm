@@ -214,7 +214,8 @@ Use `sinpi` and `cospi` for angles given as multiples of π.
 # 0
 ```
 
-Binary16 and bfloat16 support `sqrt`, trig and inverse trig, `exp`,
+All 43 binary16 and all 43 bfloat16 kernels from the pinned revision are
+available. Both formats support `sqrt`, trig and inverse trig, `exp`,
 `log`, `hypot`, and `pow` on their typed float stacks. They also
 offer `cbrt`, `rsqrt`, `exp2`, `expm1`, `log1p`, `log2`, and `log10`,
 as well as the hyperbolic functions and `sinpi`, `cospi`, and `tanpi`.

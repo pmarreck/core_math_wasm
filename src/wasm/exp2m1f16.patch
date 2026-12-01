@@ -1,0 +1,14 @@
+--- a/upstream/src/binary16/exp2m1/exp2m1f16.c
++++ b/upstream/src/binary16/exp2m1/exp2m1f16.c
+@@ -31 +30,0 @@
+-#include <math.h> // only used during performance tests
+@@ -38 +36,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -1038 +1036 @@
+-  if ((u > 0x4c00 && u < 0x8000) || (u == 0x4c00 && y > 0x1.ffcp+15f16)) errno = ERANGE; // overflow
++  if ((u > 0x4c00 && u < 0x8000) || (u == 0x4c00 && y > ((_Float16)0x1.ffcp+15f))) errno = ERANGE; // overflow
+@@ -1043,4 +1040,0 @@
+-// dummy function since GNU libc does not provide it
+-_Float16 exp2m1f16 (_Float16 x) {
+-  return (_Float16) (exp2f ((float) x) - 1.0f);
+-}

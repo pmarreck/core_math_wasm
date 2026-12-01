@@ -1,0 +1,11 @@
+--- a/upstream/src/binary16/atanpi/atanpif16.c
++++ b/upstream/src/binary16/atanpi/atanpif16.c
+@@ -31 +30,0 @@
+-#include <math.h> // only used for performance tests
+@@ -38 +36,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -167,4 +164,0 @@
+-// dummy function since GNU libc does not provide it
+-_Float16 atanpif16 (_Float16 x) {
+-  return (_Float16) atanf ((float) x) / (float) M_PI;
+-}

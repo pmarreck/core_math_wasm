@@ -76,3 +76,7 @@ four, six, and eight correctness processes were 5.71 s, 5.18 s, and
 5.15 s on Linux amd64. The runner now allows up to eight processes and
 checks binary16 and bfloat16 in separate processes. The benchmark checks
 still run after numerical and runtime correctness.
+
+Completing the short-format gamma families raised one local fresh run
+to 7.82 s. Three independent groups per short format passed the same
+numerical coverage in 5.46 s in a subsequent run.

@@ -188,18 +188,18 @@ static int signaling32(uint32_t bits) {
   return nan32(bits) && !(bits & UINT32_C(0x00400000));
 }
 
-static int compound32(mpfr_ptr out, mpfr_srcptr x, mpfr_srcptr y, mpfr_rnd_t mode) {
+static int compound(mpfr_ptr out, mpfr_srcptr x, mpfr_srcptr y, mpfr_rnd_t mode) {
   if (!mpfr_nan_p(x) && mpfr_cmp_si(x, -1) < 0) {
     mpfr_set_nan(out);
     return 0;
   }
-  /* The 192-bit temporary holds 1+x exactly for every finite binary32 x. */
+  /* The 192-bit temporary holds 1+x exactly for binary16, bfloat16, and binary32. */
   mpfr_add_ui(c, x, 1, MPFR_RNDN);
   return mpfr_pow(out, c, y, mode);
 }
 
 static uint32_t certify32(unary f, binary g, uint32_t x, uint32_t y) {
-  if ((g == mpfr_hypot || g == mpfr_pow || g == compound32) && (signaling32(x) || signaling32(y)))
+  if ((g == mpfr_hypot || g == mpfr_pow || g == compound) && (signaling32(x) || signaling32(y)))
     return UINT32_C(0x7fc00000);
   mpfr_set_flt(a, float32(x), MPFR_RNDN);
   if (g) mpfr_set_flt(b, float32(y), MPFR_RNDN);
@@ -276,7 +276,7 @@ static int shaped32_corpus(binary g, const char *path, int full) {
 static int shaped32(const char *name, const char *path, int full) {
   const binary g = !strcmp(name, "atan2") ? mpfr_atan2 : !strcmp(name, "atan2pi") ? mpfr_atan2pi :
                    !strcmp(name, "hypot") ? mpfr_hypot : !strcmp(name, "pow") ? mpfr_pow :
-                   !strcmp(name, "compound") ? compound32 : NULL;
+                   !strcmp(name, "compound") ? compound : NULL;
   if (!g && strcmp(name, "sincos")) return 2;
   mpfr_inits2(24, a, b, (mpfr_ptr)0);
   mpfr_init2(c, 192);
@@ -379,8 +379,11 @@ int main(int argc, char **argv) {
   if (argc == 4 && !strcmp(argv[1], "--short-binary")) {
     const binary operation = !strcmp(argv[3], "hypot") ? mpfr_hypot :
       !strcmp(argv[3], "pow") ? mpfr_pow : !strcmp(argv[3], "atan2") ? mpfr_atan2 :
-      !strcmp(argv[3], "atan2pi") ? mpfr_atan2pi : NULL;
-    return short_binary_vectors(argv[2], operation);
+      !strcmp(argv[3], "atan2pi") ? mpfr_atan2pi : !strcmp(argv[3], "compound") ? compound : NULL;
+    if (operation == compound) mpfr_init2(c, 192);
+    const int status = short_binary_vectors(argv[2], operation);
+    if (operation == compound) mpfr_clear(c);
+    return status;
   }
   if (argc == 5 && !strcmp(argv[1], "--shaped32")) return shaped32(argv[2], argv[3], !strcmp(argv[4], "full"));
   if (argc == 3 && !strcmp(argv[1], "--atan2")) return binary64_vectors(mpfr_atan2, argv[2], 0);

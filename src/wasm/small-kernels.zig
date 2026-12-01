@@ -25,10 +25,23 @@ extern fn coremath_cr_tanh_bf16(f32) f32;
 extern fn coremath_cr_sinpi_bf16(f32) f32;
 extern fn coremath_cr_cospi_bf16(f32) f32;
 extern fn coremath_cr_tanpi_bf16(f32) f32;
+extern fn coremath_cr_asinpi_bf16(f32) f32;
+extern fn coremath_cr_acospi_bf16(f32) f32;
+extern fn coremath_cr_atanpi_bf16(f32) f32;
+extern fn coremath_cr_exp10_bf16(f32) f32;
+extern fn coremath_cr_exp2m1_bf16(f32) f32;
+extern fn coremath_cr_exp10m1_bf16(f32) f32;
+extern fn coremath_cr_log2p1_bf16(f32) f32;
+extern fn coremath_cr_log10p1_bf16(f32) f32;
+extern fn coremath_cr_erf_bf16(f32) f64;
+extern fn coremath_cr_erfc_bf16(f32) f64;
+extern fn coremath_cr_lgamma_bf16(f32) f64;
+extern fn coremath_cr_tgamma_bf16(f32) f64;
 extern fn coremath_cr_hypot_bf16(f32, f32) f64;
 extern fn coremath_cr_pow_bf16(f32, f32) f64;
 extern fn coremath_cr_atan2_bf16(f32, f32) f64;
 extern fn coremath_cr_atan2pi_bf16(f32, f32) f64;
+extern fn coremath_cr_compound_bf16(f32, f32) f32;
 
 // The upstream short-format square roots widen exactly to f32, take sqrtf,
 // then round once to the selected destination format.
@@ -156,4 +169,60 @@ export fn cr_cospi_bf16(bits: u32) u32 {
 
 export fn cr_tanpi_bf16(bits: u32) u32 {
     return bfloat.fromF32(coremath_cr_tanpi_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_asinpi_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_asinpi_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_acospi_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_acospi_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_atanpi_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_atanpi_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_exp10_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_exp10_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_exp2m1_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_exp2m1_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_exp10m1_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_exp10m1_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_log2p1_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_log2p1_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_log10p1_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_log10p1_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_erf_bf16(bits: u32) u32 {
+    return bfloat.fromFloat(coremath_cr_erf_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_erfc_bf16(bits: u32) u32 {
+    return bfloat.fromFloat(coremath_cr_erfc_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_lgamma_bf16(bits: u32) u32 {
+    return bfloat.fromFloat(coremath_cr_lgamma_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_tgamma_bf16(bits: u32) u32 {
+    return bfloat.fromFloat(coremath_cr_tgamma_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cm_round_bfloat_carrier(value: f64) f32 {
+    return bfloat.toF32(bfloat.fromFloat(value));
+}
+
+export fn cr_compound_bf16(x: u32, y: u32) u32 {
+    return bfloat.fromF32(coremath_cr_compound_bf16(bfloat.toF32(@truncate(x)), bfloat.toF32(@truncate(y))));
 }

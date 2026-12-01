@@ -1,0 +1,21 @@
+--- a/upstream/src/binaryb16/log10p1/log10p1_bf16.c
++++ b/upstream/src/binaryb16/log10p1/log10p1_bf16.c
+@@ -31 +30,0 @@
+-#include <math.h> // only used during performance tests
+@@ -38 +36,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -40 +38 @@
+-typedef union {__bf16 f; uint16_t u;} b16u16_u;
++typedef union {float f; uint32_t u;} cm_bfloat_carrier;
+@@ -201,3 +199,3 @@
+-  static const b16u16_u nan = {.u = 0x7fc0}; // qNaN
+-  static const b16u16_u inf = {.u = 0x7f80}; // +Inf
+-  static const b16u16_u minus_inf = {.u = 0xff80}; // -Inf
++  static const cm_bfloat_carrier nan = {.u = 0x7fc00000}; // qNaN
++  static const cm_bfloat_carrier inf = {.u = 0x7f800000}; // +Inf
++  static const cm_bfloat_carrier minus_inf = {.u = 0xff800000}; // -Inf
+@@ -262,4 +259,0 @@
+-// dummy function since GNU libc does not provide it
+-__bf16 log10p1_bf16 (__bf16 x) {
+-  return (__bf16) log1pf ((float) x) / logf (10.0f);
+-}

@@ -1,0 +1,66 @@
+--- a/upstream/src/binaryb16/acospi/acospi_bf16.c
++++ b/upstream/src/binaryb16/acospi/acospi_bf16.c
+@@ -31 +30,0 @@
+-#include <math.h> // for sqrtf
+@@ -38 +36,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -41,45 +38,0 @@
+-typedef union {__bf16 f; uint16_t u;} b16u16_u;
+-
+-/* convert exactly a __bf16 to float, keeping sNaN
+-   (the cast float f = x transforms a sNaN into a qNaN) */
+-static float
+-bf16_to_float (__bf16 x)
+-{
+-  b16u16_u v = {.f = x};
+-  b32u32_u w = {.u = (uint32_t) v.u << 16};
+-  return w.f;
+-}
+-
+-/* rounds a float to a __bf16. This is slightly faster than the libgcc
+-   routine, as of GCC 15.2.0. The libgcc routine for float to __b16
+-   conversion is at libgcc/soft-fp/extendbfsf2.c, and for __bf16 to float
+-   at libgcc/soft-fp/truncsfbf2.c. The libgcc routines do more work: they
+-   also emulate FP exceptions (FP_INIT_EXCEPTIONS and FP_HANDLE_EXCEPTIONS)
+-   which are ABI-specific. */
+-static __bf16
+-float_to_bf16 (float x)
+-{
+-  b32u32_u w = {.f = x};
+-  int a = 1.0f - 0x1p-25f == 1.0f;   // true for RNDN and RNDU
+-  int b = -1.0f + 0x1p-25f == -1.0f; // true for RNDN and RNDD
+-  b16u16_u v;
+-  uint16_t frac = w.u; // trailing bits
+-  switch ((a<<1) | b) {
+-  case 0: // RNDZ
+-    v.u = w.u >> 16;
+-    break;
+-  case 1: // RNDD
+-    v.u = (w.u >> 31) ? (w.u >> 16) + (frac != 0) : w.u >> 16;
+-    break;
+-  case 2: // RNDU
+-    v.u = (w.u >> 31) ? w.u >> 16 : (w.u >> 16) + (frac != 0);
+-    break;
+-  case 3: // RNDN
+-    v.u = (frac < 0x8000) ? w.u >> 16
+-      : (frac > 0x8000) ? (w.u >> 16) + 1
+-      : (w.u >> 16) + ((w.u >> 16) & 1);
+-    break;
+-  }
+-  return v.f;
+-}
+-
+@@ -106 +59 @@
+-  b32u32_u v = {.f = bf16_to_float (x)};
++  b32u32_u v = {.f = x};
+@@ -143 +96 @@
+-    y = sqrtf (1.0f - t) * y;
++    y = __builtin_sqrtf (1.0f - t) * y;
+@@ -150 +103 @@
+-  return float_to_bf16 (y);
++  return y;
+@@ -153,4 +105,0 @@
+-// dummy function since GNU libc does not provide it
+-__bf16 acospi_bf16 (__bf16 x) {
+-  return (__bf16) acosf ((float) x) / (float) M_PI;
+-}

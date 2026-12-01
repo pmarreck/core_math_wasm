@@ -1,0 +1,11 @@
+--- a/upstream/src/binary16/erf/erff16.c
++++ b/upstream/src/binary16/erf/erff16.c
+@@ -38 +37,0 @@
+-#include <math.h>
+@@ -45 +43,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -158,4 +155,0 @@
+-// dummy function since GNU libc does not provide it
+-_Float16 erff16 (_Float16 x) {
+-  return (_Float16) erff ((float) x);
+-}

@@ -1,0 +1,12 @@
+--- a/upstream/src/binary16/tgamma/tgammaf16.c
++++ b/upstream/src/binary16/tgamma/tgammaf16.c
+@@ -38 +37,0 @@
+-#include <math.h> // only used in performance test
+@@ -48 +47 @@
+-#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__))
++#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__) || defined(__wasm__))
+@@ -186,4 +184,0 @@
+-// dummy function since GNU libc does not provide it
+-_Float16 tgammaf16 (_Float16 x) {
+-  return (_Float16) tgammaf ((float) x);
+-}

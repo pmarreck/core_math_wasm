@@ -45,7 +45,7 @@ entry point or initialization call. Exported scalar functions are:
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
 | `cm_fma64` | f64, f64, f64 | f64 | Zig compiler-rt support primitive |
 
-The `memory` export has a fixed fifteen-page (960 KiB) ceiling. Scalar calls allocate
+The `memory` export has a fixed sixteen-page (1,024 KiB) ceiling. Scalar calls allocate
 no caller-owned buffers and need no deallocation; internal stack/scratch belongs
 to the instance. Use an instance serially. There are no arbitrary-byte APIs yet.
 JavaScript callers pass numbers; Wasm rounds f32 arguments to binary32 on entry.
@@ -575,12 +575,13 @@ native C on 9,010 and 301,887 inputs.
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
 each function's input and output counts and whether it is selected. This
-increment selects 143 declarations, including every binary32 and binary64 kernel.
+increment selects 169 declarations, covering every binary16, bfloat16,
+binary32, and binary64 kernel.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
-| binary16 | 43 | 30 |
-| bfloat16 | 43 | 30 |
+| binary16 | 43 | 43 |
+| bfloat16 | 43 | 43 |
 | binary32 | 42 | 42 |
 | binary64 | 41 | 41 |
 | binary80 | 8 | 0 |
@@ -644,12 +645,25 @@ C and MPFR on six packaged Wasm builds. The Wasm linker shares coefficient
 tables whose upstream literals match. The source inventory verifies every
 shared table against the pinned revision.
 
+### Complete short-format coverage
+
+Both short formats also support inverse angles in multiples of π,
+base-specific exponential and logarithmic variants, error functions,
+gamma and log absolute gamma, and `compound`. `compound` follows
+the same domain rule as binary32 and uses the precision of the chosen
+stack or raw encoded parameters. The Wasm port of bfloat16 `tgamma`
+handles a negative integer pole before any float-to-integer conversion.
+This preserves the NaN result for large negative inputs.
+
+The last 24 unary ports matched pinned native C and MPFR on all
+1,572,864 input encodings. The two compound kernels matched on another
+66,048 input pairs. Each check exercises six packaged Wasm builds.
+
 ### Port order
 
 [PLAN.md](../PLAN.md#core-math-coverage-in-priority-order) orders the ports by
-common use, available portable C, and qualification cost. Binary16 and
-bfloat16 are next. They use exact bit encodings and have small enough
-unary domains for exhaustive checks. Extended precision follows.
+common use, available portable C, and qualification cost. Extended
+precision is next, starting with binary128 square root and magnitude.
 
 An assembly fast path in the source can coexist with an equivalent portable
 branch. For example, upstream binary64 trig can use x86 `roundsd` or ARM

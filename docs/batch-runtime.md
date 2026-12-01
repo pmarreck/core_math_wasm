@@ -151,18 +151,18 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | `sin cos tan` | Float `radians → result` at the selected b16, bf16, f32, or f64 precision |
 | `acos asin atan` | Float `x → radians` at the selected b16, bf16, f32, or f64 precision |
 | `sinpi cospi tanpi` | Float `angle → result`, with the input in multiples of π, at b16, bf16, f32, or f64 precision |
-| `asinpi acospi atanpi` | Float `x → angle`, with the result in multiples of π, at f32 or f64 precision |
+| `asinpi acospi atanpi` | Float `x → angle`, with the result in multiples of π, at b16, bf16, f32, or f64 precision |
 | `cbrt rsqrt` | Float `x → result` using cube root or reciprocal square root at the selected b16, bf16, f32, or f64 precision |
 | `sqrt` | Float `x → result` using b16, bf16, f32, or f64 precision |
 | `hypot` | Float `x y → magnitude` at the selected b16, bf16, f32, or f64 precision |
 | `exp log` | Float `x → result` at the selected b16, bf16, f32, or f64 precision. `log` is natural log |
 | `exp2 expm1 log2 log10 log1p` | Float `x → result` at the selected b16, bf16, f32, or f64 precision |
 | `acosh asinh atanh cosh sinh tanh` | Float `x → result` at the selected b16, bf16, f32, or f64 precision |
-| `erf exp10` | Float `x → result` at the selected f32 or f64 precision |
-| `erfc exp2m1 exp10m1 log2p1 log10p1` | Float `x → result` at the selected f32 or f64 precision |
-| `lgamma tgamma` | Float `x → result` at f32 or f64 precision. `lgamma` returns the log of absolute gamma |
+| `erf exp10` | Float `x → result` at the selected b16, bf16, f32, or f64 precision |
+| `erfc exp2m1 exp10m1 log2p1 log10p1` | Float `x → result` at the selected b16, bf16, f32, or f64 precision |
+| `lgamma tgamma` | Float `x → result` at b16, bf16, f32, or f64 precision. `lgamma` returns the log of absolute gamma |
 | `pow` | Float `base exponent → result` at the selected b16, bf16, f32, or f64 precision. An uncertified f64 result on finite valid input returns `unresolved_rounding` |
-| `compound` | Float `x y → (1 + x)^y` at f32 precision. An uncertified result on finite valid input returns `unresolved_rounding` |
+| `compound` | Float `x y → (1 + x)^y` at b16, bf16, or f32 precision. An uncertified f32 result on finite valid input returns `unresolved_rounding` |
 | `sincos` | Float `( radians -- cosine sine )` at b16, bf16, f32, or f64 precision |
 | `atan2` | Float `y x → radians` at b16, bf16, f32, or f64 precision |
 | `atan2pi` | Float `y x → angle` in multiples of π at b16, bf16, f32, or f64 precision |
@@ -473,7 +473,7 @@ Existing programs using `integer_rounding MODE` remain accepted.
 | Emitted i64 and f64 values | 0–65,536 combined per execution |
 | Work budget | 1,000,000 units per execution |
 | Matrix input and output | 8,192 input and 4,096 output f64 values |
-| Wasm linear memory | Fixed 58 pages (3,712 KiB) per batch instance |
+| Wasm linear memory | Fixed 59 pages (3,776 KiB) per batch instance |
 
 Stack capacity is fixed in the shipped Wasm. Changing it requires changing
 `max_stack` in [the guest limits](../src/batch/program.zig) and rebuilding

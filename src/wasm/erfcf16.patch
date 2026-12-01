@@ -1,0 +1,12 @@
+--- a/upstream/src/binary16/erfc/erfcf16.c
++++ b/upstream/src/binary16/erfc/erfcf16.c
+@@ -38 +37,0 @@
+-#include <math.h> // only used for performance tests
+@@ -45 +43,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -162,5 +159,0 @@
+-}
+-
+-// dummy function since GNU libc does not provide it
+-_Float16 erfcf16 (_Float16 x) {
+-  return (_Float16) erfcf ((float) x);

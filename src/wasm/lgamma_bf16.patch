@@ -1,0 +1,34 @@
+--- a/upstream/src/binaryb16/lgamma/lgamma_bf16.c
++++ b/upstream/src/binaryb16/lgamma/lgamma_bf16.c
+@@ -38 +37,0 @@
+-#include <math.h> // for signgam
+@@ -88 +87 @@
+-__bf16 cr_lgamma_bf16 (__bf16 xf16){
++double cr_lgamma_bf16 (__bf16 xf16){
+@@ -96 +94,0 @@
+-      signgam = 1;
+@@ -106,3 +104 @@
+-      t.f = x;
+-      // gamma(+0) = +Inf, gamma(-0) = -Inf
+-      if(!(t.u<<1)) signgam = 1 - 2*(t.u >> 31);
++
+@@ -112 +107,0 @@
+-      signgam = 1;
+@@ -118,9 +112,0 @@
+-  /* Check the value of fx to avoid a spurious invalid exception.
+-     Note that for a binary32 |x| >= 2^23, x is necessarily an integer,
+-     and we already dealed with negative integers, thus now:
+-     -2^23 < x < +Inf and x is not a negative integer nor 0, 1, 2. */
+-  if (__builtin_expect (fx >= 0, 1))
+-    signgam = 1;
+-  else
+-    // gamma(x) is negative in (-2n-1,-2n), thus when fx is odd
+-    signgam = 1 - ((((int)fx)&1)<<1);
+@@ -227 +213 @@
+-  __bf16 r = f; // specific lgamma_bf16
++  double r = f; // specific lgamma_bf16
+@@ -232,4 +217,0 @@
+-// dummy function since GNU libc does not provide it
+-__bf16 lgamma_bf16 (__bf16 x) {
+-  return (__bf16) lgammaf ((float) x);
+-}

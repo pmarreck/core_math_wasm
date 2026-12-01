@@ -1,0 +1,18 @@
+--- a/upstream/src/binary16/log10p1/log10p1f16.c
++++ b/upstream/src/binary16/log10p1/log10p1f16.c
+@@ -31 +30,0 @@
+-#include <math.h> // only used during performance tests
+@@ -38 +36,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -217,3 +215,3 @@
+-  if (u == 0x41100000u) return 1.0f16; // x = 9
+-  if (u == 0x42c60000u) return 2.0f16; // x = 99
+-  if (u == 0x4479c000u) return 3.0f16; // x = 999
++  if (u == 0x41100000u) return ((_Float16)1.0f); // x = 9
++  if (u == 0x42c60000u) return ((_Float16)2.0f); // x = 99
++  if (u == 0x4479c000u) return ((_Float16)3.0f); // x = 999
+@@ -232,4 +229,0 @@
+-// dummy function since GNU libc does not provide it
+-_Float16 log10p1f16 (_Float16 x) {
+-  return (_Float16) (log1pf ((float) x) * INV_LOG10);
+-}

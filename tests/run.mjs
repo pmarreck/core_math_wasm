@@ -14,14 +14,18 @@ assert.equal(vectors.status, 0, vectors.stderr.toString());
 assert(vectors.stdout.length > 1000, 'independent oracle must emit actual cases');
 const spans = [{name:'scalar-mpfr-vectors',passed:true,milliseconds:Number(process.hrtime.bigint()-start)/1e6}];
 let failed = false;
+const shortGroups = 3;
 const checks = [
   ['ReleaseFast','verify.mjs',[`${fast}/lib/core-math.wasm`]],
   ['ReleaseSafe','verify.mjs',[`${safe}/lib/core-math.wasm`]],
   ['unfused-control','verify.mjs',[`${broken}/lib/core-math.wasm`,'broken']],
   ['scalar-rounding-reference','native-rounding.mjs',[`${fast}/lib/core-math.wasm`,nativeReference,oracle,upstream,productError]],
   ['binary32-shaped-kernels','binary32-shaped.mjs',[upstream,oracle,nativeReference,'sample',fast,safe,broken,lang,langSafe,langSimd]],
-  ...['binary16','binaryb16'].map(precision =>
-    [`${precision}-kernels`,'short-kernels.mjs',[precision,oracle,nativeReference,upstream,fast,safe,broken,lang,langSafe,langSimd]]),
+  ...['binary16','binaryb16'].flatMap(precision =>
+    Array.from({length:shortGroups},(_,group) => [
+      `${precision}-kernels-${group}`,'short-kernels.mjs',
+      [precision,String(group),String(shortGroups),oracle,nativeReference,upstream,fast,safe,broken,lang,langSafe,langSimd],
+    ])),
   ['binary64-kernels','binary64.mjs',[atan2Vectors,unary64Vectors,nativeReference,upstream,fast,safe,broken,lang,langSafe,langSimd,roundingGuardControl,hypotVectors,rawBinary64,powVectors,atan2piVectors]],
   ['structure-and-wasmtime','structure.mjs',[fast]],
   ['bounded-batch-fixture','batch.mjs',[`${fast}/lib/core-math.wasm`,batch]],

@@ -107,10 +107,23 @@ extern fn cr_tanhf16(u32) u32;
 extern fn cr_sinpif16(u32) u32;
 extern fn cr_cospif16(u32) u32;
 extern fn cr_tanpif16(u32) u32;
+extern fn cr_asinpif16(u32) u32;
+extern fn cr_acospif16(u32) u32;
+extern fn cr_atanpif16(u32) u32;
+extern fn cr_exp10f16(u32) u32;
+extern fn cr_exp2m1f16(u32) u32;
+extern fn cr_exp10m1f16(u32) u32;
+extern fn cr_log2p1f16(u32) u32;
+extern fn cr_log10p1f16(u32) u32;
+extern fn cr_erff16(u32) u32;
+extern fn cr_erfcf16(u32) u32;
+extern fn cr_lgammaf16(u32) u32;
+extern fn cr_tgammaf16(u32) u32;
 extern fn cr_hypotf16(u32, u32) u32;
 extern fn cr_powf16(u32, u32) u32;
 extern fn cr_atan2f16(u32, u32) u32;
 extern fn cr_atan2pif16(u32, u32) u32;
+extern fn cr_compoundf16(u32, u32) u32;
 extern fn cr_asin_bf16(u32) u32;
 extern fn cr_acos_bf16(u32) u32;
 extern fn cr_atan_bf16(u32) u32;
@@ -135,10 +148,23 @@ extern fn cr_tanh_bf16(u32) u32;
 extern fn cr_sinpi_bf16(u32) u32;
 extern fn cr_cospi_bf16(u32) u32;
 extern fn cr_tanpi_bf16(u32) u32;
+extern fn cr_asinpi_bf16(u32) u32;
+extern fn cr_acospi_bf16(u32) u32;
+extern fn cr_atanpi_bf16(u32) u32;
+extern fn cr_exp10_bf16(u32) u32;
+extern fn cr_exp2m1_bf16(u32) u32;
+extern fn cr_exp10m1_bf16(u32) u32;
+extern fn cr_log2p1_bf16(u32) u32;
+extern fn cr_log10p1_bf16(u32) u32;
+extern fn cr_erf_bf16(u32) u32;
+extern fn cr_erfc_bf16(u32) u32;
+extern fn cr_lgamma_bf16(u32) u32;
+extern fn cr_tgamma_bf16(u32) u32;
 extern fn cr_hypot_bf16(u32, u32) u32;
 extern fn cr_pow_bf16(u32, u32) u32;
 extern fn cr_atan2_bf16(u32, u32) u32;
 extern fn cr_atan2pi_bf16(u32, u32) u32;
+extern fn cr_compound_bf16(u32, u32) u32;
 
 pub const log32 = cr_logf;
 pub const paired = sincos.evaluate;
@@ -170,6 +196,18 @@ pub inline fn unaryBfloat16(op: p.Word, bits: u16) u16 {
         .sinpi => cr_sinpi_bf16(bits),
         .cospi => cr_cospi_bf16(bits),
         .tanpi => cr_tanpi_bf16(bits),
+        .asinpi => cr_asinpi_bf16(bits),
+        .acospi => cr_acospi_bf16(bits),
+        .atanpi => cr_atanpi_bf16(bits),
+        .exp10 => cr_exp10_bf16(bits),
+        .exp2m1 => cr_exp2m1_bf16(bits),
+        .exp10m1 => cr_exp10m1_bf16(bits),
+        .log2p1 => cr_log2p1_bf16(bits),
+        .log10p1 => cr_log10p1_bf16(bits),
+        .erf => cr_erf_bf16(bits),
+        .erfc => cr_erfc_bf16(bits),
+        .lgamma => cr_lgamma_bf16(bits),
+        .tgamma => cr_tgamma_bf16(bits),
         else => unreachable,
     });
 }
@@ -200,6 +238,18 @@ pub inline fn unaryBinary16(op: p.Word, bits: u16) u16 {
         .sinpi => cr_sinpif16(bits),
         .cospi => cr_cospif16(bits),
         .tanpi => cr_tanpif16(bits),
+        .asinpi => cr_asinpif16(bits),
+        .acospi => cr_acospif16(bits),
+        .atanpi => cr_atanpif16(bits),
+        .exp10 => cr_exp10f16(bits),
+        .exp2m1 => cr_exp2m1f16(bits),
+        .exp10m1 => cr_exp10m1f16(bits),
+        .log2p1 => cr_log2p1f16(bits),
+        .log10p1 => cr_log10p1f16(bits),
+        .erf => cr_erff16(bits),
+        .erfc => cr_erfcf16(bits),
+        .lgamma => cr_lgammaf16(bits),
+        .tgamma => cr_tgammaf16(bits),
         else => unreachable,
     });
 }
@@ -208,6 +258,7 @@ pub inline fn binaryShort(format: short.Format, op: p.Word, a: u16, b: u16) u16 
     return @intCast(switch (op) {
         .hypot => if (format == .b16) cr_hypotf16(a, b) else cr_hypot_bf16(a, b),
         .pow => if (format == .b16) cr_powf16(a, b) else cr_pow_bf16(a, b),
+        .compound => if (format == .b16) cr_compoundf16(a, b) else cr_compound_bf16(a, b),
         .atan2, .atan2_nan => if (format == .b16) cr_atan2f16(a, b) else cr_atan2_bf16(a, b),
         .atan2pi, .atan2pi_nan => if (format == .b16) cr_atan2pif16(a, b) else cr_atan2pi_bf16(a, b),
         else => unreachable,

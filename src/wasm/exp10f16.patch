@@ -1,0 +1,11 @@
+--- a/upstream/src/binary16/exp10/exp10f16.c
++++ b/upstream/src/binary16/exp10/exp10f16.c
+@@ -32 +31,0 @@
+-#include <math.h> // only used during performance tests
+@@ -39 +37,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -1054,4 +1051,0 @@
+-// dummy function since GNU libc does not provide it
+-_Float16 exp10f16 (_Float16 x) {
+-  return (_Float16) exp10f ((float) x);
+-}
