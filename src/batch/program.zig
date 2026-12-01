@@ -126,6 +126,20 @@ pub const Word = enum(u8) {
     asin,
     atan,
     atan2_nan,
+    @"*/",
+    mul_div_floor,
+    mul_div_ceil,
+    mul_div_nearest_even,
+    @"*/mod",
+    mul_div_mod_floor,
+    mul_div_mod_ceil,
+    mul_div_mod_nearest_even,
+
+    pub fn scaledOptions(self: Word) struct { mode: Word, remainder: bool } {
+        const slot = @backingInt(self) - @backingInt(Word.@"*/");
+        const modes = [_]Word{ .div, .div_floor, .div_ceil, .div_nearest_even };
+        return .{ .mode = modes[slot % modes.len], .remainder = slot >= modes.len };
+    }
 };
 
 const IntegerRounding = enum {
@@ -148,6 +162,7 @@ const IntegerRounding = enum {
                 .ceil => .to_int_ceil,
                 .nearest_even => .to_int_nearest_even,
             },
+            .@"*/", .@"*/mod" => @fromBackingInt(@intCast(@backingInt(word) + @as(u8, @backingInt(self)))),
             else => word,
         };
     }
@@ -469,7 +484,10 @@ fn canonical(instruction: Instruction, true_value: i64) bool {
 
 inline fn wordFor(token: []const u8, comptime allow_aliases: bool) ?Word {
     const built_in = if (allow_aliases) tokens.named(Word, token) else std.meta.stringToEnum(Word, token);
-    if (built_in) |word| return if (word == .atan2_nan) null else word;
+    if (built_in) |word| return switch (word) {
+        .atan2_nan, .mul_div_floor, .mul_div_ceil, .mul_div_nearest_even, .mul_div_mod_floor, .mul_div_mod_ceil, .mul_div_mod_nearest_even => null,
+        else => word,
+    };
     if (token.len == 1) return switch (token[0]) {
         '+' => .add,
         '-' => .sub,

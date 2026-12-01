@@ -43,6 +43,7 @@ success(['-V'], /^\d+\.\d+\.\d+\n$/);
 success(['0 {0} repeat {1} add end .', '7', '-9'], '-63\n');
 success(['{1} {0} sub . 2.5 f.', '12', '31'], '19\n2.5\n');
 success(['nearest_even integer_rounding {0} {1} div .', '-7', '2'], '-4\n');
+success(['nearest_even integer_rounding {0} {1} 10000 */mod . .', '1999', '825'], '165\n-825\n');
 success(['{0} {1} atan2 f.', '1.0', '-1.0'], '2.356194490192345\n');
 success(['0.0 sin f. 0.0 cos f.'], '0\n1\n');
 success(['0.0 sincos f. f.'], '0\n1\n');

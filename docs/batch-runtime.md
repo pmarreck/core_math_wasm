@@ -276,13 +276,33 @@ directive at most once. [Scalar `atan2` contract](scalar-contract.md#binary64-at
 
 ### Widened integer intermediates
 
-Forth's `*/` takes `( value multiplier divisor -- quotient )` and computes
-the product in twice the cell width. The related `*/mod` word leaves the
-remainder below the quotient. A proposed checked implementation would use
-the program's `integer_rounding` for the quotient and return `divide_zero`
-or `overflow` when appropriate. That would let
-`9223372036854775807 2 2 */ .` emit `9223372036854775807`. It is useful when
-rescaling fixed-point units without rounding an intermediate value.
+`*/` takes `( value multiplier divisor -- quotient )`. It divides the
+exact product and applies the program's `integer_rounding` to the quotient.
+When the product exceeds the stack type's range, the calculation uses twice
+the cell width. Thus `9223372036854775807 2 2 */ .` emits
+`9223372036854775807` with the default i64 stack.
+
+`*/mod` leaves `remainder quotient` on the stack. The remainder is the
+exact difference `value × multiplier − quotient × divisor`. Both words
+return `divide_zero` for a zero divisor. Either result outside the stack
+type gives `overflow`, including a negative remainder on `u32` when the
+quotient rounds up.
+
+Compute 8.25% of 1,999 cents and emit the rounded tax, then the difference
+in ten-thousandths of a cent.
+
+```sh
+./bin/linux-amd64/core-math-wasm 'nearest_even integer_rounding {0} {1} 10000 */mod . .' 1999 825
+# 165
+# -825
+```
+
+In a warmed Linux amd64 benchmark with Node 24.22.3, 262,144 precompiled
+calculations took a median of 7.34 ms with `*/` on amounts that fit without
+widening and 8.45 ms with separate multiply and divide. An input that
+required the widened product took 13.36 ms with `*/`. Each sample used
+one calling thread, and the results were checked against BigInt arithmetic.
+
 [Forth `*/`](https://forth-standard.org/standard/core/TimesDiv)
 and [Forth `*/MOD`](https://forth-standard.org/standard/core/TimesDivMOD).
 

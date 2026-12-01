@@ -28,6 +28,7 @@ const checks = [
   ['benchmark-paths','benchmark.mjs',[lang,langSimd]],
   ['node-typescript','typescript-consumer.mjs',[lang,langSafe,langSimd]],
   ['covariance-program','covariance.mjs',[lang,langSimd]],
+  ['widened-integer-division','scaled.mjs',[langSafe]],
   ['template-workers','template-pool.mjs',[lang,langSafe,langSimd]],
   ['rotation-3d','rotation.mjs',[lang,langSimd]],
   ['expression-packing','packing.mjs',[lang,langSimd]],

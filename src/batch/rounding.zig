@@ -4,6 +4,10 @@ const p = @import("program.zig");
 pub fn divide(a: anytype, b: @TypeOf(a), op: p.Word) @TypeOf(a) {
     const quotient = @divTrunc(a, b);
     const remainder = @rem(a, b);
+    return adjustQuotient(a, b, quotient, remainder, op);
+}
+
+pub inline fn adjustQuotient(a: anytype, b: @TypeOf(a), quotient: @TypeOf(a), remainder: @TypeOf(a), op: p.Word) @TypeOf(a) {
     if (remainder == 0) return quotient;
     const negative = (a < 0) != (b < 0);
     return switch (op) {
