@@ -50,7 +50,11 @@ valid `UNBASELINED` observations, which return exit status 3. See the
 Quote the space-separated program. `{0}`, `{1}`, and so on select zero-based
 arguments, and successive `{}` tokens take arguments starting at zero. Bare
 integer arguments select `i64`, and arguments with a decimal point or exponent
-select `f64`. Use `--json` to retrieve the scalar and any row-major matrix
+select `f64`. `div` uses the integer stack and truncates toward zero. `fdiv`
+uses the float stack, and `to_float` explicitly moves an integer there.
+[Division examples for the CLI and ABI](docs/batch-runtime.md#division-in-the-cli-and-abi)
+
+Use `--json` to retrieve the scalar and any row-major matrix
 output. The JSON encodes i64 values as decimal strings to preserve all bits.
 It also uses strings for `NaN`, infinities, and negative zero. `--data FILE`
 accepts a JSON number array, and `-` reads from stdin in place of a filename

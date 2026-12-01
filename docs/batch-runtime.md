@@ -112,11 +112,35 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | `prng_bits csprng_bits` | Push one i64 draw |
 | `prng csprng` and curve words | Push one f64 draw |
 
-Integer arithmetic reports overflow and division by zero. Division truncates
-toward zero. Float arithmetic follows Wasm nearest-even IEEE behavior. `to_float`
-can round. `to_int` truncates toward zero and checks the signed range, including
-rejecting nonfinite inputs. A word ending in `32` explicitly demotes its argument
-to binary32, calls the upstream kernel and promotes the result to f64.
+Integer arithmetic reports overflow and division by zero. `div` truncates
+toward zero, so `5 2 div` returns `2` and `-5 2 div` returns `-2`. `fdiv`
+uses Wasm nearest-even IEEE floating-point arithmetic, so `5.0 2.0 fdiv`
+returns `2.5`. There is no implicit conversion between stacks. If the two
+operands are on the float stack, `div` reports `underflow` when the integer
+stack has fewer than two cells.
+
+`to_float` moves an i64 to the float stack and can round. `to_int` moves an
+f64 to the integer stack, truncates toward zero, and rejects values outside the
+signed range and nonfinite inputs. A word ending in `32` explicitly demotes
+its argument to binary32, calls the upstream kernel and promotes the result
+to f64.
+
+### Division in the CLI and ABI
+
+```sh
+./bin/linux-amd64/core-math-wasm --json '{0} {1} div' 5 2
+# {"kind":"i64","value":"2","output":[]}
+./bin/linux-amd64/core-math-wasm --json '{0} {1} fdiv' 5.0 2.0
+# {"kind":"f64","value":2.5,"output":[]}
+./bin/linux-amd64/core-math-wasm --json '{0} to_float {1} to_float fdiv' 5 2
+# {"kind":"f64","value":2.5,"output":[]}
+```
+
+In the raw ABI, compile `$0 $1 div` with parameter kinds `[1, 1]` and bind
+the i64 payloads for `5` and `2`. The result kind is `1` and the result bits
+are `0x0000000000000002`. Compile `$0 $1 fdiv` with kinds `[2, 2]` and bind
+the f64 payloads for `5.0` and `2.0`. The result kind is `2` and the result
+bits are `0x4004000000000000`, the IEEE representation of `2.5`.
 
 ## Limits and termination
 
