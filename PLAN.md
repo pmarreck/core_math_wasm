@@ -8,7 +8,6 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## CORE-MATH coverage in priority order
 
-- [x] Port binary64 `exp`, `exp2`, `expm1`, `log`, `log2`, `log10`, and `log1p` and verify all declared upstream hard cases (context: docs/scalar-contract.md#binary64-exponential-and-logarithm-kernels; done 2026-12-01 13:58 EST; commit 3ac66f8).
 - [x] Port binary64 `pow` and verify the upstream hard cases and recoverable rounding guard (context: docs/scalar-contract.md#binary64-power; done 2026-12-01 14:12 EST; commit 74d531f).
 - [x] Port binary32 `tan`, `cbrt`, `rsqrt`, and `log10` and verify all signaling NaNs and sampled numerical cases (context: docs/scalar-contract.md#binary32-tangent-roots-and-base-10-logarithm; done 2026-12-01 14:19 EST; commit 7b277f0).
 - [x] Port binary32 `atan2`, `hypot`, `pow`, and paired `sincos` and replay the pinned hard cases (context: docs/scalar-contract.md#binary32-two-input-and-paired-kernels; done 2026-12-01 14:31 EST).
@@ -21,6 +20,7 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## Game workload performance
 
+- [x] Make binary64 `hypot` and `exp` faster than the uninstrumented Elm helpers on the recorded Linux workload and verify the previous Wasm replay digests (context: docs/boundary-benchmark.md#faster-binary64-hypot-and-exp; done 2026-12-01 14:56 EST).
 - [x] Record Quiet Depths Worker startup and the number of same-angle sine and cosine calls (context: docs/boundary-benchmark.md#quiet-depths-patrol-operands; done 2026-12-01 14:18 EST).
 - [x] Record Quiet Depths performance and replay results for exact binary64 `exp` on recorded operands (context: docs/boundary-benchmark.md#quiet-depths-patrol-operands; done 2026-12-01 14:07 EST).
 - [x] Record the uninstrumented Quiet Depths `hypot` timing, grouped 64-result benchmark, and Chromium Worker replay, with the determinism comparison counted in simulation calls (context: docs/boundary-benchmark.md#quiet-depths-patrol-operands; done 2026-12-01 14:00 EST; commit a4f7ffb).

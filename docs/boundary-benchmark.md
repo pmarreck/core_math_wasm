@@ -340,6 +340,39 @@ in 11,460 encodings. Elm raises a binary64 approximation of `e` to a power.
 world digest at simulation call 1,746. The other two replays kept their exact
 digests, and the sampled boat coordinates, depth, and hull matched in all three.
 
+#### Faster binary64 hypot and exp
+
+A Wasm-specific port computes the small product errors exactly from their
+normalized integer significands. `hypot` uses this for the three scaled
+squares in its main path. `exp` uses it for the product of two table
+entries and uses Wasm nearest for range reduction. Both retain the
+upstream rounding checks and fallback paths.
+
+The timings below are warmed medians in nanoseconds per call. Each run
+timed the uninstrumented Elm helper and both Wasm releases over the same
+recorded inputs and included the result checksum. Linux amd64 with Node
+24.22.1 used one logical CPU and three fresh processes. Apple M4 Max with
+Node 24.21.0 used one application thread. Each process ran 12 warmups and
+12 measured samples with rotated path order.
+
+| Host | Kernel | Elm | Previous Wasm | Optimized Wasm |
+| --- | --- | ---: | ---: | ---: |
+| Linux amd64 | `hypot` | 71.7 | 114.6 | 55.9 |
+| Linux amd64 | `exp` | 41.8 | 59.4 | 36.8 |
+| Apple M4 Max | `hypot` | 38.0 | 64.3 | 25.6 |
+| Apple M4 Max | `exp` | 16.0 | 34.2 | 18.3 |
+
+The optimized kernels matched every prior Wasm result on the 14,141
+`hypot` pairs and 14,759 `exp` inputs. With both kernels enabled, all 6,181
+simulation calls matched their prior Wasm results and world digests across
+three patrols. The Elm and CORE-MATH providers still produce the result
+differences described above.
+
+The complete pinned hard-case files, symmetries, and seeded checks matched
+MPFR on 1,403,351 inputs across both kernels. The local suite also checks
+every exponential table product against native FMA and verifies the
+scaled square residual on structured and seeded operand pairs.
+
 #### Two loop-carried coordinates
 
 The program below advances two coordinates by independent increments. Each

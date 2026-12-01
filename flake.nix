@@ -193,8 +193,12 @@
         buildInputs = [ pkgs.mpfr pkgs.gmp ];
         strictDeps = true;
         dontConfigure = true;
-        buildPhase = "$CC -std=c11 -O2 -Wall -Wextra ${./tests/oracle.c} -lmpfr -lgmp -lm -o oracle";
-        installPhase = "mkdir -p $out/bin; cp oracle $out/bin/";
+        buildPhase = ''
+          $CC -std=c11 -O2 -Wall -Wextra ${./tests/oracle.c} -lmpfr -lgmp -lm -o oracle
+          $CC -std=gnu11 -O2 -fno-fast-math -ffp-contract=off -iquote ${./src/wasm/nearest-env} \
+            '-DCORE_MATH_EXP_SOURCE="${core-math}/src/binary64/exp/exp.c"' ${./tests/product-error.c} -lm -o product-error
+        '';
+        installPhase = "mkdir -p $out/bin; cp oracle product-error $out/bin/";
       };
       atan2Vectors = pkgs.runCommand "core-math-atan2-mpfr-vectors" {} ''
         '${oracle}/bin/oracle' --atan2 '${core-math}/src/binary64/atan2/atan2.wc' > "$out"
@@ -267,7 +271,8 @@
           test -f '${typescriptCheck}' || exit 1
           node '${self}/tests/run.mjs' '${module}' '${safe}' '${broken}' '${oracle}/bin/oracle' '${core-math}' '${batch}/batch.wasm' \
             '${language}' '${languageSafe}' '${languageSimd}' '${cli}/bin/core-math-wasm' \
-            '${nativeReference}/bin/core-math-native-reference' '${atan2Vectors}' '${unary64Vectors}' '${roundingGuardControl}' '${hypotVectors}' '${rawBinary64}' '${powVectors}' || exit "$?"
+            '${nativeReference}/bin/core-math-native-reference' '${atan2Vectors}' '${unary64Vectors}' '${roundingGuardControl}' '${hypotVectors}' '${rawBinary64}' '${powVectors}' \
+            '${oracle}/bin/product-error' || exit "$?"
         '';
       };
     in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd languageSimdGeneric languageSimdScalar cli nativeReference upstreamBinary64 upstreamBinary32; };

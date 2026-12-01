@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {promisify} from 'node:util';
 import {assertQuietNaNs, rawF32} from './raw-f32.mjs';
 
-const [modulePath, nativeReference, oracle, upstream] = process.argv.slice(2);
+const [modulePath, nativeReference, oracle, upstream, productError] = process.argv.slice(2);
 const kernels = JSON.parse(readFileSync(new URL('../kernels.json', import.meta.url)))
   .filter(k => k.precision === 'binary32' && (k.arity ?? 1) === 1 && (k.results ?? 1) === 1);
 const wasm = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(modulePath)), {}).exports;
@@ -69,3 +69,4 @@ witness.writeUInt32LE(0x30800000);
 assert.equal(run(nativeReference, ['downward', 'cr_sinf'], {input:witness}).readUInt32LE(), 0x307fffff);
 console.log(`${passed} native CORE-MATH comparisons against MPFR across all four rounding modes; Wasm checked at nearest-even`);
 console.log(`${assertQuietNaNs(raw, symbols)} signaling binary32 NaNs quieted by the packaged Wasm across all selected unary kernels`);
+process.stdout.write(run(productError,[]));
