@@ -573,12 +573,12 @@ native C on 9,010 and 301,887 inputs.
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
 each function's input and output counts and whether it is selected. This
-increment selects 105 declarations, including every binary32 and binary64 kernel.
+increment selects 119 declarations, including every binary32 and binary64 kernel.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
-| binary16 | 43 | 11 |
-| bfloat16 | 43 | 11 |
+| binary16 | 43 | 18 |
+| bfloat16 | 43 | 18 |
 | binary32 | 42 | 42 |
 | binary64 | 41 | 41 |
 | binary80 | 8 | 0 |
@@ -590,6 +590,15 @@ extended-precision value layout, and three more `sincos` kernels with two output
 Upstream's test harness classifies the other functions as 165 unary and 24
 binary kernels. Each function needs a source pin, an independent numerical
 oracle, and a packaged invocation at its declared precision.
+
+### Short-format roots and scaling
+
+Both 16-bit formats offer `cbrt`, `rsqrt`, `exp2`, `expm1`, `log1p`,
+`log2`, and `log10`. These functions take and return the exact encoding
+in the low 16 bits of an i32 scalar, or use the selected b16 or bf16 batch
+stack. Reciprocal square root of negative zero returns negative infinity.
+The suite compares all 917,504 input encodings for these additions against
+the pinned native C and MPFR on six packaged Wasm builds.
 
 ### Port order
 

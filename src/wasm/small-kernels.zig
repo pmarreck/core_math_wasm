@@ -9,6 +9,13 @@ extern fn coremath_cr_cos_bf16(f32) f32;
 extern fn coremath_cr_tan_bf16(f32) f32;
 extern fn coremath_cr_exp_bf16(f32) f32;
 extern fn coremath_cr_log_bf16(f32) f32;
+extern fn coremath_cr_cbrt_bf16(f32) f32;
+extern fn coremath_cr_rsqrt_bf16(f32) f32;
+extern fn coremath_cr_exp2_bf16(f32) f32;
+extern fn coremath_cr_expm1_bf16(f32) f32;
+extern fn coremath_cr_log1p_bf16(f32) f32;
+extern fn coremath_cr_log2_bf16(f32) f32;
+extern fn coremath_cr_log10_bf16(f32) f32;
 extern fn coremath_cr_hypot_bf16(f32, f32) f64;
 extern fn coremath_cr_pow_bf16(f32, f32) f64;
 
@@ -66,4 +73,32 @@ export fn cr_hypot_bf16(x: u32, y: u32) u32 {
 
 export fn cr_pow_bf16(base: u32, exponent: u32) u32 {
     return bfloat.fromFloat(coremath_cr_pow_bf16(bfloat.toF32(@truncate(base)), bfloat.toF32(@truncate(exponent))));
+}
+
+export fn cr_cbrt_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_cbrt_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_rsqrt_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_rsqrt_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_exp2_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_exp2_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_expm1_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_expm1_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_log1p_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_log1p_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_log2_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_log2_bf16(bfloat.toF32(@truncate(bits))));
+}
+
+export fn cr_log10_bf16(bits: u32) u32 {
+    return bfloat.fromF32(coremath_cr_log10_bf16(bfloat.toF32(@truncate(bits))));
 }

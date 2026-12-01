@@ -1,0 +1,14 @@
+--- a/upstream/src/binary16/rsqrt/rsqrtf16.c
++++ b/upstream/src/binary16/rsqrt/rsqrtf16.c
+@@ -31 +30,0 @@
+-#include <math.h>
+@@ -38 +36,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -596 +594 @@
+-  if ((u >> 10) == 0x1f) return 1.0f16 / x; // NaN or Inf
++  if ((u >> 10) == 0x1f) return ((_Float16)1.0f) / x; // NaN or Inf
+@@ -607,4 +604,0 @@
+-// dummy function since GNU libc does not provide it
+-_Float16 rsqrtf16 (_Float16 x) {
+-	return (_Float16) (1.0f / sqrtf ((float) x));
+-}

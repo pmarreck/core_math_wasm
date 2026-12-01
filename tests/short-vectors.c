@@ -71,6 +71,12 @@ int short_unary_vectors(const char *format, int (*operation)(mpfr_ptr, mpfr_srcp
   mpfr_init2(input, 24);
   mpfr_init2(output, bfloat ? 8 : 11);
   for (uint32_t bits = 0; bits < 65536; ++bits) {
+    if (operation == mpfr_rec_sqrt && bits == 0x8000) {
+      /* CORE-MATH evaluates 1/sqrt(-0) as negative infinity. */
+      mpfr_set_inf(output, -1);
+      write_short(output, 0, bfloat);
+      continue;
+    }
     mpfr_set_flt(input, decode_short((uint16_t)bits, bfloat), MPFR_RNDN);
     const int inexact = operation(output, input, MPFR_RNDN);
     write_short(output, inexact, bfloat);

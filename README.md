@@ -215,7 +215,9 @@ Use `sinpi` and `cospi` for angles given as multiples of π.
 ```
 
 Binary16 and bfloat16 support `sqrt`, trig and inverse trig, `exp`,
-`log`, `hypot`, and `pow` on their typed float stacks. This program
+`log`, `hypot`, and `pow` on their typed float stacks. They also
+offer `cbrt`, `rsqrt`, `exp2`, `expm1`, `log1p`, `log2`, and `log10`.
+This program
 emits the square root of 4 and cosine of 0 as binary16 encodings.
 
 ```sh

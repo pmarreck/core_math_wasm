@@ -15,6 +15,7 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 - [x] Add common bfloat16 trig, `hypot`, `exp`, `log`, and `pow` with exact bit encodings (context: docs/scalar-contract.md#bfloat16-trig-exponential-logarithm-magnitude-and-power; done 2026-12-01 15:47 EST).
 - [x] Port the portable binary32 and binary64 hyperbolic, error, and base-specific functions in the first scientific batch (context: docs/scalar-contract.md#binary32-and-binary64-hyperbolic-error-and-base-specific-functions; done 2026-12-01 15:55 EST).
 - [x] Add the remaining portable binary32 and binary64 kernels, including scientific, scaled-angle, and base-specific functions (context: docs/scalar-contract.md#quadrant-angles-compound-growth-and-gamma; done 2026-12-01 16:24 EST).
+- [x] Port binary16 and bfloat16 cube root, reciprocal square root, and common exp and log variants and verify all input encodings (context: docs/scalar-contract.md#short-format-roots-and-scaling; done 2026-12-01 16:29 EST).
 - [ ] Finish portable binary16 and bfloat16 coverage, including paired results and less commonly used scientific kernels (context: docs/scalar-contract.md#port-order).
 - [ ] Qualify exact binary128 and binary80 representations and port broadly useful kernels through portable source paths, starting with binary128 `sqrt` and `hypot` (context: docs/scalar-contract.md#port-order).
 - [ ] Finish kernels that require replacing architecture-specific assembly or floating-point status machinery, then verify complete coverage of the pinned inventory and its test assertions (context: docs/scalar-contract.md#port-order).
@@ -22,7 +23,6 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 ## Game workload performance
 
 - [x] Make binary64 `hypot` and `exp` faster than the uninstrumented Elm helpers on the recorded Linux workload and verify the previous Wasm replay digests (context: docs/boundary-benchmark.md#faster-binary64-hypot-and-exp; done 2026-12-01 14:56 EST).
-- [x] Fuse two independent loop-carried float updates and measure the Quiet Depths 128-step recurrence on Linux and Apple Silicon (context: docs/boundary-benchmark.md#two-loop-carried-coordinates; done 2026-12-01 14:18 EST).
 
 ## Test feedback
 

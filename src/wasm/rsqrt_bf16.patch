@@ -1,0 +1,25 @@
+--- a/upstream/src/binaryb16/rsqrt/rsqrt_bf16.c
++++ b/upstream/src/binaryb16/rsqrt/rsqrt_bf16.c
+@@ -31,2 +30,0 @@
+-#include <math.h>
+-#include <stdio.h>
+@@ -39 +36,0 @@
+-#pragma STDC FENV_ACCESS ON
+@@ -41 +38 @@
+-typedef union {__bf16 f; uint16_t u;} b16u16_u;
++typedef union {float f; uint32_t u;} cm_bfloat_carrier;
+@@ -166,2 +163,2 @@
+-  b16u16_u v = {.f = x};
+-  uint16_t u = v.u;
++  cm_bfloat_carrier v = {.f = x};
++  uint16_t u = v.u >> 16;
+@@ -170,2 +167,2 @@
+-  static const b16u16_u nan = {.u = 0x7fc0};       // qNaN
+-  static const b16u16_u minus_inf = {.u = 0xff80}; // -Inf
++  static const cm_bfloat_carrier nan = {.u = 0x7fc00000};       // qNaN
++  static const cm_bfloat_carrier minus_inf = {.u = 0xff800000}; // -Inf
+@@ -190,4 +186,0 @@
+-// dummy function since GNU libc does not provide it
+-__bf16 rsqrt_bf16 (__bf16 x) {
+-	return (__bf16) (1.0f / sqrtf ((float) x));
+-}

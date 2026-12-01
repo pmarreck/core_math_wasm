@@ -91,6 +91,13 @@ extern fn cr_acosf16(u32) u32;
 extern fn cr_atanf16(u32) u32;
 extern fn cr_expf16(u32) u32;
 extern fn cr_logf16(u32) u32;
+extern fn cr_cbrtf16(u32) u32;
+extern fn cr_rsqrtf16(u32) u32;
+extern fn cr_exp2f16(u32) u32;
+extern fn cr_expm1f16(u32) u32;
+extern fn cr_log1pf16(u32) u32;
+extern fn cr_log2f16(u32) u32;
+extern fn cr_log10f16(u32) u32;
 extern fn cr_hypotf16(u32, u32) u32;
 extern fn cr_powf16(u32, u32) u32;
 extern fn cr_asin_bf16(u32) u32;
@@ -101,6 +108,13 @@ extern fn cr_cos_bf16(u32) u32;
 extern fn cr_tan_bf16(u32) u32;
 extern fn cr_exp_bf16(u32) u32;
 extern fn cr_log_bf16(u32) u32;
+extern fn cr_cbrt_bf16(u32) u32;
+extern fn cr_rsqrt_bf16(u32) u32;
+extern fn cr_exp2_bf16(u32) u32;
+extern fn cr_expm1_bf16(u32) u32;
+extern fn cr_log1p_bf16(u32) u32;
+extern fn cr_log2_bf16(u32) u32;
+extern fn cr_log10_bf16(u32) u32;
 extern fn cr_hypot_bf16(u32, u32) u32;
 extern fn cr_pow_bf16(u32, u32) u32;
 
@@ -117,6 +131,13 @@ pub inline fn unaryBfloat16(op: p.Word, bits: u16) u16 {
         .tan => cr_tan_bf16(bits),
         .exp => cr_exp_bf16(bits),
         .log => cr_log_bf16(bits),
+        .cbrt => cr_cbrt_bf16(bits),
+        .rsqrt => cr_rsqrt_bf16(bits),
+        .exp2 => cr_exp2_bf16(bits),
+        .expm1 => cr_expm1_bf16(bits),
+        .log1p => cr_log1p_bf16(bits),
+        .log2 => cr_log2_bf16(bits),
+        .log10 => cr_log10_bf16(bits),
         else => unreachable,
     });
 }
@@ -131,6 +152,13 @@ pub inline fn unaryBinary16(op: p.Word, bits: u16) u16 {
         .atan => cr_atanf16(bits),
         .exp => cr_expf16(bits),
         .log => cr_logf16(bits),
+        .cbrt => cr_cbrtf16(bits),
+        .rsqrt => cr_rsqrtf16(bits),
+        .exp2 => cr_exp2f16(bits),
+        .expm1 => cr_expm1f16(bits),
+        .log1p => cr_log1pf16(bits),
+        .log2 => cr_log2f16(bits),
+        .log10 => cr_log10f16(bits),
         else => unreachable,
     });
 }
