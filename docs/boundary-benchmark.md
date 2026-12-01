@@ -180,13 +180,15 @@ run synchronously on the calling thread, without a Node worker pool.
 
 Timing includes staging inputs, binding parameters, running the program,
 and returning the full matrix. Compilation, fixture setup and comparisons
-occur outside the timed intervals. Four warmup rounds precede eight measured
-rounds per size. The runner rotates the path order and collects three fresh
-processes. `./test` also checks a diagonal forecast with a closed-form answer.
+occur outside the timed intervals. The runner rotates the path order and
+collects three fresh processes. The current benchmark uses sixteen warmup
+rounds followed by eight measured rounds per size. `./test` also checks a
+diagonal forecast with a closed-form answer.
 
 One logical CPU, December 1, 2026, Node 24.22.3 on an AMD Ryzen Threadripper
 3990X running Linux amd64. These are median wall milliseconds per 128 forecasts
-from `9beb037`. Every path matched all matrix elements and both scalar results.
+from `9beb037`, which used four warmup rounds. Every path matched all matrix
+elements and both scalar results.
 
 | Matrix order | Native JS | Direct Wasm scalars + JS matrices | Precompiled Wasm | Precompiled SIMD |
 | ---: | ---: | ---: | ---: | ---: |
@@ -253,6 +255,11 @@ direct Wasm calls, and 13.96 ms with a precompiled loop that returned every
 length. The two Wasm paths matched bit for bit. The JavaScript benchmark path
 was checked within four relative machine epsilons.
 
+After adding the binary64 exponential and logarithm kernels, the paired
+Node 24.22.3 forecast comparison against `5664173` put SIMD median changes
+between 2.2% faster and 2.6% slower across the four sizes. At order 32 the
+median elapsed-time ratio changed by 0.1%. Every result agreed exactly.
+
 ### Quiet Depths patrol operands
 
 Quiet Depths sampled real patrol operands and measured the published
@@ -270,7 +277,39 @@ bits.
 | 128-step movement recurrence | 131 ns |  |  | 3,595 ns | 4,736 ns |
 
 The 128-step recurrence bound arguments once and returned two coordinates.
-Its scaling points to substantial guest instruction overhead on this workload.
+In a follow-up with fixed operands, pre-binding reduced the raw baseline
+`sincos` program from 108 ns to 68 ns per call. The dedicated `sincos` export
+took 18 ns in the same run. The movement recurrence changed from 3,810 ns
+to 3,775 ns, within the timing spread. Native JS took 116 ns for the same
+recurrence. All outputs matched the reference exactly and compilation was
+outside the timed intervals. Argument binding accounted for little of the
+recurrence's time.
+
+Three full patrol replays used the Elm computation and a synchronous worker
+relay. Across seven alternating pairs per mission on one CPU, shared scalar
+trig took 1.020×, 1.034×, and 1.074× the native elapsed time. The 12-CPU
+affinity run was noisy. The shared build reproduced the earlier shared-math
+final digest for each replay.
+
+The three replays executed the game's scaled Elm norm 325,223 times.
+On 14,141 sampled finite pairs, `cr_hypot` at `5664173` took 106.3 ns per
+call versus 69.9 ns for the uninstrumented Elm norm. The implementations
+differed in 4,137 result encodings. All three world digests changed by call
+index 4. The sampled boat coordinates, depth, and hull matched.
+
+A compiled template taking 32 angles returned all 64 sine and cosine values
+in one guest call. On one CPU it took 138 ns per angle with the raw baseline
+ABI, 147 ns with raw SIMD, and 154 ns with the JavaScript `Batch` wrapper.
+Separate scalar calls took 137 ns per angle and the dedicated `sincos` export
+took 119 ns. All Wasm outputs matched exactly. With 4 or 16 angles the raw
+baseline batch took 170 or 151 ns per angle respectively.
+
+On the full Recon replay through a real headless Chromium Worker, shared
+scalar trig reproduced the expected final digest. Across five paired runs per
+affinity setting, the elapsed-time ratios against native had medians of 0.994
+at one CPU and 1.064 at twelve CPUs. Individual pairs ranged from 0.809 to
+1.229, so this run could not resolve a small elapsed-time difference.
+
 An earlier shared-trig build, `ef6544c`, matched all 25,080 trig calls in 17
 recorded patrols across Node, Chromium, and Firefox. Native trig produced
 divergences from Node on 13 recordings in both browsers.

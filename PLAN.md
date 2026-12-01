@@ -10,14 +10,13 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 - [x] Implement exact `b16` and `bf16` stack types, bit patterns, arithmetic, CLI and worker templates (context: docs/batch-runtime.md#program-stack-types; done 2026-12-01 13:10 EST).
 - [x] Implement exact `b80` and `b128` stacks and precision-aware `sincos` dispatch for available kernels (context: docs/batch-runtime.md#program-stack-types; done 2026-12-01 13:25 EST).
 - [x] Implement checked widened-intermediate `*/` and `*/mod` and verify fixed-point results for all four integer rounding modes (context: docs/batch-runtime.md#widened-integer-intermediates; done 2026-12-01 13:02 EST).
-- [x] Measure compiler pairing of independent float expressions on Linux amd64 and Apple Silicon. Retain generic pairing and the short path, which ran the calibration pipeline 1.92× and 2.16× as fast as the scalar interpreter respectively (context: docs/boundary-benchmark.md#automatic-simd-pairing; done 2026-11-30 23:20 EST; commit 56d2f8c).
-- [x] Benchmark threaded 3D rotation and point-cloud registration with multiple typed results per object. Twelve workers finished 256 objects in 2.066 ms versus 4.492 ms for native JS (context: docs/boundary-benchmark.md#3d-point-cloud-registration; done 2026-11-30 22:53 EST; commit 56b2629).
 
 ## CORE-MATH coverage in priority order
 
 - [x] Add twelve portable binary32 inverse trig, hyperbolic, exp and log kernels and adapt the numeric and signaling-NaN assertions to call packaged Wasm (context: docs/scalar-contract.md#port-order; done 2026-12-01 10:01 EST).
 - [x] Port binary64 `acos`, `asin`, `atan`, `tan`, `hypot`, `cbrt`, and `rsqrt` and verify their pinned upstream hard cases (context: docs/scalar-contract.md#binary64-geometry-kernels; done 2026-12-01 13:43 EST).
-- [ ] Add common binary64 scaling and growth kernels `exp`, `exp2`, `expm1`, `log`, `log2`, `log10`, `log1p`, and `pow` (context: docs/scalar-contract.md#port-order).
+- [x] Port binary64 `exp`, `exp2`, `expm1`, `log`, `log2`, `log10`, and `log1p` and verify all declared upstream hard cases (context: docs/scalar-contract.md#binary64-exponential-and-logarithm-kernels; done 2026-12-01 13:58 EST; commit 3ac66f8).
+- [ ] Port binary64 `pow` and verify the upstream hard cases and recoverable rounding guard (context: docs/scalar-contract.md#port-order).
 - [ ] Fill the remaining common binary32 functions, starting with `atan2`, `tan`, `hypot`, `cbrt`, `rsqrt`, `log10`, `pow`, and paired `sincos` (context: docs/scalar-contract.md#port-order).
 - [ ] Add common binary16 and bfloat16 kernels with exact bit encodings, starting with `sqrt`, basic and inverse trig, `hypot`, `exp`, `log`, and `pow` (context: docs/scalar-contract.md#port-order).
 - [ ] Add the remaining portable binary32 and binary64 kernels, including scientific, scaled-angle, and base-specific functions (context: docs/scalar-contract.md#port-order).
@@ -27,9 +26,10 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## Game workload performance
 
-- [ ] Compare the Quiet Depths pre-bound and whole-worker follow-up, then profile the 128-step movement loop to quantify dispatch and binding costs (context: docs/boundary-benchmark.md#quiet-depths-patrol-operands).
+- [x] Compare the Quiet Depths pre-bound template, complete patrol timings, and binary64 geometry on real operands (context: docs/boundary-benchmark.md#quiet-depths-patrol-operands; done 2026-12-01 13:52 EST).
+- [x] Record the uninstrumented Quiet Depths `hypot` timing, grouped 64-result benchmark, and Chromium Worker replay (context: docs/boundary-benchmark.md#quiet-depths-patrol-operands; done 2026-12-01 13:56 EST).
+- [ ] Profile the Quiet Depths 128-step movement loop for dispatch and SIMD opportunities after the pre-bound control ruled out binding as the main cost (context: docs/boundary-benchmark.md#quiet-depths-patrol-operands).
 
 ## Rounding and replay
 
-- [x] Verify the recorded contact bearing and all 1,962 recon calls through the shipped Quiet Depths worker in Node and Chromium, sharing Wasm `atan2`, `sin`, and `cos` (context: docs/scalar-contract.md#binary64-atan2; done 2026-12-01 08:31 EST).
 - [ ] Qualify bitwise standalone Wasm parity with the pinned native reference for the supported binary32 inputs and opted-in C rounding modes (context: docs/scalar-contract.md#native-c-compatibility).
