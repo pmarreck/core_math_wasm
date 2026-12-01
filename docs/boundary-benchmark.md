@@ -289,3 +289,46 @@ At 256 objects the twelve-worker pool was about 2.17× as fast as native JS by
 wall time and used 10.919 ms of process CPU time versus 5.581 ms for native JS.
 On one-core affinity the native and serial SIMD medians were 7.311 ms and
 5.943 ms. Both cases are `UNBASELINED` and preserve the raw samples and checks.
+
+## Automatic SIMD pairing
+
+The compiler groups independent floating-point expressions with matching
+operation shapes. We compared three pinned Wasm builds with the same matrix
+SIMD support and different interpreter strategies. The control disables
+expression pairing. The generic build runs two lanes on a vector stack. The
+selected SIMD build adds a specialized evaluator for one-operation pairs.
+LLVM IR for the pairing evaluator contains `<2 x double>` add, subtract,
+multiply, and divide. The final Wasm contains the corresponding `f64x2`
+instructions. The stripped Wasm grew from 57,890 to 60,695 bytes.
+
+```sh
+./bm --case packing_simple_1 --seed 42
+./bm --case packing_pipeline_1 --seed 42
+./bm --case packing_compile_1 --seed 42
+```
+
+The `simple` case subtracts paired per-channel inputs. `pipeline` applies a
+gain and bias, subtracts a reference, and squares the residual. The two run
+cases bind the inputs before timing and measure execution plus reading all
+emitted values. `compile` times a compile and release of the pipeline source.
+Each timing sample averages eight sweeps. The warmed benchmark checks output
+arrays against JavaScript arithmetic between sweeps. The reported sizes below
+use 32 independent expressions per program.
+
+| Host | Workload | Scalar interpreter | Generic pairing | Pairing with short fast path |
+| --- | --- | ---: | ---: | ---: |
+| Linux amd64 | Simple, 4,096 runs | 2.194 ms | 1.590 ms | 1.338 ms |
+| Linux amd64 | Pipeline, 4,096 runs | 4.398 ms | 2.248 ms | 2.290 ms |
+| Linux amd64 | Pipeline, 512 compiles | 3.952 ms | 4.959 ms | 4.960 ms |
+| Apple M4 Max | Simple, 4,096 runs | 1.180 ms | 0.764 ms | 0.680 ms |
+| Apple M4 Max | Pipeline, 4,096 runs | 2.532 ms | 1.146 ms | 1.173 ms |
+| Apple M4 Max | Pipeline, 512 compiles | 1.907 ms | 2.315 ms | 2.296 ms |
+
+Both hosts ran the same hash-verified Wasm artifacts with Nix-pinned Node
+24.22.3. Linux results use one-CPU affinity. The corresponding `*_12`
+cohorts also passed the timing policy as `UNBASELINED`. Packing here is
+intra-thread SIMD. Apple Silicon results are medians of three process medians
+without affinity enforcement. The short path helps the simple workload on
+both machines. The generic evaluator handles the pipeline, for which the
+added compile cost broke even after about four runs on Linux and three on
+the M4 Max in this measurement.

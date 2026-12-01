@@ -1,4 +1,9 @@
 const std = @import("std");
+const builtin = @import("builtin");
+
+pub const packing = @import("options").packing;
+pub const pack_expressions = packing != .none and builtin.cpu.arch == .wasm32 and
+    std.Target.wasm.featureSetHas(builtin.cpu.features, .simd128);
 
 pub const max_source = 64 * 1024;
 pub const max_instructions = 4096;
@@ -118,6 +123,11 @@ pub const Instruction = union(enum) {
     end: u16,
 };
 
+pub const Pairing = packed struct(u8) {
+    length: u5 = 0,
+    peak: u3 = 0,
+};
+
 comptime {
     if (@sizeOf(Instruction) > 16) @compileError("compiled instructions must fit in 16 bytes");
 }
@@ -127,6 +137,8 @@ pub const Program = struct {
     kinds: [max_params]Kind = undefined,
     count: u16 = 0,
     arity: u8 = 0,
+    pairings: if (pack_expressions) [max_instructions]Pairing else void = undefined,
+    has_pairings: bool = false,
 
     pub fn compile(self: *Program, source: []const u8, schema: []const u8) Status {
         self.count = 0;

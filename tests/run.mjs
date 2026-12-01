@@ -21,6 +21,7 @@ for (const [name,script,args] of [
   ['covariance-program','covariance.mjs',[lang,langSimd]],
   ['template-workers','template-pool.mjs',[lang,langSafe,langSimd]],
   ['rotation-3d','rotation.mjs',[lang,langSimd]],
+  ['expression-packing','packing.mjs',[lang,langSimd]],
   ['cli-contract','cli.mjs',[cli]],
 ]) {
   const before = process.hrtime.bigint();

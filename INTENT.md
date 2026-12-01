@@ -65,5 +65,5 @@ ball arithmetic, and additional distribution algorithms remain open. The first b
 contract and numerical limits are recorded in
 [the runtime reference](docs/batch-runtime.md).
 
-Implementation work is authorized. Remote repository creation, publication and
-release are not yet requested. See [PLAN.md](PLAN.md).
+The project is MIT-licensed. The owner authorized publishing the repository
+and pushing verified changes to `pmarreck/core_math_wasm`. See [PLAN.md](PLAN.md).

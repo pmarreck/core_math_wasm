@@ -3,6 +3,7 @@ const p = @import("program.zig");
 const matrix = @import("matrix.zig");
 const random = @import("random.zig");
 const rounding = @import("rounding.zig");
+const packing = @import("packing.zig");
 
 extern fn cr_sinf(f32) f32;
 extern fn cr_cosf(f32) f32;
@@ -63,10 +64,34 @@ pub fn evaluate(
         .secure_seed = secure_seed,
     };
     defer if (vm.secure_initialized) std.crypto.secureZero(u8, std.mem.asBytes(&vm.secure));
+    if (comptime p.pack_expressions) {
+        if (program.has_pairings) return execute(true, program, args, &vm);
+    }
+    return execute(false, program, args, &vm);
+}
+
+fn execute(comptime use_packing: bool, program: *const p.Program, args: []const p.Value, vm: *Machine) p.Status {
     var ip: usize = 0;
     var frames: [p.max_depth]u32 = undefined;
     var depth: usize = 0;
     forLoop: while (ip < program.count) {
+        if (comptime use_packing) {
+            const pair = program.pairings[ip];
+            const length: usize = pair.length;
+            const cost: u32 = 2 * @as(u32, pair.length);
+            // The scalar path reports the original first error if any bound
+            // would be crossed partway through these instructions.
+            if (length != 0 and vm.nf + pair.peak <= p.max_stack and
+                vm.results.cells.len - vm.results.count >= 2 and vm.charge(cost))
+            {
+                const lanes = packing.evaluate(program.instructions[ip..][0 .. length - 1],
+                    program.instructions[ip + length ..][0 .. length - 1], args);
+                _ = vm.results.emit(.float, @bitCast(lanes[0]));
+                _ = vm.results.emit(.float, @bitCast(lanes[1]));
+                ip += 2 * length;
+                continue;
+            }
+        }
         if (!vm.charge(1)) return .work_limit;
         const instruction = program.instructions[ip];
         ip += 1;

@@ -127,6 +127,31 @@ outside the signed range and nonfinite inputs. A word ending in `32` explicitly 
 its argument to binary32, calls the upstream kernel and promotes the result
 to f64.
 
+### Automatic SIMD pairing
+
+The SIMD build recognizes adjacent, independent floating-point expressions
+with the same sequence of operations. Each expression must produce one
+`f.` result from its own literals or f64 parameters. The compiler pairs
+compatible loads, `fadd`, `fsub`, `fmul`, `fdiv`, and `fdup`. The interpreter
+keeps the intermediate results in two SIMD lanes and emits the original
+scalar values in order. The planner examines blocks up to 31 instructions
+per expression, with up to seven temporary cells.
+
+```forth
+$0 1.25 fmul 0.25 fadd $1 fsub fdup fmul f.
+$2 1.10 fmul 0.25 fadd $3 fsub fdup fmul f.
+```
+
+This produces two calibrated squared residuals. The two gains and all four
+arguments can differ between lanes. Short expressions with one arithmetic
+operation use a specialized path. The general pairing path handles longer
+expressions. Loop instructions, changes to externally live stack values, and
+incompatible operations separate groups. An odd expression runs through the
+scalar interpreter. Pairing preserves each lane's operation order, leaves the
+scalar work charges intact, and uses scalar execution when a group would
+cross a stack, result, or work limit. The runtime rebuilds its private pairing
+plan when it installs a template. [Benchmark results](boundary-benchmark.md#automatic-simd-pairing).
+
 ### Emitting results
 
 `.` and `f.` append values to the same array in execution order. They take
@@ -304,6 +329,21 @@ A public seed is suitable for replay. Reusing a seed and stream repeats the
 same bytes, so use distinct stream IDs when a protocol requires fresh output.
 The runtime wipes staged seed bytes and initialized BLAKE3 state after a run.
 The host owns the memory and the input seed.
+
+### RNG continuation proposal
+
+An optional ABI state record could accompany a successful run's emitted
+values. Record the format and generator versions, logical stream, and the
+xoshiro256++ generator's four state words when the fast generator was used.
+For the CSPRNG, record the byte offset of the next raw BLAKE3 draw. The caller
+supplies the original secret seed when resuming. A byte offset lets the guest
+seek directly even when a distribution consumed several raw draws per value.
+
+The CLI could write one versioned JSON record to stderr with `--state` and
+read it back with `--resume FILE`. Use decimal strings or hexadecimal words
+for exact 64-bit fields. Keep the numerical results on stdout and publish
+state only after a successful run. A split-run check can compare the combined
+outputs with one uninterrupted run, including jobs that use both generators.
 
 ## Raw Wasm ABI
 

@@ -1,5 +1,7 @@
 # CORE-MATH Wasm
 
+[![Mechatron Prime CI](https://img.shields.io/endpoint?url=https%3A%2F%2Fthelio-nixos.tail66c90.ts.net%2Fbadges%2Fcore_math_wasm.json&style=for-the-badge)](https://thelio-nixos.tail66c90.ts.net/mechatron-prime/)
+
 A Zig-built WebAssembly library and command-line tool for
 [CORE-MATH](https://core-math.gitlabpages.inria.fr/). Call individual math
 kernels or compile a bounded Forth-like program and reuse it across jobs.
@@ -194,6 +196,14 @@ nix develop --command node examples/rotate-point-clouds.mjs
 Use `rotation_3d_1` for the one-worker comparison. Both cases check every
 typed result and matrix element against native JS. [3D benchmark details](docs/boundary-benchmark.md#3d-point-cloud-registration)
 
+### SIMD inside compiled programs
+
+The SIMD build also pairs compatible independent floating-point expressions
+in the program itself. For 32 calibrated residuals, the paired interpreter
+ran **1.92× as fast on Linux amd64** and **2.16× on Apple M4 Max** as the
+scalar interpreter using the same matrix SIMD settings. These measurements
+use warm, pre-bound programs. [Benchmarks and compile costs](docs/boundary-benchmark.md#automatic-simd-pairing)
+
 The scalar pins, ABI, coverage, licenses and numerical limits are in
 [the scalar contract](docs/scalar-contract.md). Benchmarks use the shared
 profiling engine and preserve raw JSON alongside Markdown tables. See
@@ -201,3 +211,6 @@ profiling engine and preserve raw JSON alongside Markdown tables. See
 
 See [INTENT.md](INTENT.md) for requirements and open choices, and
 [PLAN.md](PLAN.md) for implementation work. Nix is the required build path.
+
+This project is distributed under the [MIT License](LICENSE). Packaged Wasm
+includes the upstream CORE-MATH, Zig, and musl notices.

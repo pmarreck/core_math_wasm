@@ -15,12 +15,12 @@
     make = pkgs: let
       version = "0.1.0";
       kernels = builtins.fromJSON (builtins.readFile ./kernels.json);
-      mkModule = { profile ? "ReleaseFast", broken ? false, lang ? false, simd ? false }: pkgs.stdenvNoCC.mkDerivation {
-        pname = "core-math-wasm${if broken then "-unfused-control" else if simd then "-batch-simd" else if lang then "-batch" else ""}";
+      mkModule = { profile ? "ReleaseFast", broken ? false, lang ? false, simd ? false, packing ? "short" }: pkgs.stdenvNoCC.mkDerivation {
+        pname = "core-math-wasm${if broken then "-unfused-control" else if simd then "-batch-simd" else if lang then "-batch" else ""}${pkgs.lib.optionalString (simd && packing != "short") "-packing-${packing}"}";
         inherit version;
         src = pkgs.lib.fileset.toSource {
           root = ./.;
-          fileset = pkgs.lib.fileset.unions ([ ./build.zig ./build.zig.zon ./kernels.json ./batch-exports.json ./tests/inventory.mjs ]
+          fileset = pkgs.lib.fileset.unions ([ ./LICENSE ./build.zig ./build.zig.zon ./kernels.json ./batch-exports.json ./tests/inventory.mjs ]
             ++ (if lang then [ ./src/batch-root.zig ./src/batch ./host ] else [ ./src/root.zig ]));
         };
         nativeBuildInputs = [ pkgs.zig_0_17 pkgs.nodejs pkgs.wabt ];
@@ -38,7 +38,8 @@
           zig_jobs=()
           if [ "''${NIX_BUILD_CORES:-0}" -gt 0 ]; then zig_jobs=(-j"$NIX_BUILD_CORES"); fi
           zig build "''${zig_jobs[@]}" -Doptimize=${profile} -Dbroken-fma=${if broken then "true" else "false"} \
-            -Dbatch=${if lang then "true" else "false"} -Dsimd=${if simd then "true" else "false"} --prefix "$out"
+            -Dbatch=${if lang then "true" else "false"} -Dsimd=${if simd then "true" else "false"} \
+            -Dpacking=${packing} --prefix "$out"
           runHook postBuild
         '';
         installPhase = ''
@@ -47,6 +48,7 @@
           mv "$out/bin/core-math.wasm" "$out/lib/core-math.wasm"
           rmdir "$out/bin"
           cp kernels.json "$out/share/core-math/"
+          cp LICENSE "$out/share/core-math/licenses/core-math-wasm.txt"
           ${pkgs.lib.optionalString lang ''cp host/*.mjs host/*.d.mts "$out/share/core-math/"''}
           cp '${core-math}/LICENSE' "$out/share/core-math/licenses/CORE-MATH.txt"
           ${nixpkgs.lib.concatMapStringsSep "\n" (k: ''
@@ -65,6 +67,7 @@
             inherit profile;
             batching = lang;
             simd128 = simd;
+            expressionPacking = if simd && lang then packing else "none";
             target = "wasm32-freestanding";
             revision = if self ? rev then "r${toString self.revCount}-${builtins.substring 0 6 self.rev}" else "unavailable";
             commit = self.rev or null;
@@ -80,6 +83,8 @@
       language = mkModule { lang = true; };
       languageSafe = mkModule { lang = true; profile = "ReleaseSafe"; };
       languageSimd = mkModule { lang = true; simd = true; };
+      languageSimdGeneric = mkModule { lang = true; simd = true; packing = "generic"; };
+      languageSimdScalar = mkModule { lang = true; simd = true; packing = "none"; };
       cli = pkgs.writeShellApplication {
         name = "core-math-wasm";
         runtimeInputs = [ pkgs.nodejs ];
@@ -134,6 +139,13 @@
           exec node '${self}/bench/rotation.mjs' '${languageSimd}' "$@"
         '';
       };
+      packingProbe = pkgs.writeShellApplication {
+        name = "core-math-packing-probe";
+        runtimeInputs = [ pkgs.nodejs ];
+        text = ''
+          exec node '${self}/bench/packing.mjs' '${languageSimdScalar}' '${languageSimdGeneric}' '${languageSimd}' "$@"
+        '';
+      };
       typescriptCheck = pkgs.runCommand "core-math-typescript-check" {
         nativeBuildInputs = [ pkgs.typescript ];
       } ''
@@ -161,7 +173,7 @@
       };
       benchmark = pkgs.symlinkJoin {
         name = "core-math-benchmark";
-        paths = [ benchmarkRunner probe languageProbe typescriptProbe covarianceProbe templatePoolProbe rotationProbe benchmarkReport ];
+        paths = [ benchmarkRunner probe languageProbe typescriptProbe covarianceProbe templatePoolProbe rotationProbe packingProbe benchmarkReport ];
       };
       oracle = pkgs.stdenv.mkDerivation {
         pname = "core-math-mpfr-oracle";
@@ -189,6 +201,7 @@
         installPhase = ''
           mkdir -p "$out/bin" "$out/share/licenses/core-math-native-reference"
           cp core-math-native-reference "$out/bin/"
+          cp '${./LICENSE}' "$out/share/licenses/core-math-native-reference/core-math-wasm.txt"
           cp '${core-math}/LICENSE' "$out/share/licenses/core-math-native-reference/CORE-MATH.txt"
         '';
       };
@@ -203,7 +216,7 @@
             '${nativeReference}/bin/core-math-native-reference' || exit "$?"
         '';
       };
-    in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd cli nativeReference; };
+    in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd languageSimdGeneric languageSimdScalar cli nativeReference; };
   in {
     packages = each (pkgs: let p = make pkgs; in {
       default = p.module;
@@ -214,6 +227,8 @@
       batch = p.language;
       batch-safe = p.languageSafe;
       batch-simd = p.languageSimd;
+      batch-simd-generic = p.languageSimdGeneric;
+      batch-simd-scalar-interpreter = p.languageSimdScalar;
       core-math-wasm = p.cli;
       native-reference = p.nativeReference;
     });

@@ -2,6 +2,7 @@ const std = @import("std");
 const p = @import("batch/program.zig");
 const template = @import("batch/template.zig");
 const vm = @import("batch/vm.zig");
+const packing = @import("batch/packing.zig");
 
 const Slot = struct {
     program: p.Program = undefined,
@@ -71,6 +72,7 @@ fn freeSlot() ?usize {
 
 fn publish(index: usize) u32 {
     const slot = &slots[index];
+    if (comptime p.pack_expressions) packing.analyze(&slot.program);
     slot.generation += 1;
     slot.live = true;
     return (@as(u32, slot.generation) << 3) | @as(u32, @intCast(index));
