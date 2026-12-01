@@ -193,18 +193,20 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     });
                 },
                 .atan2, .atan2_nan, .atan2pi, .atan2pi_nan => {
-                    if (Float == f80 or (Float == f128 and (op == .atan2pi or op == .atan2pi_nan))) return .arg_type;
+                    if (is_wide and (op == .atan2pi or op == .atan2pi_nan)) return .arg_type;
                     if (self.nf < 2) return .underflow;
                     self.nf -= 1;
                     const x = self.floats[self.nf];
                     const y = &self.floats[self.nf - 1];
-                    const result = if (Float == f128)
+                    const result = if (Float == f80)
+                        extended_kernels.atan2(y.*, x)
+                    else if (Float == f128)
                         wide_kernels.atan2(y.*, x)
                     else if (Float == u16)
                         kernels.binaryShort(self.short_format, op, y.*, x)
                     else
                         kernels.binary(Float, op, y.*, x);
-                    if (Float == f64 and std.math.isNan(result)) {
+                    if ((Float == f64 or Float == f80) and std.math.isNan(result)) {
                         @branchHint(.unlikely);
                         if ((op == .atan2 or op == .atan2pi) and std.math.isFinite(y.*) and std.math.isFinite(x))
                             return .unresolved_rounding;

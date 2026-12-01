@@ -1,6 +1,11 @@
 extern fn cr_rsqrtl(mantissa: u64, sign_exponent: u64, out: *[2]u64) void;
 extern fn cr_cbrtl(mantissa: u64, sign_exponent: u64, out: *[2]u64) void;
 extern fn cr_hypotl(x_low: u64, x_high: u64, y_low: u64, y_high: u64, out: *[2]u64) void;
+extern fn cr_atan2l(y_low: u64, y_high: u64, x_low: u64, x_high: u64, out: *[2]u64) void;
+
+comptime {
+    _ = @import("extended-angle.zig");
+}
 
 var scalar_result: [2]u64 = undefined;
 
@@ -27,10 +32,18 @@ pub fn cbrt(input: f80) f80 {
     return unary(cr_cbrtl, input);
 }
 
-pub fn hypot(x: f80, y: f80) f80 {
+inline fn binary(comptime kernel: anytype, x: f80, y: f80) f80 {
     const left: u80 = @bitCast(x);
     const right: u80 = @bitCast(y);
     var result: [2]u64 = undefined;
-    cr_hypotl(@truncate(left), @truncate(left >> 64), @truncate(right), @truncate(right >> 64), &result);
+    kernel(@truncate(left), @truncate(left >> 64), @truncate(right), @truncate(right >> 64), &result);
     return fromLimbs(result);
+}
+
+pub fn hypot(x: f80, y: f80) f80 {
+    return binary(cr_hypotl, x, y);
+}
+
+pub fn atan2(y: f80, x: f80) f80 {
+    return binary(cr_atan2l, y, x);
 }

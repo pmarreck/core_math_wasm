@@ -166,7 +166,7 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | `pow` | Float `base exponent → result` at the selected b16, bf16, f32, or f64 precision. An uncertified f64 result on finite valid input returns `unresolved_rounding` |
 | `compound` | Float `x y → (1 + x)^y` at b16, bf16, or f32 precision. An uncertified f32 result on finite valid input returns `unresolved_rounding` |
 | `sincos` | Float `( radians -- cosine sine )` at b16, bf16, f32, or f64 precision |
-| `atan2` | Float `y x → radians` at b16, bf16, f32, f64, or b128 precision |
+| `atan2` | Float `y x → radians` at b16, bf16, f32, f64, b80, or b128 precision |
 | `atan2pi` | Float `y x → angle` in multiples of π at b16, bf16, f32, or f64 precision |
 | `repeat … end` | Pops one integer count and runs the body |
 | `dot` | Pops three integers and pushes one float |
@@ -318,8 +318,9 @@ remain open.
 ### `atan2` and `atan2pi` failure policy
 
 The `error atan2_failure` prelude is the default. If binary64 `atan2` or
-`atan2pi` cannot certify rounding for two finite operands, the job reports `unresolved_rounding`
-and discards its results. An existing worker pool can run another sweep.
+`atan2pi`, or binary80 `atan2`, cannot certify rounding for two finite
+operands, the job reports `unresolved_rounding` and discards its results.
+An existing worker pool can run another sweep.
 Use `nan atan2_failure` in the prelude to let the job continue with a NaN
 on the float stack. Both modes propagate NaN from NaN inputs. Put the policy,
 `stacktypes`, and `integer_rounding` before the body, in any order. Use each

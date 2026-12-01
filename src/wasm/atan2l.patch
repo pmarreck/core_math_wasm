@@ -1,0 +1,319 @@
+--- a/upstream/src/binary80/atan2/atan2l.c
++++ b/upstream/src/binary80/atan2/atan2l.c
+@@ -27,2 +26,0 @@
+-#define _GNU_SOURCE /* to define ...f128 functions */
+-#include <fenv.h> // for FE_INEXACT, FE_UNDERFLOW
+@@ -30,11 +27,0 @@
+-#ifdef __x86_64__
+-#  include <x86intrin.h>
+-#endif
+-#ifdef CORE_MATH_SUPPORT_ERRNO
+-#  include <errno.h>
+-#endif
+-
+-// Warning: clang also defines __GNUC__
+-#if defined(__GNUC__) && !defined(__clang__)
+-#pragma GCC diagnostic ignored "-Wunknown-pragmas"
+-#endif
+@@ -49,5 +36 @@
+-typedef union {
+-  long double f;
+-  struct __attribute__((__packed__))
+-  {u64 m; u32 e:16; u32 empty:16;};
+-} b96u96_u;
++typedef struct { u64 m; uint16_t e; } b80_bits;
+@@ -72,9 +55,9 @@
+-  u64 c0, c1, t;
+-  o[0] = __builtin_addcl(a1b1, a0b1>>64,  0, &c0);
+-  o[1] = __builtin_addcl(a2b1, a1b1>>64, c0, &c0);
+-  o[2] = __builtin_addcl(   0, a2b1>>64, c0, &c0);
+-  t    = __builtin_addcl(a2b0, a1b0>>64,  0, &c1);
+-  o[0] = __builtin_addcl(o[0],        t,  0, &c0);
+-  t    = __builtin_addcl(   0, a2b0>>64, c1, &c1);
+-  o[1] = __builtin_addcl(o[1],        t, c0, &c0);
+-  o[2] = __builtin_addcl(o[2],        0, c0, &c0);
++  unsigned long long c0, c1, t;
++  o[0] = __builtin_addcll(a1b1, a0b1>>64,  0, &c0);
++  o[1] = __builtin_addcll(a2b1, a1b1>>64, c0, &c0);
++  o[2] = __builtin_addcll(   0, a2b1>>64, c0, &c0);
++  t    = __builtin_addcll(a2b0, a1b0>>64,  0, &c1);
++  o[0] = __builtin_addcll(o[0],        t,  0, &c0);
++  t    = __builtin_addcll(   0, a2b0>>64, c1, &c1);
++  o[1] = __builtin_addcll(o[1],        t, c0, &c0);
++  o[2] = __builtin_addcll(o[2],        0, c0, &c0);
+@@ -89,4 +72,4 @@
+-  u64 c0, c1, t, o0, o1, o2;
+-  o0 = __builtin_addcl(a2b1, a2b0>>64,  0, &c0);
+-  o1 = __builtin_addcl(a2b2, a2b1>>64, c0, &c0);
+-  o2 = __builtin_addcl(   0, a2b2>>64, c0, &c0);
++  unsigned long long c0, c1, t, o0, o1, o2;
++  o0 = __builtin_addcll(a2b1, a2b0>>64,  0, &c0);
++  o1 = __builtin_addcll(a2b2, a2b1>>64, c0, &c0);
++  o2 = __builtin_addcll(   0, a2b2>>64, c0, &c0);
+@@ -96,5 +79,5 @@
+-  t  = __builtin_addcl(a1b2, a1b1>>64,  0, &c0);
+-  o0 = __builtin_addcl(  o0,        t,  0, &c1);
+-  t  = __builtin_addcl(   0, a1b2>>64, c0, &c0);
+-  o1 = __builtin_addcl(  o1,        t, c1, &c1);
+-  o2 = __builtin_addcl(  o2,        0, c1, &c1);
++  t  = __builtin_addcll(a1b2, a1b1>>64,  0, &c0);
++  o0 = __builtin_addcll(  o0,        t,  0, &c1);
++  t  = __builtin_addcll(   0, a1b2>>64, c0, &c0);
++  o1 = __builtin_addcll(  o1,        t, c1, &c1);
++  o2 = __builtin_addcll(  o2,        0, c1, &c1);
+@@ -103,3 +86,3 @@
+-  o0 = __builtin_addcl(  o0, a0b2>>64,  0, &c1);
+-  o1 = __builtin_addcl(  o1,        0, c1, &c1);
+-  o2 = __builtin_addcl(  o2,        0, c1, &c1);
++  o0 = __builtin_addcll(  o0, a0b2>>64,  0, &c1);
++  o1 = __builtin_addcll(  o1,        0, c1, &c1);
++  o2 = __builtin_addcll(  o2,        0, c1, &c1);
+@@ -113,4 +96,4 @@
+-  u64 c, o0, o1, o2;
+-  o0 = __builtin_addcl(b[0], a[0], 0, &c);
+-  o1 = __builtin_addcl(b[1], a[1], c, &c);
+-  o2 = __builtin_addcl(b[2], a[2], c, &c);
++  unsigned long long c, o0, o1, o2;
++  o0 = __builtin_addcll(b[0], a[0], 0, &c);
++  o1 = __builtin_addcll(b[1], a[1], c, &c);
++  o2 = __builtin_addcll(b[2], a[2], c, &c);
+@@ -123,4 +106,4 @@
+-  u64 c, o0, o1, o2;
+-  o0 = __builtin_subcl(b[0], a[0], 0, &c);
+-  o1 = __builtin_subcl(b[1], a[1], c, &c);
+-  o2 = __builtin_subcl(b[2], a[2], c, &c);
++  unsigned long long c, o0, o1, o2;
++  o0 = __builtin_subcll(b[0], a[0], 0, &c);
++  o1 = __builtin_subcll(b[1], a[1], c, &c);
++  o2 = __builtin_subcll(b[2], a[2], c, &c);
+@@ -132,0 +116,9 @@
++  if(n<0){
++    const int words = -n / 64, shift = -n % 64;
++    for (int i = 2; i >= 0; --i) {
++      const int src = i - words;
++      o[i] = src >= 0 ? b[src] << shift : 0;
++      if (src > 0 && shift) o[i] |= b[src - 1] >> (64 - shift);
++    }
++    return;
++  }
+@@ -170,7 +162,7 @@
+-  unsigned long c;
+-  a0b0.b[1] = __builtin_addcl(a0b0.b[1], a1b0.b[0], 0, &c);
+-  a1b1.b[0] = __builtin_addcl(a1b1.b[0], a1b0.b[1], c, &c);
+-  a1b1.b[1] = __builtin_addcl(a1b1.b[1], 0, c, &c);
+-  a0b0.b[1] = __builtin_addcl(a0b0.b[1], a0b1.b[0], 0, &c);
+-  a1b1.b[0] = __builtin_addcl(a1b1.b[0], a0b1.b[1], c, &c);
+-  a1b1.b[1] = __builtin_addcl(a1b1.b[1], 0, c, &c);
++  unsigned long long c;
++  a0b0.b[1] = __builtin_addcll(a0b0.b[1], a1b0.b[0], 0, &c);
++  a1b1.b[0] = __builtin_addcll(a1b1.b[0], a1b0.b[1], c, &c);
++  a1b1.b[1] = __builtin_addcll(a1b1.b[1], 0, c, &c);
++  a0b0.b[1] = __builtin_addcll(a0b0.b[1], a0b1.b[0], 0, &c);
++  a1b1.b[0] = __builtin_addcll(a1b1.b[0], a0b1.b[1], c, &c);
++  a1b1.b[1] = __builtin_addcll(a1b1.b[1], 0, c, &c);
+@@ -196 +188 @@
+-  long x = xx0>>64;
++  i64 x = xx0>>64;
+@@ -198 +190 @@
+-  u64 r = (rd.u&(~0ul>>12))|1ul<<52;
++  u64 r = (rd.u&(~0ull>>12))|1ull<<52;
+@@ -200 +192 @@
+-  long dd = (xx0*r)>>64;
++  i64 dd = (xx0*r)>>64;
+@@ -209,3 +201,3 @@
+-long double as_atan2l_accurate(long double y, long double x) {
+-  unsigned flagp = _mm_getcsr(), oflagp = flagp, rm = flagp&_MM_ROUND_MASK;
+-  b96u96_u Y = {.f = y}, X = {.f = x};
++extern void cm_round_tiny_atan2_80(u64, u64, u32, u32, u64[2]);
++
++static b80_bits as_atan2l_accurate(b80_bits Y,b80_bits X) {
+@@ -233,0 +226,5 @@
++  if (!xsgn && !(dm & 1) && dn >= 53 && dn <= 64) {
++    u64 result[2];
++    cm_round_tiny_atan2_80(ym, xm, dn, ysgn >> 15, result);
++    return (b80_bits){result[0], result[1]};
++  }
+@@ -253 +250 @@
+-  long k = (ym>>8)*rcp[(xm >> (63-6))&63]>>57;
++  u64 k = (ym>>8)*rcp[(xm >> (63-6))&63]>>57;
+@@ -291,4 +288,6 @@
+-  int kz = __builtin_clzll(T2[2]);
+-  T2[2] = T2[2]<<kz|T2[1]>>(64-kz);
+-  T2[1] = T2[1]<<kz|T2[0]>>(64-kz);
+-  T2[0] = T2[0]<<kz;
++  const int kz = T2[2] ? __builtin_clzll(T2[2]) : 0;
++  if(kz){
++    T2[2] = T2[2]<<kz|T2[1]>>(64-kz);
++    T2[1] = T2[1]<<kz|T2[0]>>(64-kz);
++    T2[0] = T2[0]<<kz;
++  }
+@@ -402,2 +400,0 @@
+-  if(__builtin_expect(rm != _MM_ROUND_NEAREST, 0))
+-    rnd = (rm == _MM_ROUND_UP)*!ysgn + (rm == _MM_ROUND_DOWN)*!!ysgn;
+@@ -406 +403 @@
+-    if(!e && r == (1ul<<63)){ // denormal to normal rounding
++    if(!e && r == (1ull<<63)){ // denormal to normal rounding
+@@ -410 +407 @@
+-      r = 1ul<<63;
++      r = 1ull<<63;
+@@ -414,14 +411 @@
+-  if(e == 0){
+-    feraiseexcept (FE_UNDERFLOW);
+-#ifdef CORE_MATH_SUPPORT_ERRNO
+-    errno = ERANGE; // underflow
+-#endif
+-  }
+-  b96u96_u res;
+-  res.m = r;
+-  res.e = ysgn|e;
+-
+-  flagp |= FE_INEXACT;
+-  if(__builtin_expect(oflagp != flagp, 0)) _mm_setcsr(flagp);
+-
+-  return res.f;
++  return (b80_bits){r, ysgn | e};
+@@ -459,47 +443,44 @@
+-static long double __attribute__((noinline)) as_atan2l_special(long double y, long double x){
+-  b96u96_u iy = {.f = y}, ix = {.f = x};
+-  int xsgn = ix.e>>15, ysgn = iy.e>>15;
+-  ix.e &= 0x7fff; // strip sign
+-  iy.e &= 0x7fff; // strip sign
+-  if(__builtin_expect (iy.e == 0x7fff || ix.e == 0x7fff, 0)){ // NaN or Inf
+-    if(((iy.m<<1) && iy.e == 0x7fff) || ((ix.m<<1) && ix.e == 0x7fff))
+-      return y + x; // if y or x is sNaN, returns qNaN and raises invalid
+-    // Now neither y nor x is NaN, but at least one is +Inf or -Inf
+-    if(iy.e == 0x7fff && ix.e == 0x7fff){ // both y and x are +/-Inf
+-      static const long double finf[][2] = {{0x1p-67L, 0x1.921fb54442d1846ap-1L}, {0x1p-64L, 0x1.2d97c7f3321d235p+1L}};
+-      // atan2 (+/-Inf,-Inf) = +/-3pi/4
+-      // atan2 (+/-Inf,+Inf) = +/-pi/4
+-      return __builtin_copysignl(finf[xsgn][1], y) - __builtin_copysignl(finf[xsgn][0], y);
+-    }
+-    // now only one of y and x is +/-Inf
+-    if(ix.e == 0x7fff) {
+-      if(xsgn)
+-        return __builtin_copysignl(0x1.921fb54442d1846ap+1L, y) - __builtin_copysignl(0x1p-65L, y);
+-      // atan2(+/-0,x) = +/-0 for x > 0
+-      // atan2(+/-y,+Inf) = +/-0 for finite y>0
+-      return __builtin_copysignl(0.0L, y);
+-    }
+-    // now y = +/-Inf
+-    // atan2(+/-Inf,x) = +/-pi/2 for finite x
+-    return __builtin_copysignl(0x1.921fb54442d1846ap+0L, y) - __builtin_copysignl(0x1p-66L, y);
+-  }
+-  if(__builtin_expect((!iy.e && !iy.m) || (!ix.e && !ix.m), 0)){
+-    if((!iy.e && !iy.m) && (!ix.e && !ix.m)){
+-      // atan2(+/-0, +0) = +/-0
+-      if(!xsgn) return y;
+-      // atan2(+/-0, -0) = +/-pi
+-      return (!ysgn) ? 0x1.921fb54442d1846ap+1L - 0x1p-65L : -0x1.921fb54442d1846ap+1L + 0x1p-65L;
+-    }
+-    // only one of y and x is zero
+-    if(!iy.e && !iy.m){
+-      // atan2(+/-0,x) = +/-0 for x>0
+-      if(!xsgn) return __builtin_copysignl(0.0L, y);
+-      // atan2(+/-0,x) = +/-pi for x<0
+-      return (!ysgn) ? 0x1.921fb54442d1846ap+1L - 0x1p-65L : -0x1.921fb54442d1846ap+1L + 0x1p-65L;
+-    }
+-    // now only x is zero
+-    // atan2(y,+/-0) = -pi/2 for y<0
+-    // atan2(y,+/-0) = +pi/2 for y>0
+-    return (!ysgn) ? 0x1.921fb54442d1846ap+0L - 0x1p-66L : -0x1.921fb54442d1846ap+0L + 0x1p-66L;
+-  }
+-  return 0;
++/* The imprecise term in the original special-value path only chooses
++   the direction under non-nearest rounding. These are the nearest constants. */
++static b80_bits as_atan2l_special(b80_bits y,b80_bits x){
++  const u64 pi = 0xc90fdaa22168c235ull;
++  const uint16_t sign = y.e & 0x8000;
++  const int xexp = x.e & 0x7fff, yexp = y.e & 0x7fff;
++  const int xneg = x.e >> 15;
++  if ((xexp == 0x7fff && (x.m << 1)) || (yexp == 0x7fff && (y.m << 1)))
++    return (b80_bits){0xc000000000000000ull,0x7fff};
++  if (xexp == 0x7fff && yexp == 0x7fff) {
++    if (xneg) return (b80_bits){0x96cbe3f9990e91a8ull,sign | 0x4000};
++    return (b80_bits){pi,sign | 0x3ffe};
++  }
++  if (xexp == 0x7fff || !y.m)
++    return xneg ? (b80_bits){pi,sign | 0x4000} : (b80_bits){0,sign};
++  return (b80_bits){pi,sign | 0x3fff};
++}
++
++/* Add the two binary64 terms exactly before rounding once to binary80.
++   The high term stays normal and dominates the low term at this call site. */
++static b80_bits add_terms(double high,double low){
++  b64u64_u a={.f=high}, b={.f=low};
++  const u64 fraction = 0x000fffffffffffffull;
++  const int ea = (a.u >> 52) & 0x7ff, eb = (b.u >> 52) & 0x7ff;
++  const int distance = ea - eb;
++  const uint16_t sign = (a.u >> 48) & 0x8000;
++  const u64 ah = (a.u & fraction) | (1ull << 52);
++  if (distance > 74 || !(b.u << 1))
++    return (b80_bits){ah << 11,sign | (ea + 15360)};
++  const u64 bl = (b.u & fraction) | (1ull << 52);
++  u128 sum = (u128)ah << 74;
++  const u128 term = (u128)bl << (74 - distance);
++  sum = ((a.u ^ b.u) >> 63) ? sum - term : sum + term;
++  const int shift = (sum >> 127) ? 64 : (sum >> 126) ? 63 : 62;
++  const u64 truncated = sum >> shift;
++  const u128 half = (u128)1 << (shift - 1);
++  const u128 tail = sum & ((half << 1) - 1);
++  u64 m = truncated + (tail > half || (tail == half && (truncated & 1)));
++  int field = ea + 15360 + shift - 63;
++  if (!m) {
++    m = 1ull << 63;
++    field++;
++  }
++  return (b80_bits){m, sign | field};
+@@ -508,2 +489,6 @@
+-long double cr_atan2l(long double y, long double x){
+-  b96u96_u iy = {.f = y}, ix = {.f = x};
++static int same(b80_bits a,b80_bits b) {
++  return a.m == b.m && a.e == b.e;
++}
++
++static b80_bits cm_atan2l_bits(b80_bits y,b80_bits x){
++  b80_bits iy = y, ix = x;
+@@ -511,4 +496,4 @@
+-  ix.e &= 0x7fff; // strip sign
+-  iy.e &= 0x7fff; // strip sign
+-  if(__builtin_expect (iy.e == 0x7fff || ix.e == 0x7fff, 0)) return as_atan2l_special(y,x); // NaN or Inf
+-  if(__builtin_expect (!(iy.e|iy.m) || !(ix.e|ix.m), 0)) return as_atan2l_special(y,x); // x=+/-0 or y=+/-0
++  ix.e &= 0x7fff;
++  iy.e &= 0x7fff;
++  if(iy.e == 0x7fff || ix.e == 0x7fff || !iy.m || !ix.m)
++    return as_atan2l_special(y,x);
+@@ -625,14 +610,20 @@
+-  long double res = fh, flu = fl + eps, fll = fl - eps;
+-  long double ub = res + flu, lb = res + fll;
+-  if(ub != lb){
+-    if(jt == 0 && gt == 0 && xsgn == 0 && __builtin_fabs(fh)<0x1.15p-9){
+-      ub = res + fl;
+-      lb = res + (fl + eps0*fh);
+-      if(ub != lb){
+-	return as_atan2l_accurate(y,x);
+-      }
+-      return ub;
+-    }
+-    return as_atan2l_accurate(y,x);
+-  }
+-  return ub;
++  b80_bits ub = add_terms(fh,fl + eps), lb = add_terms(fh,fl - eps);
++  if(same(ub,lb)) return ub;
++  if(jt == 0 && gt == 0 && xsgn == 0 && __builtin_fabs(fh)<0x1.15p-9){
++    ub = add_terms(fh,fl);
++    lb = add_terms(fh,fl + eps0*fh);
++    if(same(ub,lb)) return ub;
++  }
++  return as_atan2l_accurate(y,x);
++}
++
++static int canonical80(u64 mantissa,u64 sign_exponent) {
++  return sign_exponent <= 0xffff && ((sign_exponent & 0x7fff) != 0) == (mantissa >> 63);
++}
++
++void cr_atan2l(u64 y_low,u64 y_high,u64 x_low,u64 x_high,u64 out[2]) {
++  b80_bits result = {0xc000000000000000ull,0x7fff};
++  if(canonical80(y_low,y_high) && canonical80(x_low,x_high))
++    result = cm_atan2l_bits((b80_bits){y_low,y_high},(b80_bits){x_low,x_high});
++  out[0] = result.m;
++  out[1] = result.e;

@@ -9,6 +9,7 @@ assert(mode === 'sample' || mode === 'full');
 if (mode === 'sample') assert.equal(roots.length,6);
 else assert(roots.length >= 1 && roots.length <= 6);
 const mask=0xffffffffffffffffn;
+const nativeAngleWitnesses=JSON.parse(readFileSync(new URL('./binary80-atan2-native-witnesses.json',import.meta.url)));
 const positiveNaN=0x7fff8000000000000000n;
 const payload=0x3fffffffffffffffn;
 function run(command,args,options={}) {
@@ -43,8 +44,10 @@ const operations=[
   {name:'rsqrt',arity:1,sample:2885,full:240775},
   {name:'cbrt',arity:1,sample:2940,full:888086},
   {name:'hypot',arity:2,sample:2510,full:141742},
+  {name:'atan2',arity:2,sample:3126,full:280257},
 ];
 const operands=values=>values.flatMap(value=>[value&mask,value>>64n]);
+const hex=bits=>bits.toString(16).padStart(20,'0');
 
 for (const operation of operations) {
   const {name,arity}=operation;
@@ -62,13 +65,31 @@ for (const operation of operations) {
   const bytes=run(native,['nearest_even',symbol],{input});
   assert.equal(bytes.length,rows.length*16);
   const reference=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  const nativeWitnessesSeen=new Set();
+  let nativeDifferences=0;
   for (const [i,row] of rows.entries()) {
     const wanted=row[arity], args=operands(row.slice(0,arity));
-    compare(name,read(reference,16*i),row[0],wanted,()=>symbol+' native row '+i);
+    const nativeBits=read(reference,16*i);
+    const witness=name === 'atan2' ? hex(row[0])+':'+hex(row[1]) : undefined;
+    if (witness && Object.hasOwn(nativeAngleWitnesses,witness)) {
+      const [pinned,correct]=nativeAngleWitnesses[witness];
+      assert.equal(hex(nativeBits),pinned,symbol+' pinned rounding witness');
+      assert.equal(hex(wanted),correct,symbol+' MPFR rounding witness');
+      nativeWitnessesSeen.add(witness);
+      nativeDifferences++;
+    } else {
+      compare(name,nativeBits,row[0],wanted,()=>symbol+' native row '+i);
+    }
     for (const [j,{wasm,offset,output}] of products.entries()) {
       wasm[symbol](...args,offset);
       compare(name,read(output,0),row[0],wanted,()=>symbol+' Wasm profile '+j+' row '+i);
     }
+  }
+  if (name === 'atan2') {
+    if (mode === 'full') {
+      assert.equal(nativeDifferences,25);
+      assert.equal(nativeWitnessesSeen.size,Object.keys(nativeAngleWitnesses).length);
+    } else assert(nativeDifferences >= 1,'sample must replay a native rounding discrepancy');
   }
   for (const {wasm,offset,output} of products) {
     for (const [low,high] of [[0x8000000000000000n,0n],[1n,1n],[0n,0x10000n]]) {
@@ -94,5 +115,8 @@ for (const operation of operations) {
     }
     batch.release(handle);
   }
-  console.log(symbol+' matched pinned native C and MPFR on '+rows.length+' inputs across '+products.length+' Wasm builds');
+  const referenceLabel=nativeDifferences > 0
+    ? 'MPFR ('+nativeDifferences+' pinned native rounding differences)'
+    : 'pinned native C and MPFR';
+  console.log(symbol+' matched '+referenceLabel+' on '+rows.length+' inputs across '+products.length+' Wasm builds');
 }

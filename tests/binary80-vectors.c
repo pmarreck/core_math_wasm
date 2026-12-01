@@ -16,7 +16,9 @@ typedef union {
 _Static_assert(LDBL_MANT_DIG == 64 && sizeof(Binary80) == 16, "requires x87 extended precision");
 _Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "requires little-endian x87");
 typedef int (*Unary)(mpfr_ptr, mpfr_srcptr, mpfr_rnd_t);
+typedef int (*Binary)(mpfr_ptr, mpfr_srcptr, mpfr_srcptr, mpfr_rnd_t);
 static Unary unary;
+static Binary binary;
 static mpfr_t left, right, output;
 static uint64_t state=0x1cd78caef69395adull;
 
@@ -35,11 +37,11 @@ static int signaling(Binary80 x) {
 static void emit(Binary80 x, Binary80 y) {
   mpfr_set_ld(left,x.value,MPFR_RNDN);
   int inexact=0;
-  if (!unary && (signaling(x) || signaling(y))) {
+  if (binary == mpfr_hypot && (signaling(x) || signaling(y))) {
     mpfr_set_nan(output);
-  } else if (!unary) {
+  } else if (binary) {
     mpfr_set_ld(right,y.value,MPFR_RNDN);
-    inexact=mpfr_hypot(output,left,right,MPFR_RNDN);
+    inexact=binary(output,left,right,MPFR_RNDN);
   } else if (unary == mpfr_rec_sqrt && !x.bits.mantissa && x.bits.sign_exponent == 0x8000) {
     mpfr_set_inf(output, -1);
   } else {
@@ -49,7 +51,7 @@ static void emit(Binary80 x, Binary80 y) {
     mpfr_subnormalize(output,inexact,MPFR_RNDN);
   const Binary80 expected={.value=mpfr_get_ld(output,MPFR_RNDN)};
   printf("%04x%016" PRIx64,x.bits.sign_exponent,x.bits.mantissa);
-  if (!unary) printf(" %04x%016" PRIx64,y.bits.sign_exponent,y.bits.mantissa);
+  if (binary) printf(" %04x%016" PRIx64,y.bits.sign_exponent,y.bits.mantissa);
   printf(" %04x%016" PRIx64 "\n",expected.bits.sign_exponent,expected.bits.mantissa);
 }
 
@@ -78,7 +80,9 @@ int main(int argc,char **argv) {
   if (argc!=4 || (strcmp(argv[2],"sample") && strcmp(argv[2],"full"))) return 2;
   if (!strcmp(argv[1],"rsqrt")) unary=mpfr_rec_sqrt;
   else if (!strcmp(argv[1],"cbrt")) unary=mpfr_cbrt;
-  else if (strcmp(argv[1],"hypot")) return 2;
+  else if (!strcmp(argv[1],"hypot")) binary=mpfr_hypot;
+  else if (!strcmp(argv[1],"atan2")) binary=mpfr_atan2;
+  else return 2;
   const int full=!strcmp(argv[2],"full");
   FILE *f=fopen(argv[3],"r");
   if (!f) { perror(argv[3]); return 2; }
@@ -99,6 +103,9 @@ int main(int argc,char **argv) {
     {.bits = {0xc000000000000000ull, 0x7fff}}, {.bits = {0xc000000000000000ull, 0xffff}},
     {.value=0.5L}, {.value=1.0L}, {.value=2.0L}, {.value=3.0L}, {.value=4.0L},
   };
+  if (binary == mpfr_atan2)
+    emit((Binary80){.bits={0xbffffffffffffffdull,0x3fc1}},
+         (Binary80){.bits={0xfffffffffffffffaull,0x3ffe}});
   for (size_t i=0;i<sizeof edges/sizeof *edges;++i) {
     if (unary) emit(edges[i],zero);
     else for (size_t j=0;j<sizeof edges/sizeof *edges;++j) emit(edges[i],edges[j]);
@@ -111,7 +118,7 @@ int main(int argc,char **argv) {
     if (!*start || *start=='#') continue;
     const size_t index=rows++;
     Binary80 x=parse(start,&end), y=zero;
-    if (!unary) {
+    if (binary) {
       if (*end!=',') { fprintf(stderr,"Missing comma at row %zu: %s",rows,end); return 2; }
       y=parse(end+1,&end);
     }
@@ -139,6 +146,11 @@ int main(int argc,char **argv) {
     emit(x,random_value(a<64 ? a+32 : a-32));
     const Binary80 tiny=random_value(0);
     emit(tiny,random_value(i%2 ? 0 : 1));
+  }
+  if (binary == mpfr_atan2) for (int i=0;i<random_count/4;++i) {
+    const uint16_t gap=53+i%12, field=0x3fff+i%1024;
+    const Binary80 y=random_value((field-gap) | (i%24<12 ? 0x8000 : 0));
+    emit(y,random_value(field));
   }
   mpfr_clears(left,right,output,(mpfr_ptr)0);
   mpfr_free_cache();

@@ -204,7 +204,7 @@ run('u32 stacktypes 4294967295 1 + .', [], {}, 'overflow');
 run('u32 stacktypes 1 32 << .', [], {}, 'shift_range');
 run('u32 stacktypes -1.0 to_int .', [], {}, 'conversion');
 assert.deepEqual(run('f32 stacktypes 1.0 1.0 atan2 f.'), [Math.fround(Math.PI / 4)]);
-run('b80 stacktypes 1.0 1.0 atan2 f.', [], {}, 'arg_type');
+run('b80 stacktypes 1.0 1.0 atan2pi f.', [], {}, 'arg_type');
 for (const source of ['u32 i64 stacktypes 1 .', 'f64 f32 stacktypes 1 .', 'u32 stacktypes f32 stacktypes 1 .',
   '1 u32 stacktypes .', 'u32 stacktypes -1 .', 'u32 stacktypes 4294967296 .', 'f32 stacktypes 1e39 f.']) {
   assert.throws(() => batch.compile(source), err('syntax'), source);

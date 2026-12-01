@@ -52,6 +52,7 @@ entry point or initialization call. Exported scalar functions are:
 | `cr_rsqrtl` | i64 significand, i64 sign and exponent, i32 result address | Writes one binary80 encoding | CORE-MATH binary80 reciprocal square root |
 | `cr_cbrtl` | i64 significand, i64 sign and exponent, i32 result address | Writes one binary80 encoding | CORE-MATH binary80 cube root |
 | `cr_hypotl` | Two binary80 operands as significand and sign/exponent i64 limbs, i32 result address | Writes one binary80 encoding | CORE-MATH binary80 Euclidean magnitude |
+| `cr_atan2l` | Binary80 `y` and `x` as significand and sign/exponent i64 limbs, i32 result address | Writes one binary80 encoding | CORE-MATH binary80 quadrant angle |
 | `cm_binary80_buffer` | none | i32 | Address of an aligned 16-byte binary80 result cell |
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
 | `cm_fma64` | f64, f64, f64 | f64 | Zig compiler-rt support primitive |
@@ -586,8 +587,8 @@ native C on 9,010 and 301,887 inputs.
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
 each function's input and output counts and whether it is selected. This
-increment selects 188 declarations, covering every binary16, bfloat16,
-binary32, binary64, and binary128 kernel plus three binary80 kernels.
+increment selects 189 declarations, covering every binary16, bfloat16,
+binary32, binary64, and binary128 kernel plus four binary80 kernels.
 
 | Upstream precision | Declarations | Selected |
 | --- | ---: | ---: |
@@ -595,7 +596,7 @@ binary32, binary64, and binary128 kernel plus three binary80 kernels.
 | bfloat16 | 43 | 43 |
 | binary32 | 42 | 42 |
 | binary64 | 41 | 41 |
-| binary80 | 8 | 3 |
+| binary80 | 8 | 4 |
 | binary128 | 16 | 16 |
 
 Use scalar WebAssembly parameters where they preserve the upstream type and
@@ -778,6 +779,34 @@ pinned native result across six packaged builds. On 4,096 inputs in
 were 310.9 vs. 2,112.7 ns for cube root and 146.3 vs. 1,415.2 ns for magnitude
 on Linux x86-64. The M4 Max measured 153.1 vs. 842.2 ns and 78.8 vs. 616.3 ns,
 respectively. The benchmark compared complete binary80 encodings.
+
+### Binary80 quadrant angle
+
+`cr_atan2l` accepts `y` first and `x` second in the binary80 scalar
+layout. Use `atan2` in a `b80 stacktypes` program. The port uses the
+pinned double-double approximation and integer fallback. For a small
+angle near positive `x`, it compares the exact ratio against the rounding
+midpoint using consecutive bounds from the alternating arctangent series.
+
+The full replay matched MPFR on 280,257 inputs across six Wasm builds.
+The pinned x87 code rounds one bit lower on 23 distinct input pairs in
+this replay, including two repeated rows. The regression checks both the
+original native bits and the corrected Wasm bits for those pairs.
+For example, `atan2(0xb.ffffffffffffffdp-65, 0xf.ffffffffffffffap-4)`
+returns `0xc.000000000000002p-65` in Wasm and
+`0xc.000000000000001p-65` in the pinned native library.
+
+If the rounding bounds cannot resolve a finite result, the scalar call
+returns a quiet NaN and the program reports `unresolved_rounding` by
+default. A program can select `nan atan2_failure` to emit the NaN and
+continue. No replay case returned this error.
+
+On 4,096 directions with both input magnitudes in `[1, 2)`, the direct
+binary80 path matched a binary128 call rounded to binary80. With both
+inputs already encoded, warmed single-thread medians were 349.7 vs. 535.5 ns
+on Linux x86-64 and 164.2 vs. 256.5 ns on the M4 Max. The direct binary80
+port includes the additional small-angle rounding check for cases where
+rounding a binary128 result can lose the rounding decision.
 
 ### Selective scalar packaging
 
