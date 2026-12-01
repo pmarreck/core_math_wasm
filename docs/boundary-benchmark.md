@@ -332,3 +332,8 @@ without affinity enforcement. The short path helps the simple workload on
 both machines. The generic evaluator handles the pipeline, for which the
 added compile cost broke even after about four runs on Linux and three on
 the M4 Max in this measurement.
+
+As a control, the covariance program has no eligible pair. Three one-CPU
+runs with the same SIMD matrix kernels produced 13.66–13.86 ms medians with
+packing disabled and 13.81–13.89 ms medians with the selected build. Each
+sample ran 128 order-32 forecasts.
