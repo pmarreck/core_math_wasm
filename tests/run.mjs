@@ -17,6 +17,7 @@ for (const [name,script,args] of [
   ]),
   ['benchmark-paths','benchmark.mjs',[lang,langSimd]],
   ['node-typescript','typescript-consumer.mjs',[lang,langSafe,langSimd]],
+  ['covariance-program','covariance.mjs',[lang,langSimd]],
 ]) {
   const before = process.hrtime.bigint();
   const child = spawnSync(process.execPath,[fileURLToPath(new URL(script,import.meta.url)),...args],{stdio:'inherit'});

@@ -45,6 +45,8 @@ The batch packages include TypeScript declarations for the Node wrapper.
 safety-checked, and SIMD artifacts. To time the same workload through native
 JavaScript, direct Wasm exports, and a precompiled program, run
 `./bm --case typescript_three_path_1` or select `typescript_three_path_12`.
+For a larger workload that returns both a multi-step forecast covariance
+and an observation likelihood, run `./bm --case covariance_1`.
 
 The scalar pins, ABI, coverage, licenses and numerical limits are in
 [the scalar contract](docs/scalar-contract.md). Benchmarks use the shared

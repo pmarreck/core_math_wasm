@@ -30,6 +30,15 @@ another instance. The JavaScript wrapper checks ownership before passing a
 handle to Wasm. Run instances serially. Use independent instances or deterministic
 stream IDs when working concurrently.
 
+For a Node worker pool, assign a template ID to the program and parameter
+schema, then compile it once per worker. Send the template ID and each job's
+arguments and data to the chosen worker. The worker resolves its local handle
+and keeps its binding, stack, scratch buffers, random streams, and results in
+its own instance. Node can pass the compiled library's `WebAssembly.Module`
+to each worker at setup. Sharing one physical copy of the Forth instructions
+would require a separate runtime ABI for publishing immutable compiled templates
+and giving each execution private state.
+
 The adjacent `batch.d.mts` declares the wrapper API for TypeScript callers.
 The Node consumer exercised by `./test` and `./bm` is in
 [`integration/sine.mts`](../integration/sine.mts).

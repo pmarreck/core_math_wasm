@@ -37,3 +37,19 @@ for (const {samples} of [typedRow,...typedRow.comparisons]) {
   assert.equal(samples.cpu_ns.length,6);
 }
 console.log('Three-path TypeScript benchmark verifies results and records all three distributions');
+
+const covarianceProbe = fileURLToPath(new URL('../bench/covariance.mjs',import.meta.url));
+const covarianceChild = spawnSync(process.execPath,[covarianceProbe,baseline,vector,'covariance_1','8','smoke'],{encoding:'utf8'});
+assert.equal(covarianceChild.status,0,covarianceChild.stderr);
+const covariance = JSON.parse(covarianceChild.stdout);
+assert.equal(covariance.correct,true);
+assert.equal(covariance.rows.length,1);
+const [covarianceRow] = covariance.rows;
+assert.equal(covarianceRow.matrix_products,36);
+assert.equal(covarianceRow.matrix_terms,36 * 8**3);
+assert.equal(covarianceRow.samples.wall_ns.length,4);
+assert.deepEqual(covarianceRow.comparisons.map(({label})=>label),[
+  'direct Wasm scalars + JS matrices','precompiled Wasm baseline','precompiled Wasm SIMD',
+]);
+assert(covarianceRow.comparisons.every(({samples})=>samples.wall_ns.length===4));
+console.log('Covariance benchmark records native, direct, baseline and SIMD measurements');

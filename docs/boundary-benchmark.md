@@ -156,3 +156,49 @@ Native JS had the lowest median wall time at each tested size in this
 feedback workload. The two profiling records are initial `UNBASELINED`
 observations. Their generated Markdown tables include all sizes and both
 clocks. The JSON retains the individual samples and all three process runs.
+
+## Multi-step covariance forecast
+
+The [forecast program](../integration/covariance.forth) propagates the full
+covariance of a linear state model over six steps, then scores an observation.
+Each step computes `P ← A P Aᵀ`. The program retains the final covariance
+for the caller's next update and returns a scalar score. With observation
+direction `h`, noise variance `R`, and residual `r`, it computes
+`v = hᵀ P h + R` and `exp(-0.5 * (log(v) + r*r/v))`. This is the Gaussian
+likelihood up to a common normalization constant. It uses the full matrix
+because later updates consume it.
+
+`./bm --case covariance_1 --seed 42` runs the complete forecast 128 times per
+sample with different matrices and residuals. The native and direct paths
+use the same contiguous typed-array matrix implementation. The direct path
+calls `cr_logf` and `cr_expf` individually. Both program paths run the same
+compiled instructions inside Wasm, with baseline and SIMD matrix kernels.
+Every path performs separate multiply and add in the same order and applies
+the same binary32 rounding at the transcendental boundaries.
+
+Timing includes staging inputs, binding parameters, running the program,
+and returning the full matrix. Compilation, fixture setup and comparisons
+occur outside the timed intervals. Four warmup rounds precede eight measured
+rounds per size. The runner rotates the path order and collects three fresh
+processes. `./test` also checks a diagonal forecast with a closed-form answer.
+
+One-core affinity, November 30, 2026, Node 24.22.3 on Linux amd64. Median
+wall milliseconds per 128 forecasts.
+
+| Matrix order | Native JS | Direct Wasm scalars + JS matrices | Precompiled Wasm | Precompiled SIMD |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 1.421 | 1.429 | 1.157 | 0.963 |
+| 16 | 9.168 | 9.171 | 5.028 | 3.989 |
+| 24 | 29.590 | 29.501 | 14.319 | 10.350 |
+| 32 | 68.263 | 68.452 | 35.515 | 21.916 |
+
+At order 32 each sample computes 1,536 matrix products, with 50,331,648
+multiply-add terms. The compiled baseline was 1.92× as fast as native JS
+and the SIMD variant was 3.11× as fast. These are results for this complete
+workload. The two paths using JS matrices took similar time because the
+score uses just two scalar kernel calls per forecast.
+
+The `covariance_12` case ran the same serial program with twelve-core affinity.
+At order 32 it measured 70.394, 67.569, 34.591, and 22.392 ms in the table's
+column order. Both observations are `UNBASELINED`. JSON and Markdown reports
+contain the full size sweep, CPU times, and per-process samples.

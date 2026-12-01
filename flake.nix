@@ -105,6 +105,13 @@
           exec node '${self}/bench/typescript.mjs' '${language}' "$@"
         '';
       };
+      covarianceProbe = pkgs.writeShellApplication {
+        name = "core-math-covariance-probe";
+        runtimeInputs = [ pkgs.nodejs ];
+        text = ''
+          exec node '${self}/bench/covariance.mjs' '${language}' '${languageSimd}' "$@"
+        '';
+      };
       typescriptCheck = pkgs.runCommand "core-math-typescript-check" {
         nativeBuildInputs = [ pkgs.typescript ];
       } ''
@@ -132,7 +139,7 @@
       };
       benchmark = pkgs.symlinkJoin {
         name = "core-math-benchmark";
-        paths = [ benchmarkRunner probe languageProbe typescriptProbe benchmarkReport ];
+        paths = [ benchmarkRunner probe languageProbe typescriptProbe covarianceProbe benchmarkReport ];
       };
       oracle = pkgs.stdenv.mkDerivation {
         pname = "core-math-mpfr-oracle";
