@@ -27,7 +27,7 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 ## Game workload performance
 
 - [x] Compare the Quiet Depths pre-bound template, complete patrol timings, and binary64 geometry on real operands (context: docs/boundary-benchmark.md#quiet-depths-patrol-operands; done 2026-12-01 13:52 EST).
-- [x] Record the uninstrumented Quiet Depths `hypot` timing, grouped 64-result benchmark, and Chromium Worker replay (context: docs/boundary-benchmark.md#quiet-depths-patrol-operands; done 2026-12-01 13:56 EST).
+- [x] Record the uninstrumented Quiet Depths `hypot` timing, grouped 64-result benchmark, and Chromium Worker replay, with the determinism comparison counted in simulation calls (context: docs/boundary-benchmark.md#quiet-depths-patrol-operands; done 2026-12-01 14:00 EST; commit a4f7ffb).
 - [ ] Profile the Quiet Depths 128-step movement loop for dispatch and SIMD opportunities after the pre-bound control ruled out binding as the main cost (context: docs/boundary-benchmark.md#quiet-depths-patrol-operands).
 
 ## Rounding and replay

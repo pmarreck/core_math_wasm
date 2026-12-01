@@ -310,9 +310,10 @@ affinity setting, the elapsed-time ratios against native had medians of 0.994
 at one CPU and 1.064 at twelve CPUs. Individual pairs ranged from 0.809 to
 1.229, so this run could not resolve a small elapsed-time difference.
 
-An earlier shared-trig build, `ef6544c`, matched all 25,080 trig calls in 17
-recorded patrols across Node, Chromium, and Firefox. Native trig produced
-divergences from Node on 13 recordings in both browsers.
+An earlier shared-trig build, `ef6544c`, matched the results, errors, and world
+digests for all 25,080 recorded simulation calls in 17 patrols across Node,
+Chromium, and Firefox. Native trig produced divergences from Node on 13
+recordings in both browsers.
 
 ## Shared template across Node workers
 
