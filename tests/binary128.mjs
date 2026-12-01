@@ -38,14 +38,14 @@ function outputBits(view) {
   return view.getBigUint64(0,true) | (view.getBigUint64(8,true)<<64n);
 }
 
-for (const [operation,arity] of [['sqrt',1],['hypot',2],['cbrt',1],['rsqrt',1]]) {
+for (const [operation,arity] of [['sqrt',1],['hypot',2],['cbrt',1],['rsqrt',1],['exp',1],['exp2',1],['exp10',1],['expm1',1],['log',1]]) {
   const symbol = 'cr_'+operation+'q';
   const path = join(upstream,'src/binary128',operation,operation+'q.wc');
   const data = run(oracle,[operation,mode,path]).toString().trimEnd().split('\n');
   const rows = data.map(line => line.split(' ').map(bits => BigInt('0x'+bits)));
   const expectedCount = mode === 'full'
-    ? {sqrt:197181,hypot:16062,cbrt:63088,rsqrt:96574}
-    : {sqrt:4431,hypot:4559,cbrt:4299,rsqrt:4332};
+    ? {sqrt:197181,hypot:16062,cbrt:63088,rsqrt:96574,exp:466335,exp2:123042,exp10:24536,expm1:31494,log:55792}
+    : {sqrt:4431,hypot:4559,cbrt:4299,rsqrt:4332,exp:4694,exp2:4358,exp10:4262,expm1:4268,log:4292};
   assert.equal(rows.length,expectedCount[operation],symbol+' coverage');
   const input = Buffer.alloc(rows.length*arity*16);
   for (const [i,row] of rows.entries()) {

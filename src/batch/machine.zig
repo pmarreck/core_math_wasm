@@ -265,25 +265,29 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                         @sqrt(value.*);
                 },
                 .sin, .cos, .tan, .exp, .log, .acos, .asin, .atan,
-                .exp2, .expm1, .log1p, .log2, .log10,
+                .cbrt, .rsqrt, .exp2, .expm1, .log1p, .log2, .log10,
                 .acosh, .asinh, .atanh, .cosh, .sinh, .tanh, .sinpi, .cospi, .tanpi,
                 .asinpi, .acospi, .atanpi, .exp10, .exp2m1, .exp10m1, .log2p1, .log10p1,
                 .erf, .erfc, .lgamma, .tgamma,
                 => {
-                    if (is_wide) return .arg_type;
-                    if (self.nf == 0) return .underflow;
-                    const value = &self.floats[self.nf - 1];
-                    value.* = if (Float == u16)
-                        (if (self.short_format == .b16) kernels.unaryBinary16(op, value.*) else kernels.unaryBfloat16(op, value.*))
-                    else
-                        kernels.unary(Float, op, value.*);
-                },
-                .cbrt, .rsqrt => {
                     if (Float == f80) return .arg_type;
+                    if (Float == f128) switch (op) {
+                        .cbrt, .rsqrt, .exp, .exp2, .exp10, .expm1, .log => {},
+                        else => return .arg_type,
+                    };
                     if (self.nf == 0) return .underflow;
                     const value = &self.floats[self.nf - 1];
                     value.* = if (Float == f128)
-                        (if (op == .cbrt) wide_kernels.cbrt(value.*) else wide_kernels.rsqrt(value.*))
+                        switch (op) {
+                            .cbrt => wide_kernels.cbrt(value.*),
+                            .rsqrt => wide_kernels.rsqrt(value.*),
+                            .exp => wide_kernels.exp(value.*),
+                            .exp2 => wide_kernels.exp2(value.*),
+                            .exp10 => wide_kernels.exp10(value.*),
+                            .expm1 => wide_kernels.expm1(value.*),
+                            .log => wide_kernels.log(value.*),
+                            else => unreachable,
+                        }
                     else if (Float == u16)
                         (if (self.short_format == .b16) kernels.unaryBinary16(op, value.*) else kernels.unaryBfloat16(op, value.*))
                     else

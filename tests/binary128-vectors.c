@@ -100,8 +100,13 @@ int main(int argc, char **argv) {
   if (argc != 4 ||
       (strcmp(argv[2], "sample") && strcmp(argv[2], "full"))) return 2;
   const int binary = !strcmp(argv[1], "hypot"), full = !strcmp(argv[2], "full");
-  unary = !strcmp(argv[1], "sqrt") ? mpfr_sqrt : !strcmp(argv[1], "cbrt") ? mpfr_cbrt :
-    !strcmp(argv[1], "rsqrt") ? mpfr_rec_sqrt : NULL;
+  const struct { const char *name; Unary operation; } operations[] = {
+    {"sqrt", mpfr_sqrt}, {"cbrt", mpfr_cbrt}, {"rsqrt", mpfr_rec_sqrt},
+    {"exp", mpfr_exp}, {"exp2", mpfr_exp2}, {"exp10", mpfr_exp10},
+    {"expm1", mpfr_expm1}, {"log", mpfr_log},
+  };
+  for (size_t i = 0; i < sizeof operations / sizeof operations[0]; ++i)
+    if (!strcmp(argv[1], operations[i].name)) unary = operations[i].operation;
   if (!binary && !unary) return 2;
   FILE *input = fopen(argv[3], "r");
   if (!input) { perror(argv[3]); return 2; }
@@ -109,11 +114,15 @@ int main(int argc, char **argv) {
   mpfr_inits2(113, left, right, result, (mpfr_ptr)0);
   boundaries(binary);
   char line[256];
-  size_t rows = 0;
+  size_t rows = 0, annotations = 0;
   while (fgets(line, sizeof line, input)) {
     char *start = line, *end;
     while (isspace((unsigned char)*start)) ++start;
     if (!*start || *start == '#') continue;
+    if (unary == mpfr_exp2 && !strcmp(start, "Error 10290\n")) {
+      ++annotations;
+      continue;
+    }
     const size_t index = rows++;
     if (!full && index >= 128 && index % 1021) continue;
     Binary128 x = parse(start, &end), y = {0};
@@ -126,6 +135,7 @@ int main(int argc, char **argv) {
     run_case(x, y, binary);
   }
   if (!rows || ferror(input) || fclose(input)) return 2;
+  if (unary == mpfr_exp2 && annotations != 2) return 2;
   for (int i = 0; i < 4096; ++i) {
     const uint64_t xl = next(), xh = next(), yl = next(), yh = next();
     run_case((Binary128){.bits = {xl, xh}}, (Binary128){.bits = {yl, yh}}, binary);

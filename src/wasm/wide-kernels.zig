@@ -3,6 +3,12 @@ extern fn cr_cbrtq(x_low: u64, x_high: u64, out: *[2]u64) void;
 extern fn cr_rsqrtq(x_low: u64, x_high: u64, out: *[2]u64) void;
 extern fn cr_hypotq(x_low: u64, x_high: u64, y_low: u64, y_high: u64, out: *[2]u64) void;
 
+extern fn cr_expq(x_low: u64, x_high: u64, out: *[2]u64) void;
+extern fn cr_exp2q(x_low: u64, x_high: u64, out: *[2]u64) void;
+extern fn cr_exp10q(x_low: u64, x_high: u64, out: *[2]u64) void;
+extern fn cr_expm1q(x_low: u64, x_high: u64, out: *[2]u64) void;
+extern fn cr_logq(x_low: u64, x_high: u64, out: *[2]u64) void;
+
 var scalar_result: [2]u64 = undefined;
 
 export fn cm_binary128_buffer() usize {
@@ -19,6 +25,26 @@ pub fn cbrt(value: f128) f128 {
 
 pub fn rsqrt(value: f128) f128 {
     return unary(cr_rsqrtq, value);
+}
+
+pub fn exp(value: f128) f128 {
+    return unary(cr_expq, value);
+}
+
+pub fn exp2(value: f128) f128 {
+    return unary(cr_exp2q, value);
+}
+
+pub fn exp10(value: f128) f128 {
+    return unary(cr_exp10q, value);
+}
+
+pub fn expm1(value: f128) f128 {
+    return unary(cr_expm1q, value);
+}
+
+pub fn log(value: f128) f128 {
+    return unary(cr_logq, value);
 }
 
 inline fn unary(comptime kernel: anytype, value: f128) f128 {

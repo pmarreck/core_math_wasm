@@ -171,5 +171,10 @@
   {"symbol":"cr_sqrtq","source":"src/binary128/sqrt/sqrtq.c","mpfr":"sqrt","precision":"binary128","wasmPatch":"src/wasm/sqrtq.patch"},
   {"symbol":"cr_hypotq","source":"src/binary128/hypot/hypotq.c","mpfr":"hypot","precision":"binary128","wasmPatch":"src/wasm/hypotq.patch","arity":2},
   {"symbol":"cr_cbrtq","source":"src/binary128/cbrt/cbrtq.c","mpfr":"cbrt","precision":"binary128","wasmPatch":"src/wasm/cbrtq.patch"},
-  {"symbol":"cr_rsqrtq","source":"src/binary128/rsqrt/rsqrtq.c","mpfr":"rsqrt","precision":"binary128","wasmPatch":"src/wasm/rsqrtq.patch"}
+  {"symbol":"cr_rsqrtq","source":"src/binary128/rsqrt/rsqrtq.c","mpfr":"rsqrt","precision":"binary128","wasmPatch":"src/wasm/rsqrtq.patch"},
+  {"symbol":"cr_expq","source":"src/binary128/exp/expq.c","mpfr":"exp","precision":"binary128","nearestFenv":true,"wasmPatch":"src/wasm/expq.patch"},
+  {"symbol":"cr_exp2q","source":"src/binary128/exp2/exp2q.c","mpfr":"exp2","precision":"binary128","nearestFenv":true,"wasmPatch":"src/wasm/exp2q.patch"},
+  {"symbol":"cr_exp10q","source":"src/binary128/exp10/exp10q.c","mpfr":"exp10","precision":"binary128","nearestFenv":true,"wasmPatch":"src/wasm/exp10q.patch"},
+  {"symbol":"cr_expm1q","source":"src/binary128/expm1/expm1q.c","mpfr":"expm1","precision":"binary128","nearestFenv":true,"wasmPatch":"src/wasm/expm1q.patch"},
+  {"symbol":"cr_logq","source":"src/binary128/log/logq.c","mpfr":"log","precision":"binary128","nearestFenv":true,"wasmPatch":"src/wasm/logq.patch"}
 ]

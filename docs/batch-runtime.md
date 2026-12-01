@@ -155,10 +155,11 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | `cbrt rsqrt` | Float `x → result` using cube root or reciprocal square root at b16, bf16, f32, f64, or b128 precision |
 | `sqrt` | Float `x → result` using b16, bf16, f32, f64, or b128 precision |
 | `hypot` | Float `x y → magnitude` at the selected b16, bf16, f32, f64, or b128 precision |
-| `exp log` | Float `x → result` at the selected b16, bf16, f32, or f64 precision. `log` is natural log |
-| `exp2 expm1 log2 log10 log1p` | Float `x → result` at the selected b16, bf16, f32, or f64 precision |
+| `exp log` | Float `x → result` at b16, bf16, f32, f64, or b128 precision. `log` is natural log |
+| `exp2 expm1 exp10` | Float `x → result` at b16, bf16, f32, f64, or b128 precision |
+| `log2 log10 log1p` | Float `x → result` at b16, bf16, f32, or f64 precision |
 | `acosh asinh atanh cosh sinh tanh` | Float `x → result` at the selected b16, bf16, f32, or f64 precision |
-| `erf exp10` | Float `x → result` at the selected b16, bf16, f32, or f64 precision |
+| `erf` | Float `x → result` at the selected b16, bf16, f32, or f64 precision |
 | `erfc exp2m1 exp10m1 log2p1 log10p1` | Float `x → result` at the selected b16, bf16, f32, or f64 precision |
 | `lgamma tgamma` | Float `x → result` at b16, bf16, f32, or f64 precision. `lgamma` returns the log of absolute gamma |
 | `pow` | Float `base exponent → result` at the selected b16, bf16, f32, or f64 precision. An uncertified f64 result on finite valid input returns `unresolved_rounding` |
