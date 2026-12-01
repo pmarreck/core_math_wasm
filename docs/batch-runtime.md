@@ -86,7 +86,8 @@ change the answer.
 
 ## Seeded random words
 
-Each run initializes its own streams lazily. `seed` and `stream` are u64
+The generator and curve contracts below define replay version 1. Each run
+initializes its own streams lazily. `seed` and `stream` are u64
 bit patterns represented by JavaScript BigInts. Use a stable logical work ID
 as the stream number to reproduce a run independently of worker scheduling.
 

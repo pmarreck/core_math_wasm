@@ -80,7 +80,45 @@ measurements outside the build sandbox. History must be an existing directory
 outside the repository. Do not auto-approve an initial cohort to obtain a green
 status. Approval is a separate owner decision.
 
-The reusable-program proposal still needs stack/type, limits and handle/blob
-decisions before implementation. Its future benchmark must separately measure
-parse, compile, bind and execute costs while preserving guest bounds and the
-exact-one-final-value invariant. See [batching-proposal.md](batching-proposal.md).
+## Batching runtime results
+
+The expanded `./bm` writes raw JSON to stdout and saves both JSON and Markdown
+under `.evidence/benchmarks/`. It uses `table` for TSV-to-Markdown conversion
+when available. Pass `--case NAME` for a single case, such as `matrix4_1` or
+`reuse_12`. The complete run includes the fixed-program boundary experiment,
+parse and compile in one pass, binding, execution with arguments already bound,
+handle reuse versus recompilation, both random generators, and paired scalar
+and SIMD matrix execution.
+
+The runtime cases use the middle of three fresh processes. Each process
+warms every size six times and keeps five timed samples. Matrix and reuse
+cases alternate the order of the two paths inside each process. Compilation
+includes guest handle release. Binding includes the JavaScript argument
+marshaling. Timed matrix runs include the normal interpreter checks and
+publishing the result. They stage input once and check equality outside timing.
+
+November 30, 2026 measurements on Node/V8 24.22.3 and Linux amd64, with medians
+in milliseconds. Each matrix row shows the largest tested size for that shape.
+
+| Workload | Per-sample work | One core, scalar → SIMD | Twelve cores, scalar → SIMD |
+| --- | ---: | ---: | ---: |
+| 2×2 matmul | 4,194,304 | 120.54 → 119.44 | 118.30 → 109.68 |
+| 3×3 matmul | 4,194,304 | 141.31 → 130.12 | 139.68 → 128.47 |
+| 4×4 matmul | 4,194,304 | 214.52 → 171.51 | 180.86 → 146.80 |
+| 16×16 matmul | 32,768 | 79.13 → 46.77 | 60.01 → 33.89 |
+
+For 32,768 calls of the 16-iteration program, reusing a compiled handle took
+9.47 ms versus 28.93 ms compiling again on one-core affinity. At 128 iterations
+the same paths took 40.45 ms and 58.70 ms. Both paths bind different positional
+values each call and return the same checksum. At size 1024, normalize by the
+number of draws per sample to compare PRNG and CSPRNG. On one-core affinity they
+took about 13.3 ns and 36.7 ns per draw including interpreter work and per-run
+seed setup. The twelve-core setting still runs serially.
+
+All 28 cases produced valid `UNBASELINED` observations. The one-core 16×16
+case used the runner's allowed noise retry. An earlier run caught a warmup
+ordering error in the benchmark itself and revealed unstable short samples.
+The final harness compares matrix results after both paths have run and uses
+longer samples with more warmup. The raw run records retain the samples and
+diagnostics. The SIMD gain depends on shape, with near parity for 2×2 and
+consistent gains for 3×3, 4×4 and 16×16 in this run.
