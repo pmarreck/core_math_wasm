@@ -259,6 +259,9 @@ After adding the binary64 exponential and logarithm kernels, the paired
 Node 24.22.3 forecast comparison against `5664173` put SIMD median changes
 between 2.2% faster and 2.6% slower across the four sizes. At order 32 the
 median elapsed-time ratio changed by 0.1%. Every result agreed exactly.
+The warmed `covariance-six-step-v4` run at `71dfb76` measured 67.067 ms for
+native JavaScript and 14.115 ms for precompiled SIMD at order 32, a 4.75×
+speedup. The runner recorded this as `UNBASELINED` for the new definition.
 
 ### Quiet Depths patrol operands
 
@@ -314,6 +317,15 @@ An earlier shared-trig build, `ef6544c`, matched the results, errors, and world
 digests for all 25,080 recorded simulation calls in 17 patrols across Node,
 Chromium, and Firefox. Native trig produced divergences from Node on 13
 recordings in both browsers.
+
+Quiet Depths also compared `cr_exp` at `3ac66f8` against its Elm expression
+for `e^x`, with shared trig held fixed. The three patrols called the Elm
+helper 339,438 times. On 14,759 sampled finite operands, the uninstrumented
+one-CPU timings were 39 ns for Elm and 67 ns for Wasm. The results differed
+in 11,460 encodings. Elm raises a binary64 approximation of `e` to a power.
+`cr_exp` rounds the exponential directly. The substitution changed the Recon
+world digest at simulation call 1,746. The other two replays kept their exact
+digests, and the sampled boat coordinates, depth, and hull matched in all three.
 
 ## Shared template across Node workers
 
