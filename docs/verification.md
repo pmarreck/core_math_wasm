@@ -27,7 +27,7 @@ The independently compiled unfused control runs the same vectors and produces
 scalar functions must still match. This establishes that the numerical gate
 detects replacing fusion with separate multiplication and addition.
 
-The suite also checks exact imports/exports, a fixed 128 KiB memory ceiling,
+The suite also checks exact imports/exports, a fixed 192 KiB scalar memory ceiling,
 actual LLVM FMA intrinsics, absence of relaxed instructions and unsafe fast
 arithmetic, absence of Nix store paths in the module bytes, upstream inventory,
 source/license notices and toolchain/source provenance. Wasmtime smoke calls

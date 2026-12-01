@@ -127,6 +127,7 @@ and parameter schema, so a worker can run them with its own arguments.
 Each `$0` through `$63` reads one position from the schema passed to `compile`
 or `TemplatePool.create` and pushes it on that type's stack. Supply integer
 arguments as JavaScript `bigint`s and f32/f64 arguments as JavaScript `number`s.
+The wrapper binds JavaScript NaNs as canonical quiet NaNs.
 For b16, bf16, b80, and b128, supply `{kind, bits}` with the encoded bits as
 an unsigned `bigint`.
 Every binding must match the schema's arity and selected types, including
@@ -149,6 +150,8 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | `sin32 cos32 exp32 log32` | Float `x → result` using a binary32 kernel |
 | `sin cos` | Float `radians → result` at the selected precision |
 | `acos asin atan` | Float `x → radians` at the selected precision |
+| `tan cbrt rsqrt` | f64 `x → result` using tangent, cube root, or reciprocal square root |
+| `hypot` | f64 `x y → magnitude` |
 | `sincos` | Float `( radians -- cosine sine )` at the selected precision |
 | `atan2` | f64 `y x → radians`, using the binary64 CORE-MATH kernel |
 | `repeat … end` | Pops one integer count and runs the body |

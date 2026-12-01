@@ -202,6 +202,19 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     }
                     y.* = result;
                 },
+                .tan, .cbrt, .rsqrt => {
+                    if (Float != f64) return .arg_type;
+                    if (self.nf == 0) return .underflow;
+                    const value = &self.floats[self.nf - 1];
+                    value.* = kernels.geometry(op, value.*);
+                },
+                .hypot => {
+                    if (Float != f64) return .arg_type;
+                    if (self.nf < 2) return .underflow;
+                    self.nf -= 1;
+                    const x = &self.floats[self.nf - 1];
+                    x.* = kernels.hypot(x.*, self.floats[self.nf]);
+                },
                 .sin, .cos, .acos, .asin, .atan, .sin32, .cos32, .exp32, .log32 => {
                     if ((Float == u16 or is_wide) and op != .sin32 and op != .cos32 and op != .exp32 and op != .log32) return .arg_type;
                     if (self.nf == 0) return .underflow;

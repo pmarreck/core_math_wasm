@@ -125,6 +125,15 @@ the inferred argument types on stderr. Result output stays on stdout.
 ./bin/linux-amd64/core-math-wasm --show-program '{0} {1} fdiv f.' 5.0 2.0
 ```
 
+Compute the length and heading of a 2D vector in one program. The heading is
+in radians and uses `atan2(y, x)`.
+
+```sh
+./bin/linux-amd64/core-math-wasm '{0} {1} hypot f. {1} {0} atan2 f.' 3.0 4.0
+# 5
+# 0.9272952180016122
+```
+
 Rotate two points, `(2, 1)` and `(1, 3)`, 90° counterclockwise. The input
 contains a row-major rotation matrix followed by a matrix with one point
 per column. Read the rotated points down the columns of `output`.

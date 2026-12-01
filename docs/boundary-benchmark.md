@@ -246,6 +246,35 @@ linear memory at 3 MiB per instance. In the same paired Linux setup, the
 default f64 SIMD forecast medians changed by less than 1% at all four sizes.
 The order-8 median went from 0.493 to 0.491 ms per 128 forecasts.
 
+After the geometry ports, the same paired forecast medians changed by less
+than 1% with SIMD at all four sizes. A separate length calculation over
+131,072 two-component vectors took 2.24 ms with `Math.hypot`, 11.06 ms with
+direct Wasm calls, and 13.96 ms with a precompiled loop that returned every
+length. The two Wasm paths matched bit for bit. The JavaScript benchmark path
+was checked within four relative machine epsilons.
+
+### Quiet Depths patrol operands
+
+Quiet Depths sampled real patrol operands and measured the published
+`6a85eed` Wasm on a Threadripper 3990X with Node 24.22.1 and one logical CPU.
+The batch handles were compiled once. Timed calls bound changing inputs, ran
+the program, and read its results. The Wasm paths matched the scalar Wasm
+reference across the sampled inputs. Native trig sometimes produced different
+bits.
+
+| Workload | Native JS | Individual scalar Wasm | Paired `sincos` | Raw batch | Raw SIMD batch |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sine and cosine | 39 ns | 129 ns | 119 ns | 189 ns | 224 ns |
+| Boat projection to two coordinates | 69 ns | 190 ns | 138 ns | 290 ns | 319 ns |
+| Two-result projection arithmetic | 21 ns |  |  | 132 ns | 115 ns |
+| 128-step movement recurrence | 131 ns |  |  | 3,595 ns | 4,736 ns |
+
+The 128-step recurrence bound arguments once and returned two coordinates.
+Its scaling points to substantial guest instruction overhead on this workload.
+An earlier shared-trig build, `ef6544c`, matched all 25,080 trig calls in 17
+recorded patrols across Node, Chromium, and Firefox. Native trig produced
+divergences from Node on 13 recordings in both browsers.
+
 ## Shared template across Node workers
 
 `./bm --case template_pool_1 --seed 42` and `./bm --case template_pool_12 --seed 42`

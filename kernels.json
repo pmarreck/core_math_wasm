@@ -21,5 +21,9 @@
   {"symbol":"cr_acos","source":"src/binary64/acos/acos.c","wasmPatch":"src/wasm/acos.patch","mpfr":"acos","precision":"binary64"},
   {"symbol":"cr_asin","source":"src/binary64/asin/asin.c","wasmPatch":"src/wasm/asin.patch","mpfr":"asin","precision":"binary64"},
   {"symbol":"cr_atan","source":"src/binary64/atan/atan.c","mpfr":"atan","precision":"binary64"},
+  {"symbol":"cr_tan","source":"src/binary64/tan/tan.c","wasmPatch":"src/wasm/tan.patch","nearestFenv":true,"mpfr":"tan","precision":"binary64"},
+  {"symbol":"cr_cbrt","source":"src/binary64/cbrt/cbrt.c","nearestFenv":true,"mpfr":"cbrt","precision":"binary64"},
+  {"symbol":"cr_rsqrt","source":"src/binary64/rsqrt/rsqrt.c","wasmPatch":"src/wasm/rsqrt.patch","nearestFenv":true,"mpfr":"rsqrt","precision":"binary64"},
+  {"symbol":"cr_hypot","source":"src/binary64/hypot/hypot.c","nearestFenv":true,"mpfr":"hypot","precision":"binary64","arity":2},
   {"symbol":"cr_sincos","source":"src/binary64/sincos/sincos.c","wasmPatch":"src/wasm/sincos.patch","mpfr":"sin_cos","precision":"binary64","results":2}
 ]

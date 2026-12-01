@@ -10,6 +10,7 @@
 static mpfr_t a, b, c, lo, hi;
 static mpfr_rnd_t scalar_rounding = MPFR_RNDN;
 typedef int (*unary)(mpfr_ptr, mpfr_srcptr, mpfr_rnd_t);
+typedef int (*binary)(mpfr_ptr, mpfr_srcptr, mpfr_srcptr, mpfr_rnd_t);
 static unary unary_function(const char *name);
 static uint64_t state = UINT64_C(0x63db128ea7819fc5);
 static uint64_t next(void) {
@@ -22,8 +23,15 @@ static uint64_t bits64(double x) { uint64_t u; memcpy(&u, &x, 8); return u; }
 static double float64(uint64_t u) { double x; memcpy(&x, &u, 8); return x; }
 static int nan32(uint32_t u) { return (u & 0x7fffffff) > 0x7f800000; }
 static int nan64(uint64_t u) { return (u & UINT64_C(0x7fffffffffffffff)) > UINT64_C(0x7ff0000000000000); }
+static int signaling64(uint64_t u) { return nan64(u) && !(u & UINT64_C(0x0008000000000000)); }
 
-static uint64_t certify_binary64(const char *name, unary f, uint64_t first, uint64_t second) {
+static uint64_t certify_binary64(const char *name, unary f, binary g, uint64_t first, uint64_t second) {
+  // IEEE hypot propagates a signaling NaN even alongside infinity. MPFR
+  // only has quiet NaNs, so apply the signaling-input rule before conversion.
+  if (g == mpfr_hypot && (signaling64(first) || signaling64(second))) return UINT64_C(0x7ff8000000000000);
+  // CORE-MATH defines rsqrt(-0) as 1/sqrt(-0). MPFR's reciprocal square-root
+  // function returns positive infinity for either zero encoding.
+  if (f == mpfr_rec_sqrt && first == UINT64_C(0x8000000000000000)) return UINT64_C(0xfff0000000000000);
   mpfr_set_d(a, float64(first), MPFR_RNDN);
   if (!f) mpfr_set_d(b, float64(second), MPFR_RNDN);
   for (mpfr_prec_t precision = 256; precision <= 4096; precision *= 2) {
@@ -33,8 +41,8 @@ static uint64_t certify_binary64(const char *name, unary f, uint64_t first, uint
       f(lo, a, MPFR_RNDD);
       f(hi, a, MPFR_RNDU);
     } else {
-      mpfr_atan2(lo, a, b, MPFR_RNDD);
-      mpfr_atan2(hi, a, b, MPFR_RNDU);
+      g(lo, a, b, MPFR_RNDD);
+      g(hi, a, b, MPFR_RNDU);
     }
     const uint64_t l = bits64(mpfr_get_d(lo, MPFR_RNDN));
     const uint64_t h = bits64(mpfr_get_d(hi, MPFR_RNDN));
@@ -44,8 +52,8 @@ static uint64_t certify_binary64(const char *name, unary f, uint64_t first, uint
   exit(2);
 }
 
-static void atan2_case(uint64_t y, uint64_t x) {
-  const uint64_t result = certify_binary64("atan2", NULL, y, x);
+static void binary64_case(const char *name, binary g, uint64_t y, uint64_t x) {
+  const uint64_t result = certify_binary64(name, NULL, g, y, x);
   printf("%016" PRIx64 " %016" PRIx64 " %016" PRIx64 "\n", y, x, result);
 }
 
@@ -64,7 +72,7 @@ static uint64_t parse_binary64(char *text, char **rest) {
   return bits64(value);
 }
 
-static int atan2_vectors(const char *path, int full) {
+static int binary64_vectors(const char *name, binary g, const char *path, int full) {
   FILE *source = fopen(path, "r");
   if (!source) { perror(path); return 2; }
   mpfr_inits2(53, a, b, (mpfr_ptr)0);
@@ -76,25 +84,26 @@ static int atan2_vectors(const char *path, int full) {
     while (isspace((unsigned char)*start)) ++start;
     if (!*start || *start == '#') continue;
     const uint64_t y = parse_binary64(start, &rest);
-    if (*rest != ',') { fputs("Expected comma in atan2 corpus\n", stderr); return 2; }
+    while (isspace((unsigned char)*rest)) ++rest;
+    if (*rest != ',') { fputs("Expected comma in binary64 corpus\n", stderr); return 2; }
     const uint64_t x = parse_binary64(rest + 1, &rest);
     while (isspace((unsigned char)*rest)) ++rest;
-    if (*rest && *rest != '#') { fputs("Unexpected data after atan2 pair\n", stderr); return 2; }
+    if (*rest && *rest != '#') { fputs("Unexpected data after binary64 pair\n", stderr); return 2; }
     if (full) {
       // The pinned checker requests both independent sign mirrors and swap.
       const uint64_t sign = UINT64_C(0x8000000000000000);
       for (int swap = 0; swap < 2; ++swap)
         for (int first_sign = 0; first_sign < 2; ++first_sign)
           for (int second_sign = 0; second_sign < 2; ++second_sign)
-            atan2_case((swap ? x : y) ^ (sign * first_sign),
+            binary64_case(name, g, (swap ? x : y) ^ (sign * first_sign),
                        (swap ? y : x) ^ (sign * second_sign));
-    } else atan2_case(y, x);
+    } else binary64_case(name, g, y, x);
     ++cases;
   }
   if (!cases || ferror(source) || fclose(source)) return 2;
   for (int i = 0; i < 4096; ++i) {
     const uint64_t y = next(), x = next();
-    atan2_case(y, x);
+    binary64_case(name, g, y, x);
   }
   mpfr_clears(a,b,lo,hi,(mpfr_ptr)0);
   mpfr_free_cache();
@@ -102,10 +111,10 @@ static int atan2_vectors(const char *path, int full) {
 }
 
 static void unary64_case(const char *name, unary f, uint64_t bits) {
-  const uint64_t result = certify_binary64(name, f, bits, 0);
+  const uint64_t result = certify_binary64(name, f, NULL, bits, 0);
   printf("%016" PRIx64 " %016" PRIx64, bits, result);
   if (!strcmp(name, "sincos")) {
-    printf(" %016" PRIx64, certify_binary64(name, mpfr_cos, bits, 0));
+    printf(" %016" PRIx64, certify_binary64(name, mpfr_cos, NULL, bits, 0));
   }
   putchar('\n');
 }
@@ -239,10 +248,11 @@ static void source_cases(const char *root, const char *path, const char *name, u
 static unary unary_function(const char *name) {
   static const struct { const char *name; unary call; } functions[] = {
     {"acos", mpfr_acos}, {"asin", mpfr_asin}, {"asinh", mpfr_asinh},
-    {"atan", mpfr_atan}, {"atanh", mpfr_atanh}, {"cos", mpfr_cos},
+    {"atan", mpfr_atan}, {"atanh", mpfr_atanh}, {"cbrt", mpfr_cbrt}, {"cos", mpfr_cos},
     {"cosh", mpfr_cosh}, {"exp", mpfr_exp}, {"exp2", mpfr_exp2},
     {"expm1", mpfr_expm1}, {"log", mpfr_log}, {"log1p", mpfr_log1p},
-    {"log2", mpfr_log2}, {"sin", mpfr_sin}, {"sinh", mpfr_sinh}, {"tanh", mpfr_tanh},
+    {"log2", mpfr_log2}, {"rsqrt", mpfr_rec_sqrt}, {"sin", mpfr_sin}, {"sinh", mpfr_sinh},
+    {"tan", mpfr_tan}, {"tanh", mpfr_tanh},
   };
   for (size_t i = 0; i < sizeof functions / sizeof *functions; ++i)
     if (!strcmp(name, functions[i].name)) return functions[i].call;
@@ -250,8 +260,10 @@ static unary unary_function(const char *name) {
 }
 
 int main(int argc, char **argv) {
-  if (argc == 3 && !strcmp(argv[1], "--atan2")) return atan2_vectors(argv[2], 0);
-  if (argc == 3 && !strcmp(argv[1], "--full-atan2")) return atan2_vectors(argv[2], 1);
+  if (argc == 3 && !strcmp(argv[1], "--atan2")) return binary64_vectors("atan2", mpfr_atan2, argv[2], 0);
+  if (argc == 3 && !strcmp(argv[1], "--full-atan2")) return binary64_vectors("atan2", mpfr_atan2, argv[2], 1);
+  if (argc == 3 && !strcmp(argv[1], "--hypot")) return binary64_vectors("hypot", mpfr_hypot, argv[2], 0);
+  if (argc == 3 && !strcmp(argv[1], "--full-hypot")) return binary64_vectors("hypot", mpfr_hypot, argv[2], 1);
   if (argc == 4 && !strcmp(argv[1], "--unary64")) return unary64_vectors(argv[2], argv[3], 0, 1);
   if ((argc == 4 || argc == 5) && !strcmp(argv[1], "--full-unary64")) {
     if (argc == 5 && strcmp(argv[4], "--mirror")) return 2;

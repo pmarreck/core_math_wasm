@@ -3,8 +3,9 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {loadProduct, loadTemplatePool} from '../integration/product.mjs';
+import {rawBinary64} from './raw-binary64.mjs';
 
-const [vectors, unary64, native, upstream, fast, safe, broken, batch, batchSafe, simd, guardControl] = process.argv.slice(2);
+const [vectors, unary64, native, upstream, fast, safe, broken, batch, batchSafe, simd, guardControl, hypotVectors, adapterPath] = process.argv.slice(2);
 const corpus = join(upstream, 'src/binary64/atan2/atan2.wc');
 const cases = readFileSync(vectors, 'utf8').trimEnd().split('\n').map(line => {
   const words = line.split(' ');
@@ -125,9 +126,65 @@ for (const prelude of ['', 'nan atan2_failure u32 f64 stacktypes nearest_even in
 }
 console.log('Uncertified atan2 refinement leaves scalar and Node workers alive with the selected policy');
 
+const hypotCases = readFileSync(hypotVectors, 'utf8').trimEnd().split('\n').map(line => {
+  const bits = line.split(' ');
+  assert.equal(bits.length, 3);
+  return bits.map(word => BigInt(`0x${word}`));
+});
+const hypotCorpus = readFileSync(join(upstream, 'src/binary64/hypot/hypot.wc'), 'utf8');
+assert.equal(hypotCases.length, hypotCorpus.split('\n').filter(line => /^[^#\s]/u.test(line.trimStart())).length + 4096);
+const nativeHypot = nativeResult('cr_hypot', hypotCases, 2);
+assert.equal(nativeHypot.status, 0, nativeHypot.stderr.toString());
+assert.equal(nativeHypot.stdout.length, hypotCases.length * 8);
+const adapter = new WebAssembly.Module(readFileSync(adapterPath));
+const scalarHypot = scalarPaths.map(({root,wasm}) => ({root,call:rawBinary64(adapter,wasm.cr_hypot)}));
+for (const [i, input] of hypotCases.entries()) {
+  const [x,y,expected] = input;
+  same(nativeHypot.stdout.readBigUInt64LE(i * 8), expected, () => `native C hypot(${pairKey(input)})`);
+  for (const {root,call} of scalarHypot) {
+    same(call(x,y), expected, () => `${root} hypot(${pairKey(input)})`);
+  }
+}
+for (const root of [batch,batchSafe,simd]) {
+  const {Batch,module} = await loadProduct(root);
+  const client = new Batch(module);
+  const source = '$0 $1 hypot f.';
+  const handle = client.compile(source, ['f64','f64']);
+  const {exports:raw} = new WebAssembly.Instance(module);
+  const staging = new DataView(raw.memory.buffer);
+  const program = new TextEncoder().encode(source);
+  const kinds = raw.batch_buffer(1);
+  const argumentsAt = raw.batch_buffer(2);
+  const results = raw.batch_buffer(6);
+  new Uint8Array(staging.buffer).set(program,raw.batch_buffer(0));
+  staging.setUint8(kinds,2);
+  staging.setUint8(kinds+1,2);
+  const rawHandle = raw.batch_compile(program.length,2);
+  assert.notEqual(rawHandle,0);
+  const call = rawBinary64(adapter,raw.cr_hypot);
+  const quietNumber = bits => isNaNBits(bits) ? 0x7ff8000000000000n : bits;
+  for (const [x,y,expected] of hypotCases.filter((_, i) => i < 60 || i % 521 === 0)) {
+    staging.setBigUint64(argumentsAt,x,true);
+    staging.setBigUint64(argumentsAt+8,y,true);
+    assert.equal(raw.batch_bind(rawHandle,2),0);
+    assert.equal(raw.batch_run(0,0n,0n,0),0);
+    assert.equal(raw.batch_result_count(),1);
+    assert.equal(staging.getBigUint64(results+8,true),2n);
+    same(staging.getBigUint64(results,true),expected,() => `${root} raw Forth hypot(${pairKey([x,y])})`);
+    client.bind(handle,[asNumber(x),asNumber(y)]);
+    const values = client.run();
+    assert.equal(values.length,1);
+    const jsExpected = call(quietNumber(x),quietNumber(y));
+    same(asBits(values[0]),jsExpected,() => `${root} JavaScript Forth hypot(${pairKey([x,y])})`);
+  }
+  client.release(handle);
+  assert.equal(raw.batch_release(rawHandle),0);
+}
+console.log(`Binary64 hypot matches MPFR and pinned native C on ${hypotCases.length} rows across all six Wasm builds`);
+
 const kernels = JSON.parse(readFileSync(new URL('../kernels.json', import.meta.url)));
 const unary = kernels.filter(k => k.precision === 'binary64' && (k.arity ?? 1) === 1 && (k.results ?? 1) === 1);
-const rowCounts = {sin:8300, cos:6598, acos:4946, asin:4918, atan:4594};
+const rowCounts = {sin:8300, cos:6598, acos:4946, asin:4918, atan:4594, tan:6580, cbrt:4638, rsqrt:4448};
 for (const {symbol, mpfr:word} of unary) {
   const vectors = readFileSync(join(unary64, `${word}.txt`), 'utf8').trimEnd().split('\n').map(line => {
     const words = line.split(' ');

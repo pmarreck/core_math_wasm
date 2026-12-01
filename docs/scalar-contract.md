@@ -24,13 +24,16 @@ entry point or initialization call. Exported scalar functions are:
 | `cr_sin` | f64 radians | f64 | CORE-MATH binary64 sine |
 | `cr_cos` | f64 radians | f64 | CORE-MATH binary64 cosine |
 | `cr_acos`, `cr_asin`, `cr_atan` | f64 | f64 radians | CORE-MATH binary64 inverse trig |
+| `cr_tan` | f64 radians | f64 | CORE-MATH binary64 tangent |
+| `cr_cbrt`, `cr_rsqrt` | f64 | f64 | CORE-MATH binary64 cube root and reciprocal square root |
+| `cr_hypot` | two f64 components | f64 magnitude | CORE-MATH binary64 Euclidean norm |
 | `cr_sincos` | f64 radians, i32 sine address, i32 cosine address | Writes two f64 values | CORE-MATH paired binary64 sine and cosine |
 | `cm_sincos64_buffer` | none | i32 | Address of two aligned f64 result cells |
 | `cr_atan2` | f64 `y`, f64 `x` | f64 | CORE-MATH binary64 quadrant-aware angle in radians |
 | `cm_fma32` | f32, f32, f32 | f32 | Zig compiler-rt support primitive |
 | `cm_fma64` | f64, f64, f64 | f64 | Zig compiler-rt support primitive |
 
-The `memory` export has a fixed two-page (128 KiB) ceiling. Scalar calls allocate
+The `memory` export has a fixed three-page (192 KiB) ceiling. Scalar calls allocate
 no caller-owned buffers and need no deallocation; internal stack/scratch belongs
 to the instance. Use an instance serially. There are no arbitrary-byte APIs yet.
 JavaScript callers pass numbers; Wasm rounds f32 arguments to binary32 on entry.
@@ -120,6 +123,39 @@ Each replay called `sin` 971,140 times, `cos` 566,295 times, and `atan2` 23,661
 times. Timing those exact operands separately estimates 67 ms of added
 kernel and host-call time in Node and 66 ms in Chromium. The original replay
 wall-time gaps include worker and host variation beyond those calls.
+
+## Binary64 geometry kernels
+
+The pinned C sources for `tan`, `cbrt`, `rsqrt`, and `hypot` compile through
+their portable branches. Their Wasm build uses a small `fenv.h` that reports
+nearest-even and makes status-flag operations inert. The compiler can fold
+the fixed rounding mode and keep the upstream arithmetic, including explicit
+FMA. The tangent source patch removes a freestanding-incompatible header used
+by disabled debug output. The reciprocal square root uses a quiet NaN constant
+for its negative domain. Tangent's tables bring the scalar instance to three
+fixed pages. The pinned native reference uses the system floating-point
+environment and each kernel's platform branch.
+
+The batch words take and return f64 for these kernels. `hypot` consumes
+two components. `rsqrt` computes the reciprocal square root in a single kernel
+and preserves the sign of a zero input in its infinity result.
+`hypot` returns infinity for a quiet NaN paired with infinity. A signaling
+NaN produces NaN in the raw ABI. The raw verification adapter passes the
+operands as integer bits and reinterprets them inside Wasm.
+
+The full upstream comparison included the declared symmetries and seeded
+samples. Every case matched directed MPFR bounds.
+
+| Export | Checked inputs |
+| --- | ---: |
+| `cr_hypot` | 269,744 |
+| `cr_rsqrt` | 24,020 |
+| `cr_cbrt` | 216,682 |
+| `cr_tan` | 2,200,694 |
+
+```sh
+nix run .#check-upstream-binary64 -- cr_hypot cr_rsqrt cr_cbrt cr_tan
+```
 
 ## Binary64 paired sine and cosine
 
@@ -311,7 +347,7 @@ nix run .#check-upstream-binary64 -- \
 
 The goal is to expose and qualify every one of the 193 declarations discovered
 at the pinned upstream revision. The packaged inventory records the status of
-each function's input and output counts and whether it is selected. Twenty-three
+each function's input and output counts and whether it is selected. Twenty-seven
 declarations are selected in this increment.
 
 | Upstream precision | Declarations | Selected |

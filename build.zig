@@ -29,6 +29,7 @@ pub fn build(b: *std.Build) void {
         precision: []const u8,
         headers: []const []const u8 = &.{},
         wasmPatch: ?[]const u8 = null,
+        nearestFenv: bool = false,
         arity: u8 = 1,
         results: u8 = 1,
     };
@@ -38,11 +39,13 @@ pub fn build(b: *std.Build) void {
     else
         &[_][]const u8{ "cm_fma32", "cm_fma64", "cm_sincos64_buffer" };
     const names = b.allocator.alloc([]const u8, parsed.value.len + extras.len) catch @panic("out of memory");
+    const c_flags = [_][]const u8{ "-std=c11", "-O2", "-fno-fast-math", "-ffp-contract=off", "-ffunction-sections", "-fdata-sections" };
+    const nearest_flags = c_flags ++ [_][]const u8{"-Isrc/wasm/nearest-env"};
     for (parsed.value, 0..) |kernel, i| {
         names[i] = kernel.symbol;
         root.addCSourceFile(.{
             .file = b.path(b.fmt("upstream/{s}", .{kernel.source})),
-            .flags = &.{ "-std=c11", "-O2", "-fno-fast-math", "-ffp-contract=off", "-ffunction-sections", "-fdata-sections" },
+            .flags = if (kernel.nearestFenv) &nearest_flags else &c_flags,
         });
     }
     @memcpy(names[parsed.value.len..], extras);
@@ -51,7 +54,7 @@ pub fn build(b: *std.Build) void {
     lib.entry = .disabled;
     lib.link_gc_sections = true;
     lib.stack_size = 65536;
-    lib.initial_memory = (if (batch) @as(u64, 48) else 2) * 65536;
+    lib.initial_memory = (if (batch) @as(u64, 48) else 3) * 65536;
     lib.max_memory = lib.initial_memory;
     b.installArtifact(lib);
     b.getInstallStep().dependOn(&b.addInstallFile(lib.getEmittedLlvmIr(), "share/core-math/root.ll").step);

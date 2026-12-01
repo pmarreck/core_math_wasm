@@ -12,12 +12,11 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 - [x] Implement checked widened-intermediate `*/` and `*/mod` and verify fixed-point results for all four integer rounding modes (context: docs/batch-runtime.md#widened-integer-intermediates; done 2026-12-01 13:02 EST).
 - [x] Measure compiler pairing of independent float expressions on Linux amd64 and Apple Silicon. Retain generic pairing and the short path, which ran the calibration pipeline 1.92× and 2.16× as fast as the scalar interpreter respectively (context: docs/boundary-benchmark.md#automatic-simd-pairing; done 2026-11-30 23:20 EST; commit 56d2f8c).
 - [x] Benchmark threaded 3D rotation and point-cloud registration with multiple typed results per object. Twelve workers finished 256 objects in 2.066 ms versus 4.492 ms for native JS (context: docs/boundary-benchmark.md#3d-point-cloud-registration; done 2026-11-30 22:53 EST; commit 56b2629).
-- [x] Emit ordered i64 and f64 values, require empty stacks, and verify the new raw ABI, CLI and worker result arrays (context: docs/batch-runtime.md#emitting-results; done 2026-11-30 22:38 EST; commit 8dea4ba).
 
 ## CORE-MATH coverage in priority order
 
 - [x] Add twelve portable binary32 inverse trig, hyperbolic, exp and log kernels and adapt the numeric and signaling-NaN assertions to call packaged Wasm (context: docs/scalar-contract.md#port-order; done 2026-12-01 10:01 EST).
-- [ ] Add common binary64 geometry kernels `acos`, `asin`, `atan`, `tan`, `hypot`, `cbrt`, and `rsqrt`, qualifying portable implementations against upstream hard cases (context: docs/scalar-contract.md#port-order).
+- [x] Port binary64 `acos`, `asin`, `atan`, `tan`, `hypot`, `cbrt`, and `rsqrt` and verify their pinned upstream hard cases (context: docs/scalar-contract.md#binary64-geometry-kernels; done 2026-12-01 13:43 EST).
 - [ ] Add common binary64 scaling and growth kernels `exp`, `exp2`, `expm1`, `log`, `log2`, `log10`, `log1p`, and `pow` (context: docs/scalar-contract.md#port-order).
 - [ ] Fill the remaining common binary32 functions, starting with `atan2`, `tan`, `hypot`, `cbrt`, `rsqrt`, `log10`, `pow`, and paired `sincos` (context: docs/scalar-contract.md#port-order).
 - [ ] Add common binary16 and bfloat16 kernels with exact bit encodings, starting with `sqrt`, basic and inverse trig, `hypot`, `exp`, `log`, and `pow` (context: docs/scalar-contract.md#port-order).
@@ -25,6 +24,10 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 - [ ] Finish portable binary16 and bfloat16 coverage, including paired results and less commonly used scientific kernels (context: docs/scalar-contract.md#port-order).
 - [ ] Qualify exact binary128 and binary80 representations and port broadly useful kernels through portable source paths, starting with binary128 `sqrt` and `hypot` (context: docs/scalar-contract.md#port-order).
 - [ ] Finish kernels that require replacing architecture-specific assembly or floating-point status machinery, then verify complete coverage of the pinned inventory and its test assertions (context: docs/scalar-contract.md#port-order).
+
+## Game workload performance
+
+- [ ] Compare the Quiet Depths pre-bound and whole-worker follow-up, then profile the 128-step movement loop to quantify dispatch and binding costs (context: docs/boundary-benchmark.md#quiet-depths-patrol-operands).
 
 ## Rounding and replay
 

@@ -1,0 +1,11 @@
+--- a/upstream/src/binary64/rsqrt/rsqrt.c
++++ b/upstream/src/binary64/rsqrt/rsqrt.c
+@@ -199,7 +199,7 @@
+       errno = EDOM;
+ #endif
+       feraiseexcept (FE_INVALID);
+-      return __builtin_nan("<0");
++      return __builtin_nan("");
+     }
+     return 0.0; // +Inf
+   }

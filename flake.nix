@@ -199,6 +199,9 @@
       atan2Vectors = pkgs.runCommand "core-math-atan2-mpfr-vectors" {} ''
         '${oracle}/bin/oracle' --atan2 '${core-math}/src/binary64/atan2/atan2.wc' > "$out"
       '';
+      hypotVectors = pkgs.runCommand "core-math-hypot-mpfr-vectors" {} ''
+        '${oracle}/bin/oracle' --hypot '${core-math}/src/binary64/hypot/hypot.wc' > "$out"
+      '';
       unary64 = builtins.filter (k: k.precision == "binary64" && (k.arity or 1) == 1) kernels;
       unary64Vectors = pkgs.runCommand "core-math-unary64-mpfr-vectors" {} ''
         mkdir -p "$out"
@@ -206,11 +209,15 @@
           '${oracle}/bin/oracle' --unary64 "$kernel" "${core-math}/src/binary64/$kernel/$kernel.wc" > "$out/$kernel.txt"
         done
       '';
+      rawBinary64 = pkgs.runCommand "core-math-raw-binary64.wasm" { nativeBuildInputs = [ pkgs.wabt ]; } ''
+        wat2wasm '${./tests/raw-binary64.wat}' -o "$out"
+        wasm-validate "$out"
+      '';
       upstreamBinary64 = pkgs.writeShellApplication {
         name = "check-upstream-binary64";
         runtimeInputs = [ pkgs.nodejs ];
         text = ''
-          exec node '${self}/tests/upstream-binary64.mjs' '${module}' '${core-math}' '${oracle}/bin/oracle' "$@"
+          exec node '${self}/tests/upstream-binary64.mjs' '${module}' '${core-math}' '${oracle}/bin/oracle' '${rawBinary64}' "$@"
         '';
       };
       nativeReference = pkgs.stdenv.mkDerivation {
@@ -245,7 +252,7 @@
           test -f '${typescriptCheck}' || exit 1
           node '${self}/tests/run.mjs' '${module}' '${safe}' '${broken}' '${oracle}/bin/oracle' '${core-math}' '${batch}/batch.wasm' \
             '${language}' '${languageSafe}' '${languageSimd}' '${cli}/bin/core-math-wasm' \
-            '${nativeReference}/bin/core-math-native-reference' '${atan2Vectors}' '${unary64Vectors}' '${atan2GuardControl}' || exit "$?"
+            '${nativeReference}/bin/core-math-native-reference' '${atan2Vectors}' '${unary64Vectors}' '${atan2GuardControl}' '${hypotVectors}' '${rawBinary64}' || exit "$?"
         '';
       };
     in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd languageSimdGeneric languageSimdScalar cli nativeReference upstreamBinary64; };

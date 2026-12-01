@@ -117,10 +117,14 @@ export class Batch {
       } else if (schema[i] === 4 && kind === 2) kind = 4;
       this.#bytes[this.#offsets[1] + i] = kind;
       const at = this.#offsets[2] + 8 * i;
-      if (kind === 2) this.#view.setFloat64(at, value, true);
+      if (kind === 2) {
+        if (Number.isNaN(value)) this.#view.setBigUint64(at, 0x7ff8000000000000n, true);
+        else this.#view.setFloat64(at, value, true);
+      }
       else if (kind === 1 || kind === 3) this.#view.setBigInt64(at, value, true);
       else if (kind === 4) {
-        this.#view.setFloat32(at, value, true);
+        if (Number.isNaN(value)) this.#view.setUint32(at, 0x7fc00000, true);
+        else this.#view.setFloat32(at, value, true);
         this.#view.setUint32(at + 4, 0, true);
       } else {
         this.#view.setBigUint64(at, value.bits, true);

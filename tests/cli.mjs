@@ -58,6 +58,7 @@ success(['b128 stacktypes {} 1.0 fsub f.', '0x3fff0000000000000000000000000001']
 success(['--json', 'B80 Stacktypes {} f.', '0x3fff8000000000000001'],
   {values:[{kind:'b80', value:'0x3fff8000000000000001'}], output:[]});
 success(['1.0 acos f. -0.0 asin f. 1.0 atan f.'], '0\n-0\n0.7853981633974483\n');
+success(['0.0 tan f. 27.0 cbrt f. 16.0 rsqrt f. 3.0 4.0 hypot f.'], '0\n3\n0.25\n5\n');
 success(['{0} {1} > ?? {0} :: {1} ;; .', '3', '8'], '8\n');
 success(['5 1 do i 2* . 2 +loop'], '2\n6\n');
 success(['{} 8 expect .', '8'], '8\n');
