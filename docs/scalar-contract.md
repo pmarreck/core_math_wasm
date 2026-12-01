@@ -150,6 +150,13 @@ The full replay matched pinned native CORE-MATH and MPFR for 540,445 inputs
 including the three binary hard-case files, their declared symmetries, and
 seeded and boundary inputs for all four kernels.
 
+On 25,354 recorded angles rounded to f32 before timing, the warmed median
+per angle included reading or storing both results. Linux amd64 with Node
+24.22.3 measured 35.6 ns for separate calls and 16.8 ns for `cr_sincosf`.
+Apple M4 Max with Node 24.21.0 measured 14.5 ns and 5.7 ns. Each process
+ran 16 warmups and 12 alternating measured pairs. The two approaches
+returned identical bits on the fixture.
+
 ```sh
 nix run .#check-upstream-binary32 -- cr_atan2f cr_hypotf cr_powf cr_sincosf
 ```

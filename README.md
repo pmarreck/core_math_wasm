@@ -30,6 +30,11 @@ output collection. The program is compiled once before timing.
 
 [Single-thread benchmark details and matrix-size sweep](docs/boundary-benchmark.md#multi-step-covariance-forecast)
 
+The binary32 `sincos` export returned both values in 16.8 ns per angle on
+this Linux host and 5.7 ns on Apple M4 Max. Separate Wasm sine and cosine
+calls took 35.6 ns and 14.5 ns respectively. The results matched bit for bit.
+[Paired sine and cosine measurements](docs/scalar-contract.md#binary32-two-input-and-paired-kernels).
+
 ## Scaling across Node workers
 
 In a separate sweep of 256 forecasts, twelve Node workers took **10.2 ms**
