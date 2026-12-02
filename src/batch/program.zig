@@ -6,6 +6,8 @@ const flow = @import("flow.zig");
 const stacks = @import("stack-types.zig");
 const literals = @import("literals.zig");
 const qualified = @import("qualified.zig");
+const prelude = @import("prelude.zig");
+const text_literal = @import("text-literal.zig");
 
 pub const packing = @import("options").packing;
 pub const pack_expressions = packing != .none and builtin.cpu.arch == .wasm32 and
@@ -56,6 +58,11 @@ pub const Status = enum(u32) {
     unsupported_rounding,
     unsupported_kernel,
     type_conflict,
+    invalid_string,
+    string_limit,
+    echo_length,
+    echo_byte,
+    echo_limit,
 };
 
 // These ordinals are used by template.zig. Bump its version if they change.
@@ -176,37 +183,14 @@ pub const Word = enum(u8) {
     atan2pi,
     atan2pi_nan,
     compound,
+    echo,
+    fd1,
+    fd2,
 
     pub fn scaledOptions(self: Word) struct { mode: Word, remainder: bool } {
         const slot = @backingInt(self) - @backingInt(Word.@"*/");
         const modes = [_]Word{ .div, .div_floor, .div_ceil, .div_nearest_even };
         return .{ .mode = modes[slot % modes.len], .remainder = slot >= modes.len };
-    }
-};
-
-const IntegerRounding = enum {
-    toward_zero,
-    floor,
-    ceil,
-    nearest_even,
-
-    fn resolve(self: IntegerRounding, word: Word) Word {
-        return switch (word) {
-            .div => switch (self) {
-                .toward_zero => .div,
-                .floor => .div_floor,
-                .ceil => .div_ceil,
-                .nearest_even => .div_nearest_even,
-            },
-            .to_int => switch (self) {
-                .toward_zero => .to_int,
-                .floor => .to_int_floor,
-                .ceil => .to_int_ceil,
-                .nearest_even => .to_int_nearest_even,
-            },
-            .@"*/", .@"*/mod" => @fromBackingInt(@intCast(@backingInt(word) + @as(u8, @backingInt(self)))),
-            else => word,
-        };
     }
 };
 
@@ -243,7 +227,7 @@ pub const Program = struct {
         self.count = 0;
         self.arity = @intCast(schema.len);
         var lexer: text.Lexer = .{ .input = source };
-        const config = readConfiguration(&lexer) catch return .syntax;
+        const config = prelude.read(&lexer) catch return .syntax;
         const body = source[lexer.cursor..];
         self.types = config.selection.types;
         const selection = if (std.mem.indexOf(u8, body, "cr_") != null)
@@ -272,89 +256,17 @@ pub const Program = struct {
             .input = source,
             .rounding = config.rounding,
             .atan2_failure = config.atan2_failure,
+            .text_mode = config.text_mode,
             .dictionary = selection.dictionary,
         };
         const plain = compiler.compilePlain(body);
         if (plain == .ok) return .ok;
         // Keep simple lowercase programs on the tokenizer path. Retry for
-        // aliases, comments, or definitions only when the source can use them.
-        if (std.mem.indexOfAny(u8, body, "():;ABCDEFGHIJKLMNOPQRSTUVWXYZ") == null) return plain;
+        // aliases, comments, strings or definitions only when source can use them.
+        if (std.mem.indexOfAny(u8, body, "\"():;ABCDEFGHIJKLMNOPQRSTUVWXYZ") == null) return plain;
         return compiler.compileExtended(&lexer);
     }
 };
-
-const rounding_word = "integer_rounding";
-const c_rounding_word = "c_rounding";
-const atan2_failure_word = "atan2_failure";
-const Atan2Failure = enum { @"error", nan };
-
-const Configuration = struct {
-    selection: stacks.Selection = .{},
-    rounding: IntegerRounding = .toward_zero,
-    atan2_failure: Atan2Failure = .@"error",
-    c_rounding: ?stacks.CRounding = null,
-};
-
-fn readConfiguration(lexer: *text.Lexer) error{Syntax}!Configuration {
-    var selection: ?stacks.Selection = null;
-    var rounding: ?IntegerRounding = null;
-    var atan2_failure: ?Atan2Failure = null;
-    var c_rounding: ?stacks.CRounding = null;
-    for (0..4) |_| {
-        if (try stacks.read(lexer)) |configured| {
-            if (selection != null) return error.Syntax;
-            selection = configured;
-        } else if (try readCRounding(lexer)) |mode| {
-            if (c_rounding != null) return error.Syntax;
-            c_rounding = mode;
-        } else if (try readRounding(lexer)) |mode| {
-            if (rounding != null) return error.Syntax;
-            rounding = mode;
-        } else if (try readAtan2Failure(lexer)) |mode| {
-            if (atan2_failure != null) return error.Syntax;
-            atan2_failure = mode;
-        } else break;
-    }
-    return .{ .selection = selection orelse .{}, .rounding = rounding orelse .toward_zero, .atan2_failure = atan2_failure orelse .@"error", .c_rounding = c_rounding };
-}
-
-fn readCRounding(lexer: *text.Lexer) error{Syntax}!?stacks.CRounding {
-    var lookahead = lexer.*;
-    const first = try lookahead.next() orelse return null;
-    const mode = tokens.named(stacks.CRounding, first) orelse return null;
-    const next = try lookahead.next() orelse return null;
-    if (!tokens.matches(next, c_rounding_word)) return null;
-    lexer.* = lookahead;
-    return mode;
-}
-
-fn readAtan2Failure(lexer: *text.Lexer) error{Syntax}!?Atan2Failure {
-    var lookahead = lexer.*;
-    const first = try lookahead.next() orelse return null;
-    if (std.mem.eql(u8, first, "Nan")) return null;
-    const mode: Atan2Failure = if (std.mem.eql(u8, first, "NaN")) .nan else tokens.named(Atan2Failure, first) orelse return null;
-    const next = try lookahead.next() orelse return null;
-    if (!tokens.matches(next, atan2_failure_word)) return null;
-    lexer.* = lookahead;
-    return mode;
-}
-
-fn readRounding(lexer: *text.Lexer) error{Syntax}!?IntegerRounding {
-    var lookahead = lexer.*;
-    const first = try lookahead.next() orelse return null;
-    const mode = if (tokens.matches(first, rounding_word)) blk: {
-        // Keep the original prefix spelling accepted by older source programs.
-        const mode = try lookahead.next() orelse return error.Syntax;
-        break :blk tokens.named(IntegerRounding, mode) orelse return error.Syntax;
-    } else blk: {
-        const mode = tokens.named(IntegerRounding, first) orelse return null;
-        const next = try lookahead.next() orelse return error.Syntax;
-        if (!tokens.matches(next, rounding_word)) return error.Syntax;
-        break :blk mode;
-    };
-    lexer.* = lookahead;
-    return mode;
-}
 
 // Each non-alias frame adds at least one instruction to the flattened body.
 var expansion_stack: [max_instructions]text.Range = undefined;
@@ -363,8 +275,9 @@ var expansion_scopes: [max_instructions]u8 = undefined;
 const Compiler = struct {
     program: *Program,
     input: []const u8,
-    rounding: IntegerRounding,
-    atan2_failure: Atan2Failure,
+    rounding: prelude.IntegerRounding,
+    atan2_failure: prelude.Atan2Failure,
+    text_mode: text_literal.Mode,
     dictionary: text.Dictionary = .{},
     linker: flow.Linker = .{},
 
@@ -396,9 +309,7 @@ const Compiler = struct {
         if (self.dictionary.entries.len == 0) self.dictionary = text.Dictionary.index(lexer.*) catch return .syntax;
         const name = (lexer.next() catch return .syntax) orelse return .syntax;
         if (wordFor(name, true) != null or flowWord(name, true) != null or booleanLiteral(name, true) != null or
-            tokens.named(IntegerRounding, name) != null or
-            tokens.matches(name, rounding_word) or tokens.matches(name, c_rounding_word) or
-            tokens.matches(name, atan2_failure_word) or stacks.reserved(name) or qualified.lookup(name) != null) return .syntax;
+            prelude.reserved(name) or stacks.reserved(name) or qualified.lookup(name) != null) return .syntax;
         const definition = self.dictionary.find(self.input, name) orelse return .syntax;
         var body = text.Lexer.within(self.input, definition.body);
         lexer.cursor = @as(usize, definition.body.end) + 1;
@@ -406,6 +317,7 @@ const Compiler = struct {
         var structure: flow.Linker = .{};
         var single: ?text.Range = null;
         var high: u64 = undefined;
+        var string_bytes: [max_stack - 1]u8 = undefined;
         var local_types = self.program.types;
         if (definition.kernels.first != 0) local_types.precision = qualified.precisionAt(self.input, definition.kernels.first);
         while (body.next() catch return .syntax) |token| {
@@ -416,13 +328,19 @@ const Compiler = struct {
                 size = @min(max_instructions + 1, size + entry.instructions);
                 continue;
             }
-            _ = self.decodeValue(token, local_types, &high, true) catch |err| {
-                if (err == error.Arity) return .arity;
-                const word = flowWord(token, true) orelse return .syntax;
-                _ = structure.link(null, 0, structure.sourceWord(word, 0)) catch |problem| return compileStatus(problem);
-            };
             single = if (size == 0) .{ .start = @intCast(body.cursor - token.len), .end = @intCast(body.cursor) } else null;
-            size = @min(max_instructions + 1, size + 1);
+            const added: u16 = if (token[0] == '"') blk: {
+                const bytes = text_literal.encode(self.text_mode, token, &string_bytes) catch |err| return stringStatus(err);
+                break :blk @intCast(bytes.len + 1);
+            } else blk: {
+                _ = self.decodeValue(token, local_types, &high, true) catch |err| {
+                    if (err == error.Arity) return .arity;
+                    const word = flowWord(token, true) orelse return .syntax;
+                    _ = structure.link(null, 0, structure.sourceWord(word, 0)) catch |problem| return compileStatus(problem);
+                };
+                break :blk 1;
+            };
+            size = @min(max_instructions + 1, size + added);
         }
         if (structure.depth != 0) return .syntax;
         if (single) |range| definition.body = range;
@@ -468,6 +386,7 @@ const Compiler = struct {
     }
 
     fn append(self: *Compiler, token: []const u8, scope: usize, comptime allow_aliases: bool) Status {
+        if (allow_aliases and token[0] == '"') return self.appendString(token);
         const count = self.program.count;
         if (count == max_instructions) return .instruction_limit;
         var instruction = self.decodeValue(token, self.program.types, &self.program.literal_high[count], allow_aliases) catch |err| blk: {
@@ -479,6 +398,18 @@ const Compiler = struct {
         if (instruction == .word) instruction.word = optimizeBoolean(instruction.word, self.program.instructions[0..count], self.program.types.trueValue());
         self.program.instructions[count] = instruction;
         self.program.count += 1;
+        return .ok;
+    }
+
+    noinline fn appendString(self: *Compiler, token: []const u8) Status {
+        var scratch: [max_stack - 1]u8 = undefined;
+        const bytes = text_literal.encode(self.text_mode, token, &scratch) catch |err| return stringStatus(err);
+        const count = self.program.count;
+        if (bytes.len >= max_instructions - count) return .instruction_limit;
+        const dest = self.program.instructions[count..][0 .. bytes.len + 1];
+        for (dest[0..bytes.len], 0..) |*instruction, i| instruction.* = .{ .int = bytes[bytes.len - 1 - i] };
+        dest[bytes.len] = .{ .int = @intCast(bytes.len) };
+        self.program.count += @intCast(dest.len);
         return .ok;
     }
 
@@ -510,6 +441,13 @@ fn compileStatus(err: error{ Syntax, Nesting }) Status {
     return switch (err) {
         error.Syntax => .syntax,
         error.Nesting => .nesting,
+    };
+}
+
+fn stringStatus(err: text_literal.Error) Status {
+    return switch (err) {
+        error.InvalidString => .invalid_string,
+        error.StringLimit => .string_limit,
     };
 }
 
@@ -584,7 +522,7 @@ inline fn wordFor(token: []const u8, comptime allow_aliases: bool) ?Word {
         break :blk std.StaticStringMap(Word).initComptime(.{
             .{ "!=", .@"<>" }, .{ "&&", .@"and" }, .{ "||", .@"or" },
             .{ "!!", .not },   .{ "0=", .not },    .{ "0!=", .@"0<>" },
-            .{ "^^", .xor },
+            .{ "^^", .xor },   .{ ">&1", .fd1 },   .{ ">&2", .fd2 },
         });
     };
     return aliases.get(token);

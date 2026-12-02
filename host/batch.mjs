@@ -4,6 +4,7 @@ const names = [
   'divide_zero', 'conversion', 'loop_limit', 'work_limit', 'final_shape', 'matrix_bounds',
   'missing_seed', 'invalid_template', 'result_limit', 'boolean', 'shift_range', 'exponent_range',
   'expectation_failed', 'unresolved_rounding', 'unsupported_rounding', 'unsupported_kernel', 'type_conflict',
+  'invalid_string', 'string_limit', 'echo_length', 'echo_byte', 'echo_limit',
 ];
 
 export class BatchError extends Error {
@@ -73,7 +74,7 @@ export class Batch {
     this.#wasm = new WebAssembly.Instance(module, {}).exports;
     this.#view = new DataView(this.#wasm.memory.buffer);
     this.#bytes = new Uint8Array(this.#view.buffer);
-    this.#offsets = Array.from({length: 10}, (_, i) => this.#wasm.batch_buffer(i));
+    this.#offsets = Array.from({length: 13}, (_, i) => this.#wasm.batch_buffer(i));
     if (littleEndian) {
       this.#data = new Float64Array(this.#view.buffer, this.#offsets[3], 8192);
       this.#matrix = new Float64Array(this.#view.buffer, this.#offsets[5], 4096);
@@ -231,5 +232,31 @@ export class Batch {
     if (this.#matrix) return this.#matrix.slice(0, count);
     return Float64Array.from({length:count},
       (_, i) => this.#view.getFloat64(this.#offsets[5] + 8 * i, true));
+  }
+
+  byteOutput() {
+    const counts = this.#wasm.batch_byte_counts?.() ?? 0;
+    if (counts === 0) return undefined;
+    const stdout = counts & 0xffff, stderr = counts >>> 16;
+    const bytes = {};
+    if (stdout) bytes.stdout = this.#bytes.slice(this.#offsets[10], this.#offsets[10] + stdout);
+    if (stderr) bytes.stderr = this.#bytes.slice(this.#offsets[11], this.#offsets[11] + stderr);
+    return bytes;
+  }
+
+  stdoutWrites() {
+    const size = (this.#wasm.batch_byte_counts?.() ?? 0) & 0xffff;
+    const writes = [];
+    const start = this.#offsets[10];
+    const positions = this.#offsets[12];
+    const position = i => this.#view.getUint32(positions + 4 * i, true);
+    for (let i = 0; i < size;) {
+      const beforeResult = position(i);
+      let end = i + 1;
+      while (end < size && position(end) === beforeResult) ++end;
+      writes.push({beforeResult, bytes:this.#bytes.slice(start + i, start + end)});
+      i = end;
+    }
+    return writes;
   }
 }

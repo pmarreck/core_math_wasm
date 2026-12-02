@@ -23,7 +23,7 @@ call. Reduced host-boundary overhead is a hypothesis to measure.
   standalone Wasm artifact against an explicitly configured, pinned native
   CORE-MATH reference. Keep slower numerical modes opt-in and offer
   nearest-even rounding for integer results.
-- Batching uses a small Forth-like language. Include row-major matrix operations
+- Batching uses Worth, a small Forth-like language. Include row-major matrix operations
   with fast paths for common 2D and 3D workloads. Look for SIMD opportunities
   and measure their effect. Speed is a product requirement.
 - The language has a separate integer data stack and floating-point stack.
@@ -37,6 +37,9 @@ call. Reduced host-boundary overhead is a hypothesis to measure.
   only on a cooperative host.
 - Programs explicitly emit zero or more typed values in order. Both stacks
   must be empty on successful completion. Failed runs publish no results.
+- Worth strings push encoded bytes and their length onto the integer stack.
+  Support UTF-8 and little-endian UTF-16. Programs can emit bounded binary
+  stdout and stderr streams independently of typed values.
 - Compile readable programs into instance-owned handles. Bind typed positional
   arguments and reuse the compiled program without reparsing it. Handles live
   for the caller's Wasm instance.

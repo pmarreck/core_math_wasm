@@ -6,19 +6,25 @@ const program = client.installTemplate(new Uint8Array(workerData.template));
 
 parentPort.on('message', ({jobs, start}) => {
   const values = [];
+  const transfers = [];
   for (let i = 0; i < jobs.length; ++i) {
     try {
       const {args, data, seed, stream, secureSeed} = jobs[i];
       const dataLength = data === undefined ? 0 : client.setData(data);
       client.bind(program, args);
       const emitted = client.run({dataLength, seed, stream, secureSeed});
-      values.push({values:emitted, output:client.output()});
+      const output = client.output();
+      const bytes = client.byteOutput();
+      values.push({values:emitted, output, ...bytes});
+      transfers.push(output.buffer);
+      if (bytes?.stdout) transfers.push(bytes.stdout.buffer);
+      if (bytes?.stderr) transfers.push(bytes.stderr.buffer);
     } catch (error) {
       parentPort.postMessage({failure:{index:start + i, message:error.message, code:error.code}});
       return;
     }
   }
-  parentPort.postMessage({values}, values.map(result => result.output.buffer));
+  parentPort.postMessage({values}, transfers);
 });
 
 parentPort.postMessage({ready:true});

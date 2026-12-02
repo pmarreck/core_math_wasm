@@ -6,7 +6,8 @@ const help = `Usage: core-math-wasm [OPTIONS] 'PROGRAM' [ARG ...]
        core-math-wasm [OPTIONS] - [ARG ...]
        core-math-wasm [OPTIONS] --scalar SYMBOL [ARG ...]
 
-Run a bounded Forth-like CORE-MATH program. Use spaces, tabs, or line breaks.
+Run a Worth program, the bounded Forth-like language for CORE-MATH.
+Use spaces, tabs, or line breaks between words.
 Use {0}, {1}, ... to select zero-based arguments, or {} for successive arguments.
 The defaults are i64 for integers and f64 for decimals with a point or exponent.
 Start with u32 f32 stacktypes to select unsigned integers and binary32 floats.
@@ -20,12 +21,14 @@ Define inline words with : name ... ; and add comments in parentheses.
 Built-in words accept lowercase, uppercase, and an initial capital. Your definitions use exact case.
 Use if ... else ... then (or ?? ... :: ... ;;) to branch on an integer flag.
 Use . to emit an integer and f. to emit a float. Finish with both stacks empty.
+Use "text\\n" echo to write bytes. Use fd2 (>&2) for stderr and fd1 (>&1) for stdout.
+Text literals use UTF-8 by default. Start with utf16 textmode for UTF-16LE.
 Use - as PROGRAM to read the program from stdin.
 
   -h, --help                Show this help
       --about               Show version, description, platform, and build
   -V, --version             Show the release version
-      --json                Write emitted values and matrix output as JSON
+      --json                Write values, matrix output, and any stdout bytes (Base64) as JSON
       --show-program        Print the program with CLI placeholders resolved and argument types to stderr
       --scalar SYMBOL       Call a named export directly, for example cr_sincosf
       --c-rounding          Enable per-program C rounding modes for binary32
@@ -114,7 +117,7 @@ function u64(token, option) {
   throw new UsageError(`${option} expects an unsigned 64-bit integer, got ${JSON.stringify(token)}`);
 }
 
-const sourceTokens = /\([^)]*(?:\)|$)|[^ \t\r\n():;]+/gu;
+const sourceTokens = /"(?:\\[\s\S]|[^"\\])*(?:"|\\?$)|\([^)]*(?:\)|$)|[^ \t\r\n"():;]+/gu;
 
 function sourceFor(source) {
   let next = 0;
@@ -171,11 +174,28 @@ function jsonCell(value) {
   return Number.isFinite(value) && !Object.is(value, -0) ? value : scalarText(value);
 }
 
-function writeResults(options, results, kindOf, output = []) {
+function writeResults(options, results, kindOf, output = [], stdout) {
   if (options.has('--json')) {
     const values = results.map(value => ({kind:kindOf(value), value:jsonCell(value)}));
-    console.log(JSON.stringify({values, output:Array.from(output, jsonCell)}));
+    const stdoutBase64 = stdout && Buffer.from(stdout).toString('base64');
+    console.log(JSON.stringify({values, output:Array.from(output, jsonCell), stdoutBase64}));
   } else if (results.length) console.log(results.map(scalarText).join('\n'));
+}
+
+function writeProgramResults(options, batch, results, kindOf) {
+  const bytes = batch.byteOutput();
+  if (bytes?.stderr) process.stderr.write(bytes.stderr);
+  if (options.has('--json')) {
+    writeResults(options, results, kindOf, batch.output(), bytes?.stdout);
+    return;
+  }
+  let from = 0;
+  if (bytes?.stdout) for (const {beforeResult, bytes:chunk} of batch.stdoutWrites()) {
+    if (from < beforeResult) writeResults(options, results.slice(from, beforeResult), kindOf);
+    process.stdout.write(chunk);
+    from = beforeResult;
+  }
+  writeResults(options, from ? results.slice(from) : results, kindOf);
 }
 
 async function runScalar(product, options, args) {
@@ -211,7 +231,7 @@ async function runScalar(product, options, args) {
 }
 
 const guestHints = {
-  syntax:'check words, comments, definitions, and control blocks. Every if needs else and then',
+  syntax:'check words, quoted strings, comments, definitions, and control blocks. Every if needs else and then',
   nesting:'a program can nest at most 16 control blocks',
   instruction_limit:'a program can compile at most 4,096 instructions after expanding definitions',
   underflow:'a word needed more operands on its stack. Use i64 arguments such as 5 for integer words and f64 arguments such as 5.0 for float words',
@@ -230,6 +250,11 @@ const guestHints = {
   unsupported_rounding:'pass --c-rounding to enable directed rounding on an f32 stack',
   shift_range:'a shift count must be from 0 to 63',
   exponent_range:'** expects a nonnegative i64 exponent',
+  invalid_string:'expected valid Unicode and a supported escape in a quoted string',
+  string_limit:'a string can push at most 255 encoded bytes plus its length',
+  echo_length:'echo expects a nonnegative byte length',
+  echo_byte:'echo expects each byte value to be from 0 to 255',
+  echo_limit:'echo exceeded 4,096 bytes on one output stream',
 };
 
 async function main(regular, directed, version, argv) {
@@ -247,7 +272,7 @@ async function main(regular, directed, version, argv) {
     const {revision} = JSON.parse(readFileSync(join(product, 'share/core-math/provenance.json'), 'utf8'));
     const os = {linux:'linux', darwin:'macos', win32:'mswin'}[process.platform];
     const arch = {x64:'amd64', arm64:'arm64'}[process.arch];
-    console.log(`core-math-wasm ${version} — Run bounded CORE-MATH programs; PF=${os}-${arch} BUILD=${revision}`);
+    console.log(`core-math-wasm ${version} — Run Worth programs for CORE-MATH; PF=${os}-${arch} BUILD=${revision}`);
     return;
   }
   if (options.has('--scalar')) return runScalar(product, options, positionals);
@@ -285,7 +310,7 @@ async function main(regular, directed, version, argv) {
   }
   batch.bind(program, values);
   const results = batch.run({dataLength:batch.setData(data), seed, stream, secureSeed});
-  writeResults(options, results, kindOf, options.has('--json') ? batch.output() : undefined);
+  writeProgramResults(options, batch, results, kindOf);
 }
 
 try {

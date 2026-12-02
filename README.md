@@ -4,7 +4,8 @@
 
 A Zig-built WebAssembly library and command-line tool for
 [CORE-MATH](https://core-math.gitlabpages.inria.fr/). Call individual math
-kernels or compile a bounded Forth-like program and reuse it across jobs.
+kernels or write a program in Worth, the bounded Forth-like language for
+CORE-MATH, and reuse it across jobs.
 
 ## Covariance forecasts 7.9× as fast as native JavaScript on one CPU
 
@@ -81,6 +82,15 @@ sine and cosine using binary32. [Qualified names and JavaScript binding](docs/ba
 ./bin/linux-amd64/core-math-wasm --scalar cr_sincosf 0.5
 ./bin/linux-amd64/core-math-wasm '{0} cr_sincosf f. f.' 0.5
 ```
+
+Worth can label numeric results and write a separate diagnostic stream.
+
+```sh
+./bin/linux-amd64/core-math-wasm '"distance=" echo 3.0 4.0 cr_hypot f. >&2 "done\n" echo'
+```
+
+This prints `distance=5` to stdout and `done` to stderr. Quoted strings
+default to UTF-8, and `utf16 textmode` uses UTF-16LE. [Worth strings and byte output](docs/batch-runtime.md#strings-and-byte-output)
 
 ```sh
 ./build --cli

@@ -29,6 +29,15 @@ pub const Lexer = struct {
                     const close = std.mem.indexOfScalarPos(u8, self.input, self.cursor, ')') orelse return error.Syntax;
                     self.cursor = close + 1;
                 },
+                '"' => {
+                    while (self.cursor < self.input.len) {
+                        const byte = self.input[self.cursor];
+                        self.cursor += 1;
+                        if (byte == '"') return self.input[start..self.cursor];
+                        if (byte == '\\') self.cursor += 1;
+                    }
+                    return error.Syntax;
+                },
                 ':', ';' => {
                     if (self.cursor < self.input.len and self.input[self.cursor] == ch) self.cursor += 1;
                     return self.input[start..self.cursor];
@@ -37,7 +46,7 @@ pub const Lexer = struct {
                 else => {
                     while (self.cursor < self.input.len) : (self.cursor += 1) {
                         switch (self.input[self.cursor]) {
-                            ' ', '\t', '\r', '\n', '(', ')', ':', ';' => break,
+                            ' ', '\t', '\r', '\n', '(', ')', ':', ';', '"' => break,
                             else => {},
                         }
                     }

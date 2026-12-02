@@ -65,3 +65,4 @@ Completed PLAN.md items retired by plan-retire, oldest retirement first.
 ## Retired 2026-12-02
 
 - [x] [CORE-MATH coverage in priority order] Port binary80 natural exponential, measure the guarded binary128 acceleration, and replay the full corpus (context: docs/scalar-contract.md#binary80-natural-exponential; done 2026-12-01 18:26 EST).
+- [x] [CORE-MATH coverage in priority order] Port binary80 base-two exponential and logarithm, measure guarded acceleration, and replay the pinned corpora (context: docs/scalar-contract.md#binary80-base-two-exponential-and-logarithm; done 2026-12-01 18:38 EST).

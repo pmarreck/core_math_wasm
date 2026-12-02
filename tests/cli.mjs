@@ -3,14 +3,17 @@ import {spawn} from 'node:child_process';
 
 const [cli] = process.argv.slice(2);
 const checks = [];
-function launch(args, input) {
+function launch(args, input, binary = false) {
   return new Promise((resolve, reject) => {
     const child = spawn(cli, args, {env:{...process.env, PF:'spoof', VARIANT:'spoof'}});
-    let stdout = '', stderr = '';
-    child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
-    child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
+    const stdout = [], stderr = [];
+    child.stdout.on('data', chunk => stdout.push(chunk));
+    child.stderr.on('data', chunk => stderr.push(chunk));
     child.on('error', reject);
-    child.on('close', status => resolve({status, stdout, stderr}));
+    child.on('close', status => {
+      const collect = chunks => binary ? Buffer.concat(chunks) : Buffer.concat(chunks).toString('utf8');
+      resolve({status, stdout:collect(stdout), stderr:collect(stderr)});
+    });
     child.stdin.on('error', error => { if (error.code !== 'EPIPE') reject(error); });
     child.stdin.end(input);
   });
@@ -39,6 +42,18 @@ function failure(args, status, message, input) {
 
 success(['--help'], /Usage:[\s\S]*\{0\}[\s\S]*--secure-seed/);
 success(['--scalar', 'cr_sincosf', '0'], '0\n1\n');
+success(['"x=" echo {} . "y="echo {} . >&2 "note\\n" echo', '5', '7'], 'x=5\ny=7\n', undefined, 'note\n');
+success(['"{} $63 {9} (;) \\"hello\\"\\n" echo {} .', '8'], '{} $63 {9} (;) "hello"\n8\n');
+success(['--json', '"\\0x" echo fd2 "note" echo 2 .'],
+  {values:[{kind:'i64',value:'2'}], output:[], stdoutBase64:'AHg='}, undefined, 'note');
+failure(['"partial" echo >&2 "partial" echo 1'], 1, /^(?![\s\S]*partial)[\s\S]*final_shape/);
+failure(['4097 repeat "x" echo end'], 1, /echo_limit: echo exceeded 4,096 bytes/);
+checks.push(async () => {
+  const {status, stdout, stderr} = await launch(['utf16 textmode "A雪🙂" echo >&2 "\\uFEFF\\n" echo'], undefined, true);
+  assert.equal(status, 0, stderr.toString());
+  assert.deepEqual(stdout, Buffer.from('A雪🙂', 'utf16le'));
+  assert.equal(stderr.toString('hex'), 'fffe0a00');
+});
 success(['--scalar', 'cr_sqrtq', '0x40010000000000000000000000000000'], '0x40000000000000000000000000000000\n');
 success(['--json', '{0} cr_sincosf f. f.', '0.0'], {values:[{kind:'f32',value:0},{kind:'f32',value:1}], output:[]});
 success(['{0} cr_sqrtf16 f.', '0x4400'], '0x4000\n');

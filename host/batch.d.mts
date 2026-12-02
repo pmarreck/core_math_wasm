@@ -14,6 +14,11 @@ export interface RunOptions {
   secureSeed?: Uint8Array;
 }
 
+export interface ByteOutput {
+  readonly stdout?: Uint8Array;
+  readonly stderr?: Uint8Array;
+}
+
 type BatchModuleSource = BufferSource | Response;
 type BatchModuleLoader = () => BatchModuleSource | Promise<BatchModuleSource>;
 export function loadBatchModule(loaders: {
@@ -39,4 +44,6 @@ export class Batch {
   setData(values: ArrayLike<number>): number;
   run(options?: RunOptions): Cell[];
   output(): Float64Array;
+  byteOutput(): ByteOutput | undefined;
+  stdoutWrites(): {readonly beforeResult: number; readonly bytes: Uint8Array}[];
 }

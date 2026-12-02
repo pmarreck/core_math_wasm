@@ -1,4 +1,5 @@
 const p = @import("program.zig");
+const byte_output = @import("byte-output.zig");
 
 pub const Arguments = struct {
     values: [p.max_params]p.Value = undefined,
@@ -14,6 +15,7 @@ pub const Results = struct {
     cells: [p.max_results]ResultCell = undefined,
     high: [p.max_results]u64 = undefined,
     count: usize = 0,
+    text: byte_output.Output = .{},
 
     pub fn emit(self: *Results, kind: p.Kind, bits: u64) p.Status {
         if (self.count == self.cells.len) return .result_limit;

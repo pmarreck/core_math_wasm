@@ -235,7 +235,7 @@ installation, so keep a pool alive between sweeps.
 
 ## Language
 
-Separate words with ASCII spaces, tabs, carriage returns, or line feeds.
+In Worth, separate words with ASCII spaces, tabs, carriage returns, or line feeds.
 Quoted CLI programs and programs read from stdin can span multiple lines.
 Built-in words recognize exact lowercase, uppercase, and initial-capital
 spellings, such as `atan2`, `ATAN2`, and `Atan2`. Prelude directives, type
@@ -247,6 +247,54 @@ Use decimal literals with a point or exponent for finite floating-point values
 and decimal integer literals for integers. The default types are f64 and i64.
 Source supports literals,
 positional parameters, built-in words, and inline definitions.
+
+### Strings and byte output
+
+A double-quoted string pushes its encoded bytes onto the integer stack
+in reverse order and then pushes the byte count. Popping the count and
+then the bytes recovers their original order. Each byte and the count
+compile to ordinary integer literals. For example, `"AB" . . .`
+emits `2`, `65`, and `66`.
+
+Start the program with `utf8 textmode` (the default) or `utf16 textmode`.
+The source is UTF-8 in either mode. UTF-16 encodes little-endian bytes
+without a BOM. Put `\uFEFF` at the start of the first string when a reader
+expects a BOM. The mode applies to every string in the program, including
+strings in inline definitions. CLI argument placeholders inside quotes
+are literal text.
+
+String escapes include `\\`, `\"`, `\'`, `\/`, `\0`, `\a`,
+`\b`, `\t`, `\n`, `\v`, `\f`, and `\r`. Use `\xHH`, `\uHHHH`,
+`\u{H…}` (one to six hex digits), or `\UHHHHHHHH` for Unicode code
+points. An adjacent pair of `\uHHHH` escapes can encode a surrogate pair.
+Hex escapes are encoded according to `textmode`. To emit arbitrary binary
+bytes, push their integer values and a length.
+
+`echo ( byteN … byte1 length -- )` appends bytes in pop order.
+`>&2` or `fd2` selects stderr, and `>&1` or `fd1` selects stdout.
+Each execution starts on stdout with both streams empty. The streams have
+4,096 bytes of fixed capacity each. Each appended byte also spends one work
+unit. A literal can push up to 255 bytes because the length takes one of
+the 256 integer stack cells. Overrunning a stream returns `echo_limit`.
+An unsuccessful run publishes no byte output.
+
+```sh
+core-math-wasm '"x=" echo 5 . "y=" echo 7 . >&2 "done\n" echo'
+core-math-wasm 'utf16 textmode "\uFEFF雪🙂\n" echo' > example.utf16
+```
+
+The plain CLI writes raw bytes. It interleaves stdout chunks with
+numeric results in execution order. Numeric results use their usual
+CLI text format even in UTF-16 mode. With `--json`, nonempty stdout bytes
+appear in `stdoutBase64` so stdout remains one JSON document. Stderr bytes
+still go to stderr.
+
+After `Batch.run()`, `byteOutput()` returns copies of any nonempty
+`stdout` and `stderr` streams as `Uint8Array`s, or `undefined` when
+both are empty. `stdoutWrites()` returns ordered `{beforeResult, bytes}`
+chunks for clients that interleave stdout with numeric results.
+Worker jobs return optional `stdout` and `stderr` arrays alongside
+`values` and matrix `output`.
 
 ### Comments and inline definitions
 
@@ -642,6 +690,7 @@ Existing programs using `integer_rounding MODE` remain accepted.
 | Emitted i64 and f64 values | 0–65,536 combined per execution |
 | Work budget | 1,000,000 units per execution |
 | Matrix input and output | 8,192 input and 4,096 output f64 values |
+| Binary stdout and stderr | 4,096 bytes per stream per execution |
 | Wasm linear memory | Fixed 62 pages (3,968 KiB) per batch instance |
 
 Stack capacity is fixed in the shipped Wasm. Changing it requires changing
@@ -661,7 +710,8 @@ across loops and words. An extra emission returns `result_limit`. The result
 buffer reserves 1 MiB of the instance's fixed memory.
 
 Every instruction, including every executed `end`, spends one unit from the
-same job budget. Matrix terms and random draws consume additional units.
+same job budget. Matrix terms, random draws, and bytes appended by `echo`
+consume additional units.
 Nested loops that stay within their own count limits can still hit the shared
 budget and return `work_limit`. This bounds guest execution regardless of
 worker scheduling. Host startup, message traffic and OS scheduling affect
@@ -768,6 +818,10 @@ hold two records of source byte offset, byte length, and cell kind on a
 `type_conflict`. A second length of zero describes the explicit stack type.
 Kind 1 is i64, 2 is f64, 3 is u32, 4 is f32, 5 is b16, 6 is bf16, 7 is b80,
 and 8 is b128.
+Regions 10 and 11 hold the stdout and stderr bytes. Read `batch_byte_counts()`
+as a packed u32 with stdout length in bits 0–15 and stderr length in bits
+16–31. Region 12 holds one little-endian u32 for every emitted stdout byte.
+It gives the number of typed results already emitted before that byte.
 Kinds 3 through 6 store their bits at the low end of the payload and require
 the unused high bits to be zero. Use only designated staging ranges.
 The raw memory export is for a cooperating host. Treat the compiled program
@@ -789,8 +843,8 @@ gives the number of valid records in region 6. Each record begins with a
 little-endian u64 payload. For kinds 7 and 8 it carries bits 0–63, with the
 remaining bits in region 8. A little-endian u64 kind follows at byte offset 8.
 Read `batch_output_count()`
-for the number of valid matrix elements in region 5. On failure both counts
-are zero.
+for the number of valid matrix elements in region 5. Results, matrix,
+and byte lengths are zero on failure.
 `batch_release(handle)` invalidates that handle and its binding, if active.
 
 Status numbers in order from zero are `ok`, `input_limit`, `syntax`,
@@ -799,4 +853,5 @@ Status numbers in order from zero are `ok`, `input_limit`, `syntax`,
 `conversion`, `loop_limit`, `work_limit`, `final_shape`, `matrix_bounds`,
 `missing_seed`, `invalid_template`, `result_limit`, `boolean`, `shift_range`,
 `exponent_range`, `expectation_failed`, `unresolved_rounding`,
-`unsupported_rounding`, `unsupported_kernel`, and `type_conflict`.
+`unsupported_rounding`, `unsupported_kernel`, `type_conflict`,
+`invalid_string`, `string_limit`, `echo_length`, `echo_byte`, and `echo_limit`.

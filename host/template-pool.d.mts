@@ -1,11 +1,11 @@
-import type {ArgumentKind, Cell, RunOptions} from './batch.mjs';
+import type {ArgumentKind, ByteOutput, Cell, RunOptions} from './batch.mjs';
 
 export interface TemplateJob extends Omit<RunOptions, 'dataLength'> {
   readonly args?: readonly Cell[];
   readonly data?: Float64Array | readonly number[];
 }
 
-export interface TemplateResult {
+export interface TemplateResult extends ByteOutput {
   readonly values: Cell[];
   readonly output: Float64Array;
 }

@@ -107,6 +107,8 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     if (is_wide) return self.results.emitWide(self.floatKind(), bits);
                     return self.results.emit(self.floatKind(), bits);
                 },
+                .fd1, .fd2 => self.results.text.destination = if (op == .fd1) .stdout else .stderr,
+                .echo => return self.results.text.echo(Int, &self.ints, &self.ni, &self.remaining, self.results.count),
                 .add, .sub, .mul => {
                     if (self.ni < 2) return .underflow;
                     const b = self.popInt();
