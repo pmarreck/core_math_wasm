@@ -208,6 +208,9 @@ and angles scaled by π. The module
 also exports `cm_fma32` and `cm_fma64`. The batch runtime uses binary64 by
 default and selects matching binary32 kernels under `f32 stacktypes`.
 `compound` is a binary32 word for computing `(1 + x)^y` in one operation.
+The opt-in [C rounding module](docs/scalar-contract.md#standalone-c-rounding-for-binary32)
+offers all four C rounding directions for binary32 sine, cosine, exponential,
+and natural logarithm.
 
 Use `sinpi` and `cospi` for angles given as multiples of π.
 

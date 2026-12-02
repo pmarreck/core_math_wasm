@@ -18,6 +18,7 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
     const batch = b.option(bool, "batch", "Build the batching module") orelse false;
     const selective = b.option(bool, "selected-scalar", "Build only the specified scalar exports") orelse false;
+    const c_rounding = b.option(bool, "c-rounding", "Use the constrained CORE-MATH floating-point environment") orelse false;
     const simd = b.option(bool, "simd", "Use standard Wasm SIMD") orelse false;
     const target = b.resolveTargetQuery(.{
         .cpu_arch = .wasm32,
@@ -31,7 +32,7 @@ pub fn build(b: *std.Build) void {
     options.addOption(bool, "uncertified_atan2", guard_control);
     options.addOption(Packing, "packing", b.option(Packing, "packing", "SIMD guest expression packing strategy") orelse .short);
     const root = b.createModule(.{
-        .root_source_file = b.path(if (batch) "src/batch-root.zig" else "src/root.zig"),
+        .root_source_file = b.path(if (batch) "src/batch-root.zig" else if (c_rounding) "src/wasm/directed-rounding.zig" else "src/root.zig"),
         .target = target,
         .optimize = optimize,
         .strip = true,
@@ -40,7 +41,10 @@ pub fn build(b: *std.Build) void {
     const linked = std.json.parseFromSlice([]Kernel, b.allocator, @embedFile("linked-kernels.json"), .{}) catch @panic("invalid linked-kernels.json");
     const extras = if (batch)
         (std.json.parseFromSlice([][]const u8, b.allocator, @embedFile("batch-exports.json"), .{}) catch @panic("invalid batch-exports.json")).value
-    else scalarSupportExports(b, selected.value, selective);
+    else if (c_rounding)
+        &[_][]const u8{ "cm_fesetround", "cm_fegetround", "cm_sinf_bits", "cm_cosf_bits", "cm_expf_bits", "cm_logf_bits" }
+    else
+        scalarSupportExports(b, selected.value, selective);
     const names = b.allocator.alloc([]const u8, selected.value.len + extras.len) catch @panic("out of memory");
     for (selected.value, names[0..selected.value.len]) |kernel, *name| name.* = kernel.symbol;
     @memcpy(names[selected.value.len..], extras);
@@ -62,6 +66,10 @@ pub fn build(b: *std.Build) void {
         }
     }
     for (linked.value) |kernel| {
+        if (c_rounding) {
+            root.addObjectFile(b.path(b.fmt("directed/{s}.ll", .{kernel.symbol})));
+            continue;
+        }
         if (kernel.zigPort) continue;
         const flags: []const []const u8 = if (guard_control and std.mem.eql(u8, kernel.symbol, "cr_pow"))
             &pow_guard_flags

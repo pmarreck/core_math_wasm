@@ -20,11 +20,11 @@
         startSet = map (key: { inherit key; }) symbols;
         operator = entry: map (key: { inherit key; }) (bySymbol.${entry.key}.wasmDependencies or []);
       });
-      mkModule = { profile ? "ReleaseFast", broken ? false, lang ? false, simd ? false, packing ? "short", roundingGuards ? false, selection ? null }: let
+      mkModule = { profile ? "ReleaseFast", broken ? false, lang ? false, simd ? false, packing ? "short", roundingGuards ? false, selection ? null, cRounding ? false }: let
         selected = if selection == null then kernels else map (symbol: bySymbol.${symbol}) selection;
         linked = if selection == null then kernels else linkClosure selection;
       in pkgs.stdenvNoCC.mkDerivation {
-        pname = "core-math-wasm${if selection != null then "-selected" else if broken then "-unfused-control" else if simd then "-batch-simd" else if lang then "-batch" else ""}${pkgs.lib.optionalString (simd && packing != "short") "-packing-${packing}"}${pkgs.lib.optionalString roundingGuards "-rounding-guard-control"}";
+        pname = "core-math-wasm${if cRounding then "-c-rounding" else if selection != null then "-selected" else if broken then "-unfused-control" else if simd then "-batch-simd" else if lang then "-batch" else ""}${pkgs.lib.optionalString (simd && packing != "short") "-packing-${packing}"}${pkgs.lib.optionalString roundingGuards "-rounding-guard-control"}";
         inherit version;
         src = pkgs.lib.fileset.toSource {
           root = ./.;
@@ -52,12 +52,22 @@
             + nixpkgs.lib.optionalString (k ? wasmPatch) ''
             patch --batch --fuzz=0 -p1 < '${k.wasmPatch}'
           '') linked}
+          ${pkgs.lib.optionalString cRounding ''
+            mkdir directed
+            ${pkgs.lib.concatMapStringsSep "\n" (k: ''
+              zig cc -target wasm32-freestanding -O2 -g0 -ffp-model=strict \
+                -frounding-math -ffp-contract=off -Xclang -fexperimental-strict-floating-point \
+                -S -emit-llvm 'upstream/${k.source}' -o 'directed/${k.symbol}.input.ll'
+              node src/wasm/lower-rounding.mjs 'directed/${k.symbol}.input.ll' 'directed/${k.symbol}.ll'
+            '') linked}
+          ''}
           zig_jobs=()
           if [ "''${NIX_BUILD_CORES:-0}" -gt 0 ]; then zig_jobs=(-j"$NIX_BUILD_CORES"); fi
           zig build "''${zig_jobs[@]}" -Doptimize=${profile} -Dbroken-fma=${if broken then "true" else "false"} \
             -Dbatch=${if lang then "true" else "false"} -Dsimd=${if simd then "true" else "false"} \
             ${pkgs.lib.optionalString (selection != null) "-Dselected-scalar=true"} \
             ${pkgs.lib.optionalString roundingGuards "-Drounding-guard-control=true"} \
+            ${pkgs.lib.optionalString cRounding "-Dc-rounding=true"} \
             -Dpacking=${packing} --prefix "$out"
           runHook postBuild
         '';
@@ -91,6 +101,7 @@
             zig = pkgs.zig_0_17.version;
             inherit profile;
             batching = lang;
+            inherit cRounding;
             simd128 = simd;
             expressionPacking = if simd && lang then packing else "none";
             target = "wasm32-freestanding";
@@ -131,6 +142,10 @@
       };
       selectedPrecision = mkScalar {
         symbols = [ "cr_tanf16" "cr_cos_bf16" "cr_tan_bf16" "cr_sincos_bf16" "cr_expl" "cr_exp2l" "cr_log2l" "cr_atan2l" "cr_sincos" ];
+      };
+      cRounding = mkModule {
+        cRounding = true;
+        selection = [ "cr_cosf" "cr_expf" "cr_logf" "cr_sinf" ];
       };
       cli = pkgs.writeShellApplication {
         name = "core-math-wasm";
@@ -344,10 +359,18 @@
             '${language}' '${languageSafe}' '${languageSimd}' '${cli}/bin/core-math-wasm' \
             '${nativeReference}/bin/core-math-native-reference' '${atan2Vectors}' '${unary64Vectors}' '${roundingGuardControl}' '${hypotVectors}' '${rawBinary64}' '${powVectors}' \
             '${oracle}/bin/product-error' '${atan2piVectors}' '${oracle}/bin/binary128-vectors' '${oracle}/bin/binary80-vectors' \
-            '${selectedPatrol}' '${selectedPrecision}' || exit "$?"
+            '${selectedPatrol}' '${selectedPrecision}' '${cRounding}' || exit "$?"
         '';
       };
-    in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd languageSimdGeneric languageSimdScalar cli nativeReference upstreamBinary64 upstreamBinary32 upstreamBinary128 upstreamBinary80; };
+      checkCRounding = pkgs.writeShellApplication {
+        name = "check-c-rounding";
+        runtimeInputs = [ pkgs.nodejs ];
+        text = ''
+          exec node '${self}/tests/c-rounding.mjs' '${cRounding}' \
+            '${nativeReference}/bin/core-math-native-reference' '${oracle}/bin/oracle' '${core-math}' full
+        '';
+      };
+    in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd languageSimdGeneric languageSimdScalar cli nativeReference upstreamBinary64 upstreamBinary32 upstreamBinary128 upstreamBinary80 cRounding checkCRounding; };
   in {
     lib.mkScalar = { system, ... }@args: (wasm (import nixpkgs { inherit system; })).mkScalar (builtins.removeAttrs args [ "system" ]);
     packages = each (pkgs: let p = make pkgs; in {
@@ -363,6 +386,8 @@
       batch-simd-scalar-interpreter = p.languageSimdScalar;
       core-math-wasm = p.cli;
       native-reference = p.nativeReference;
+      c-rounding = p.cRounding;
+      check-c-rounding = p.checkCRounding;
       check-upstream-binary32 = p.upstreamBinary32;
       check-upstream-binary64 = p.upstreamBinary64;
       check-upstream-binary128 = p.upstreamBinary128;

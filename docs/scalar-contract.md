@@ -428,11 +428,53 @@ The numerical comparisons use the same bridge to preserve signed zero. The
 full finite binary32 domain, software-directed Wasm rounding, C exception
 flags and `errno` are separate qualification work.
 
-A future opt-in `fesetround`-style Wasm mode needs software support within
-the artifact. Its qualification must include rounding-sensitive intermediates,
-FMA, final conversion, and exceptional values. Keep the current Wasm path
-available and measure the opt-in mode separately. The native reference remains
-a verification tool outside the Wasm dependency graph.
+### Standalone C rounding for binary32
+
+The opt-in `c-rounding` module supports `cr_sinf`, `cr_cosf`, `cr_expf`,
+and `cr_logf`. It starts in nearest-even and changes the mode for that Wasm
+instance with `cm_fesetround(mode)`. Valid calls return zero. An unsupported
+mode returns one and leaves the current mode in effect. `cm_fegetround()`
+returns the active mode.
+
+| Mode argument | C rounding direction |
+| ---: | --- |
+| 0 | Nearest, ties to even |
+| 1 | Downward |
+| 2 | Upward |
+| 3 | Toward zero |
+
+Build the module with `nix build .#c-rounding --out-link .nix-out/c-rounding`.
+Instantiate `.nix-out/c-rounding/lib/core-math.wasm` without imports.
+For exact encodings, use `cm_sinf_bits`, `cm_cosf_bits`, `cm_expf_bits`,
+or `cm_logf_bits` with an i32 operand and result. In JavaScript, use `>>> 0`
+to read an unsigned result encoding.
+
+```js
+wasm.cm_fesetround(1);
+const sine = wasm.cm_sinf_bits(0x30800000) >>> 0;
+console.log(sine.toString(16)); // 307fffff
+```
+
+The module compiles the pinned C kernels with constrained floating-point
+operations. Software rounding applies to intermediates, FMA, and conversions.
+The raw-bit functions reproduce the pinned Linux amd64 result encodings for
+NaN inputs and domain errors. C exception flags, `errno`, and additional
+kernels remain separate qualification work. The default scalar module and
+the program runtime use their existing nearest-even contracts.
+
+The packaged module matched 8,464,928 pinned native C outputs by raw bits
+and 75,936 directed MPFR results across the four rounding modes. The MPFR
+check compares NaNs by classification. Run `nix run .#check-c-rounding` to
+repeat the extended replay. The replay samples the binary32 input domain.
+
+Warmed, single-thread Node medians for 8,192 binary32 sine inputs spanning
+`[-π, π]` and small angles. The two nearest-even paths agree by bits, and
+both upward paths agree by bits. Times are in nanoseconds per call.
+
+| Host | Default nearest-even | Opt-in nearest-even | Binary128-intermediate prototype upward | Packaged upward |
+| --- | ---: | ---: | ---: | ---: |
+| Linux x86-64 | 22.0 | 71.8 | 2,037.7 | 357.1 |
+| Apple M4 Max | 9.0 | 35.2 | 1,140.6 | 162.8 |
 
 ### Ball arithmetic design
 

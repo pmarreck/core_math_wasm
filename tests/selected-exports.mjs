@@ -15,6 +15,11 @@ assert.deepEqual(provenance.selectedKernels, symbols);
 assert.deepEqual(inventory.filter(row => row.selected).map(row => row.symbol).sort(), symbols);
 assert.deepEqual(WebAssembly.Module.imports(wasm), []);
 const buffers = new Set();
+if (provenance.cRounding) {
+  buffers.add('cm_fesetround');
+  buffers.add('cm_fegetround');
+  for (const symbol of symbols) buffers.add(`cm_${symbol.slice(3)}_bits`);
+}
 for (const {symbol, precision, results} of kernels) {
   if (precision === 'binary80') buffers.add('cm_binary80_buffer');
   if (precision === 'binary128') buffers.add('cm_binary128_buffer');

@@ -8,7 +8,6 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## CORE-MATH coverage in priority order
 
-- [x] Port binary128 cube root and reciprocal square root and verify the full corpora (context: docs/scalar-contract.md#binary128-square-root-and-magnitude; done 2026-12-01 17:16 EST).
 - [x] Port binary128 exponential and logarithmic kernels with full pinned corpus replay (context: docs/scalar-contract.md#binary128-exponential-and-logarithmic-functions; done 2026-12-01 17:27 EST).
 - [x] Complete binary128 coverage with direct and inverse trigonometry and full pinned corpus replay (context: docs/scalar-contract.md#binary128-trigonometry; done 2026-12-01 17:47 EST).
 - [x] Qualify the exact binary80 scalar representation and port reciprocal square root with full pinned corpus replay (context: docs/scalar-contract.md#binary80-reciprocal-square-root; done 2026-12-01 17:51 EST).
@@ -29,4 +28,5 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## Rounding and replay
 
-- [ ] Qualify bitwise standalone Wasm parity with the pinned native reference for the supported binary32 inputs and opted-in C rounding modes (context: docs/scalar-contract.md#native-c-compatibility).
+- [x] Ship and replay standalone C rounding for binary32 sine, cosine, exponential, and logarithm in all four modes (context: docs/scalar-contract.md#standalone-c-rounding-for-binary32; done 2026-12-01 19:13 EST).
+- [ ] Extend standalone C rounding to the remaining binary32 kernels and qualify the promised raw-bit domain with the pinned native reference (context: docs/scalar-contract.md#native-c-compatibility).
