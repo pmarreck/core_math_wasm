@@ -957,6 +957,11 @@ package agreed with the full package on 2,200,585 edge, representative, and
 raw-bit comparisons. The two providers exported the same function signatures
 for those kernels.
 
+The selected Wasm bytes matched across independent Nix builds on Linux
+x86-64, emulated Linux Arm64, and macOS Arm64. Linux Arm64 Node under
+emulation also passed all 2,200,585 comparisons. The module's SHA-256 is
+`27708011ad93b7b86ee7018796f966325a557588ca1b6296c7dc6cb2cf9ab908`.
+
 | Artifact | Raw bytes | Gzip bytes on Linux |
 | --- | ---: | ---: |
 | Full scalar | 1,684,956 | 745,050 |
