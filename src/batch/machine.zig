@@ -13,6 +13,8 @@ const wide_float = @import("wide-float.zig");
 const wide_kernels = @import("../wasm/wide-kernels.zig");
 const extended_kernels = @import("../wasm/extended-kernels.zig");
 const wide_arithmetic = @import("wide-arithmetic.zig");
+const directed = @import("../wasm/directed-rounding.zig");
+const c_rounding = @import("options").c_rounding;
 
 pub fn Machine(comptime Int: type, comptime Float: type) type {
     return struct {
@@ -184,7 +186,13 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     const b = self.toNumber(self.floats[self.nf]);
                     const target = &self.floats[self.nf - 1];
                     const a = self.toNumber(target.*);
-                    target.* = self.fromNumber(switch (op) {
+                    target.* = self.fromNumber(if (c_rounding and Float == f32) switch (op) {
+                        .fadd => directed.cm_fadd_f32(a, b),
+                        .fsub => directed.cm_fsub_f32(a, b),
+                        .fmul => directed.cm_fmul_f32(a, b),
+                        .fdiv => directed.cm_fdiv_f32(a, b),
+                        else => unreachable,
+                    } else switch (op) {
                         .fadd => a + b,
                         .fsub => a - b,
                         .fmul => if (is_wide) wide_arithmetic.multiply(a, b) else a * b,
@@ -269,14 +277,47 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                         wide_kernels.sqrt(value.*)
                     else if (Float == u16)
                         small_kernels.sqrt(self.short_format, value.*)
+                    else if (c_rounding and Float == f32)
+                        directed.cm_sqrt_f32(value.*)
                     else
                         @sqrt(value.*);
                 },
-                .sin, .cos, .tan, .exp, .log, .acos, .asin, .atan,
-                .cbrt, .rsqrt, .exp2, .expm1, .log1p, .log2, .log10,
-                .acosh, .asinh, .atanh, .cosh, .sinh, .tanh, .sinpi, .cospi, .tanpi,
-                .asinpi, .acospi, .atanpi, .exp10, .exp2m1, .exp10m1, .log2p1, .log10p1,
-                .erf, .erfc, .lgamma, .tgamma,
+                .sin,
+                .cos,
+                .tan,
+                .exp,
+                .log,
+                .acos,
+                .asin,
+                .atan,
+                .cbrt,
+                .rsqrt,
+                .exp2,
+                .expm1,
+                .log1p,
+                .log2,
+                .log10,
+                .acosh,
+                .asinh,
+                .atanh,
+                .cosh,
+                .sinh,
+                .tanh,
+                .sinpi,
+                .cospi,
+                .tanpi,
+                .asinpi,
+                .acospi,
+                .atanpi,
+                .exp10,
+                .exp2m1,
+                .exp10m1,
+                .log2p1,
+                .log10p1,
+                .erf,
+                .erfc,
+                .lgamma,
+                .tgamma,
                 => {
                     if (Float == f80) switch (op) {
                         .cbrt, .rsqrt, .exp, .exp2, .log2 => {},
@@ -354,7 +395,12 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                 .to_float => {
                     if (self.ni == 0) return .underflow;
                     const value = self.popInt();
-                    return self.pushFloat(if (Float == u16) short_float.fromInt(self.short_format, value) else @floatFromInt(value));
+                    return self.pushFloat(if (Float == u16)
+                        short_float.fromInt(self.short_format, value)
+                    else if (c_rounding and Float == f32)
+                        directed.integerToSingle(value)
+                    else
+                        @floatFromInt(value));
                 },
                 .to_int, .to_int_floor, .to_int_ceil, .to_int_nearest_even => {
                     if (self.nf == 0) return .underflow;
@@ -384,7 +430,11 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     const av = self.matrices.range(self.data, a, len) orelse return .matrix_bounds;
                     const bv = self.matrices.range(self.data, b, len) orelse return .matrix_bounds;
                     if (!self.charge(@intCast(len))) return .work_limit;
-                    return self.pushFloat(self.fromNumber(@floatCast(matrix.dot(av, bv))));
+                    const product = matrix.dot(av, bv);
+                    return self.pushFloat(self.fromNumber(if (c_rounding and Float == f32)
+                        directed.cm_fptrunc_f32_f64(product)
+                    else
+                        @floatCast(product)));
                 },
                 .matmul => return self.multiply(),
                 .prng_bits,

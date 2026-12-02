@@ -19,7 +19,7 @@ pub fn evaluate(
     secure_seed: ?*const [32]u8,
     results: *Results,
 ) p.Status {
-    return switch (@as(u8, @bitCast(program.types))) {
+    return switch (@as(u8, @bitCast(program.types)) & 0xf) {
         0 => evaluateTyped(i64, f64, program, args, data, matrices, seed, stream, secure_seed, results),
         1 => evaluateTyped(u32, f64, program, args, data, matrices, seed, stream, secure_seed, results),
         2 => evaluateTyped(i64, f32, program, args, data, matrices, seed, stream, secure_seed, results),
@@ -128,8 +128,7 @@ fn execute(comptime Int: type, comptime Float: type, comptime use_packing: bool,
                             vm.nf >= 2 and vm.nf < p.max_stack and
                             vm.charge(@as(u32, @intCast(n)) * packing.recurrence_cost))
                         {
-                            packing.runRecurrence(program.instructions[ip..op.target], &args.values,
-                                vm.floats[vm.nf - 2 ..][0..2], @intCast(n));
+                            packing.runRecurrence(program.instructions[ip..op.target], &args.values, vm.floats[vm.nf - 2 ..][0..2], @intCast(n));
                             ip = op.target;
                             continue :forLoop;
                         }

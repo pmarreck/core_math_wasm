@@ -24,7 +24,7 @@
         selected = if selection == null then kernels else map (symbol: bySymbol.${symbol}) selection;
         linked = if selection == null then kernels else linkClosure selection;
       in pkgs.stdenvNoCC.mkDerivation {
-        pname = "core-math-wasm${if cRounding then "-c-rounding" else if selection != null then "-selected" else if broken then "-unfused-control" else if simd then "-batch-simd" else if lang then "-batch" else ""}${pkgs.lib.optionalString (simd && packing != "short") "-packing-${packing}"}${pkgs.lib.optionalString roundingGuards "-rounding-guard-control"}";
+        pname = "core-math-wasm${if lang && cRounding then "-batch-c-rounding" else if cRounding then "-c-rounding" else if broken then "-unfused-control" else if simd then "-batch-simd" else if lang then "-batch" else ""}${pkgs.lib.optionalString (selection != null && (lang || !cRounding)) "-selected"}${pkgs.lib.optionalString (simd && packing != "short") "-packing-${packing}"}${pkgs.lib.optionalString roundingGuards "-rounding-guard-control"}";
         inherit version;
         src = pkgs.lib.fileset.toSource {
           root = ./.;
@@ -60,7 +60,7 @@
                 -DCORE_MATH_WASM_DYNAMIC_ROUNDING -Isrc/wasm/nearest-env \
                 -S -emit-llvm 'upstream/${k.source}' -o 'directed/${k.symbol}.input.ll'
               node src/wasm/lower-rounding.mjs 'directed/${k.symbol}.input.ll' 'directed/${k.symbol}.ll'
-            '') linked}
+            '') (builtins.filter (k: k.precision == "binary32") linked)}
           ''}
           zig_jobs=()
           if [ "''${NIX_BUILD_CORES:-0}" -gt 0 ]; then zig_jobs=(-j"$NIX_BUILD_CORES"); fi
@@ -113,28 +113,39 @@
             dirty = !(self ? rev);
           }}
           EOF
-          ${pkgs.lib.optionalString (selection != null) ''node tests/selected-exports.mjs "$out"''}
+          ${pkgs.lib.optionalString (selection != null) ''node tests/selected-exports.mjs "$out" batch-exports.json''}
           runHook postInstall
         '';
       };
-      mkScalar = { symbols, profile ? "ReleaseFast" }: let
+      selectSymbols = symbols: let
         selection = pkgs.lib.sort builtins.lessThan symbols;
         unknown = builtins.filter (symbol: !(builtins.hasAttr symbol bySymbol)) selection;
       in
-        assert pkgs.lib.assertMsg (builtins.isList symbols && symbols != [] && pkgs.lib.all builtins.isString symbols) "mkScalar requires a nonempty list of kernel symbols";
-        assert pkgs.lib.assertMsg (pkgs.lib.unique selection == selection) "mkScalar requires unique kernel symbols";
-        assert pkgs.lib.assertMsg (unknown == []) "mkScalar unknown kernels: ${pkgs.lib.concatStringsSep ", " unknown}";
-        assert pkgs.lib.assertMsg (builtins.elem profile [ "ReleaseFast" "ReleaseSafe" ]) "mkScalar profile must be ReleaseFast or ReleaseSafe";
-        mkModule { inherit profile selection; };
-    in { inherit version kernels mkModule mkScalar; };
+        assert pkgs.lib.assertMsg (builtins.isList symbols && symbols != [] && pkgs.lib.all builtins.isString symbols) "expected a nonempty list of kernel symbols";
+        assert pkgs.lib.assertMsg (pkgs.lib.unique selection == selection) "kernel symbols must be unique";
+        assert pkgs.lib.assertMsg (unknown == []) "unknown kernels: ${pkgs.lib.concatStringsSep ", " unknown}";
+        selection;
+      validateProfile = profile:
+        assert pkgs.lib.assertMsg (builtins.elem profile [ "ReleaseFast" "ReleaseSafe" ]) "profile must be ReleaseFast or ReleaseSafe";
+        profile;
+      mkScalar = { symbols, profile ? "ReleaseFast" }:
+        mkModule { profile = validateProfile profile; selection = selectSymbols symbols; };
+      mkBatch = { symbols ? null, profile ? "ReleaseFast", simd ? true, cRounding ? false }:
+        mkModule { lang = true; inherit simd cRounding; profile = validateProfile profile; selection = if symbols == null then null else selectSymbols symbols; };
+    in { inherit version kernels mkModule mkScalar mkBatch; };
     make = pkgs: let
-      inherit (wasm pkgs) version kernels mkModule mkScalar;
+      inherit (wasm pkgs) version kernels mkModule mkScalar mkBatch;
       module = mkModule {};
       safe = mkModule { profile = "ReleaseSafe"; };
       broken = mkModule { broken = true; };
       language = mkModule { lang = true; };
       languageSafe = mkModule { lang = true; profile = "ReleaseSafe"; };
       languageSimd = mkModule { lang = true; simd = true; };
+      languageCRounding = mkBatch { cRounding = true; };
+      languageSelected = mkBatch {
+        cRounding = true;
+        symbols = [ "cr_hypot" "cr_atan2" "cr_sincos" "cr_sinf" "cr_sqrtf16" "cr_sincos_bf16" "cr_exp2l" "cr_atan2q" ];
+      };
       roundingGuardControl = mkModule { lang = true; simd = true; roundingGuards = true; };
       languageSimdGeneric = mkModule { lang = true; simd = true; packing = "generic"; };
       languageSimdScalar = mkModule { lang = true; simd = true; packing = "none"; };
@@ -152,7 +163,7 @@
         name = "core-math-wasm";
         runtimeInputs = [ pkgs.nodejs ];
         text = ''
-          exec node '${./cli/core-math-wasm.mjs}' '${languageSimd}' '${version}' "$@"
+          exec node '${./cli/core-math-wasm.mjs}' '${languageSimd}' '${languageCRounding}' '${version}' "$@"
         '';
       };
       batch = pkgs.runCommand "core-math-batch-fixture" { nativeBuildInputs = [ pkgs.wabt ]; } ''
@@ -360,7 +371,7 @@
             '${language}' '${languageSafe}' '${languageSimd}' '${cli}/bin/core-math-wasm' \
             '${nativeReference}/bin/core-math-native-reference' '${atan2Vectors}' '${unary64Vectors}' '${roundingGuardControl}' '${hypotVectors}' '${rawBinary64}' '${powVectors}' \
             '${oracle}/bin/product-error' '${atan2piVectors}' '${oracle}/bin/binary128-vectors' '${oracle}/bin/binary80-vectors' \
-            '${selectedPatrol}' '${selectedPrecision}' '${cRounding}' || exit "$?"
+            '${selectedPatrol}' '${selectedPrecision}' '${cRounding}' '${languageCRounding}' '${languageSelected}' || exit "$?"
         '';
       };
       checkCRounding = pkgs.writeShellApplication {
@@ -373,9 +384,10 @@
             '${nativeReference}/bin/core-math-native-reference' '${oracle}/bin/oracle' '${core-math}' full
         '';
       };
-    in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd languageSimdGeneric languageSimdScalar cli nativeReference upstreamBinary64 upstreamBinary32 upstreamBinary128 upstreamBinary80 cRounding checkCRounding; };
+    in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd languageSimdGeneric languageSimdScalar languageCRounding cli nativeReference upstreamBinary64 upstreamBinary32 upstreamBinary128 upstreamBinary80 cRounding checkCRounding; };
   in {
     lib.mkScalar = { system, ... }@args: (wasm (import nixpkgs { inherit system; })).mkScalar (builtins.removeAttrs args [ "system" ]);
+    lib.mkBatch = { system, ... }@args: (wasm (import nixpkgs { inherit system; })).mkBatch (builtins.removeAttrs args [ "system" ]);
     packages = each (pkgs: let p = make pkgs; in {
       default = p.module;
       safe = p.safe;
@@ -385,6 +397,7 @@
       batch = p.language;
       batch-safe = p.languageSafe;
       batch-simd = p.languageSimd;
+      batch-c-rounding = p.languageCRounding;
       batch-simd-generic = p.languageSimdGeneric;
       batch-simd-scalar-interpreter = p.languageSimdScalar;
       core-math-wasm = p.cli;

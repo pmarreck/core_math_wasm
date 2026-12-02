@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {availableParallelism} from 'node:os';
 
-const [fast,safe,broken,oracle,upstream,batch,lang,langSafe,langSimd,cli,nativeReference,atan2Vectors,unary64Vectors,roundingGuardControl,hypotVectors,rawBinary64,powVectors,productError,atan2piVectors,binary128Vectors,binary80Vectors,selectedPatrol,selectedPrecision,cRounding] = process.argv.slice(2);
+const [fast,safe,broken,oracle,upstream,batch,lang,langSafe,langSimd,cli,nativeReference,atan2Vectors,unary64Vectors,roundingGuardControl,hypotVectors,rawBinary64,powVectors,productError,atan2piVectors,binary128Vectors,binary80Vectors,selectedPatrol,selectedPrecision,cRounding,languageCRounding,languageSelected] = process.argv.slice(2);
 const start = process.hrtime.bigint();
 const kernels = JSON.parse(readFileSync(new URL('../kernels.json', import.meta.url)));
 const candidates = kernels.filter(k => k.precision === 'binary32' && (k.arity ?? 1) === 1 && (k.results ?? 1) === 1);
@@ -31,6 +31,7 @@ const checks = [
   ['binary80-kernels','binary80.mjs',['sample',upstream,binary80Vectors,nativeReference,fast,safe,broken,lang,langSafe,langSimd]],
   ['structure-and-wasmtime','structure.mjs',[fast]],
   ['source-selected-scalar','selected-package.mjs',[fast,selectedPatrol,selectedPrecision]],
+  ['batch-providers','batch-providers.mjs',[langSimd,languageCRounding,languageSelected,cRounding]],
   ['standalone-c-rounding','c-rounding.mjs',[cRounding,nativeReference,oracle,upstream,'sample']],
   ['c-rounding-binary32-kernels','c-rounding-kernels.mjs',[cRounding,nativeReference,oracle,upstream,'sample']],
   ['bounded-batch-fixture','batch.mjs',[`${fast}/lib/core-math.wasm`,batch]],

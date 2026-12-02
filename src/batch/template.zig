@@ -114,6 +114,7 @@ pub fn decode(program: *p.Program, bytes: []const u8) p.Status {
         };
     }
     if (offset != bytes.len or linker.depth != 0) return .invalid_template;
+    if (!@import("options").c_rounding and types.c_rounding != .nearest_even) return .unsupported_rounding;
     program.count = count;
     program.arity = arity;
     program.types = types;

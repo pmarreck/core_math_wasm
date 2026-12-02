@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
-const [root] = process.argv.slice(2);
+const [root, batchExports] = process.argv.slice(2);
 const share = join(root, 'share/core-math');
 const kernels = JSON.parse(readFileSync(join(share, 'kernels.json')));
 const inventory = JSON.parse(readFileSync(join(share, 'upstream-inventory.json')));
@@ -14,11 +14,13 @@ assert.deepEqual(symbols, symbols.toSorted());
 assert.deepEqual(provenance.selectedKernels, symbols);
 assert.deepEqual(inventory.filter(row => row.selected).map(row => row.symbol).sort(), symbols);
 assert.deepEqual(WebAssembly.Module.imports(wasm), []);
-const buffers = new Set();
+const buffers = new Set(provenance.batching ? JSON.parse(readFileSync(batchExports)) : []);
 if (provenance.cRounding) {
   buffers.add('cm_fesetround');
   buffers.add('cm_fegetround');
-  for (const symbol of symbols) buffers.add(`cm_${symbol.slice(3)}_bits`);
+  for (const {symbol, precision} of kernels) {
+    if (precision === 'binary32') buffers.add(`cm_${symbol.slice(3)}_bits`);
+  }
 }
 for (const {symbol, precision, results} of kernels) {
   if (precision === 'binary80') buffers.add('cm_binary80_buffer');

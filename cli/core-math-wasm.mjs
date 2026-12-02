@@ -11,6 +11,7 @@ The defaults are i64 for integers and f64 for decimals with a point or exponent.
 Start with u32 f32 stacktypes to select unsigned integers and binary32 floats.
 The b16, bf16, b80, and b128 stacks take positional floats as exact hexadecimal bit patterns.
 Start with nearest_even integer_rounding to round integer results to even on ties.
+Use --c-rounding with f32 stacktypes downward c_rounding to select downward float rounding.
 Use nan atan2_failure in the prelude to emit NaN if atan2 cannot certify rounding.
 The policy value accepts nan, NAN, and NaN.
 Define inline words with : name ... ; and add comments in parentheses.
@@ -24,6 +25,7 @@ Use - as PROGRAM to read the program from stdin.
   -V, --version             Show the release version
       --json                Write emitted values and matrix output as JSON
       --show-program        Print the program with CLI placeholders resolved and argument types to stderr
+      --c-rounding          Enable per-program C rounding modes for binary32
       --data FILE           Read a JSON array of f64 inputs, or - for stdin
       --seed N              Set the unsigned 64-bit PRNG seed (0 when omitted)
       --stream N            Set the unsigned 64-bit random stream (default 0)
@@ -35,7 +37,7 @@ Example: core-math-wasm '0 {0} repeat {1} add end .' 7 9
 
 class UsageError extends Error {}
 
-const switches = new Set(['--help', '--about', '--version', '--json', '--show-program']);
+const switches = new Set(['--help', '--about', '--version', '--json', '--show-program', '--c-rounding']);
 const namedValues = new Map([
   ['--data', 'a JSON file path or - for stdin'],
   ['--seed', 'an unsigned 64-bit integer'],
@@ -115,7 +117,7 @@ function stackTypes(source) {
   for (const [token] of source.matchAll(sourceTokens)) {
     if (token.startsWith('(')) continue;
     prefix.push(token);
-    if (prefix.length === 7) break;
+    if (prefix.length === 9) break;
   }
   const index = prefix.findIndex(token => token === 'stacktypes' || token === 'STACKTYPES' || token === 'Stacktypes');
   const types = index === -1 ? [] : prefix.slice(0,index);
@@ -196,12 +198,14 @@ const guestHints = {
   boolean:'expected a canonical Boolean (false is 0 and true is -1). Use 0<> to normalize an integer',
   expectation_failed:'expect found unequal integer values (actual expected -- actual)',
   unresolved_rounding:'atan2 could not certify rounding. Use nan atan2_failure to allow a NaN result',
+  unsupported_rounding:'pass --c-rounding to enable directed rounding on an f32 stack',
   shift_range:'a shift count must be from 0 to 63',
   exponent_range:'** expects a nonnegative i64 exponent',
 };
 
-async function main(product, version, argv) {
+async function main(regular, directed, version, argv) {
   const {options, positionals} = parseOptions(argv);
+  const product = options.has('--c-rounding') ? directed : regular;
   if (options.has('--help')) {
     process.stdout.write(help);
     return;
@@ -260,7 +264,7 @@ async function main(product, version, argv) {
 }
 
 try {
-  await main(process.argv[2], process.argv[3], process.argv.slice(4));
+  await main(process.argv[2], process.argv[3], process.argv[4], process.argv.slice(5));
 } catch (error) {
   const hint = guestHints[error.code];
   console.error(`core-math-wasm: ${error.message}${hint === undefined ? '' : `: ${hint}`}`);

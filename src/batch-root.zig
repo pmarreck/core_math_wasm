@@ -4,6 +4,9 @@ const template = @import("batch/template.zig");
 const vm = @import("batch/vm.zig");
 const packing = @import("batch/packing.zig");
 const wide_float = @import("batch/wide-float.zig");
+const options = @import("options");
+const directed = @import("wasm/directed-rounding.zig");
+const kernels = @import("batch/kernels.zig");
 
 comptime {
     _ = @import("atan2-fallback.zig");
@@ -84,6 +87,10 @@ fn freeSlot() ?usize {
 
 fn publish(index: usize) u32 {
     const slot = &slots[index];
+    if (options.selected_batch and !kernels.supports(&slot.program)) {
+        _ = setStatus(.unsupported_kernel);
+        return 0;
+    }
     if (comptime p.pack_expressions) {
         slot.program.has_pairings = false;
         if (slot.program.types.precision == .f64) packing.analyze(&slot.program);
@@ -150,6 +157,10 @@ export fn batch_run(data_len: u32, seed: u64, stream: u64, secure_seed_len: u32)
     defer std.crypto.secureZero(u8, &seed_bytes);
     if (data_len > data.len or (secure_seed_len != 0 and secure_seed_len != seed_bytes.len)) return setStatus(.input_limit);
     const slot = resolve(bound) orelse return setStatus(.not_bound);
+    const previous = if (options.c_rounding) directed.setDirection(slot.program.types.c_rounding) else {};
+    defer if (options.c_rounding) {
+        _ = directed.setDirection(previous);
+    };
     matrices.count = 0;
     const outcome = vm.evaluate(
         &slot.program,

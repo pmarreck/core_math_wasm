@@ -6,6 +6,50 @@ The baseline is useful when a host lacks SIMD support. A host can validate or
 compile the SIMD module first and load the baseline if the SIMD module is
 unsupported. `./build --batch-safe` provides a safety-checked baseline.
 
+## Choosing kernels and rounding
+
+One program can use any linked kernel supported by its stack precision. For
+example, a binary64 program can call `hypot`, `atan2`, and `sincos` in the same
+run. The numeric type and the word select the kernel. The caller chooses which
+Wasm module to load.
+
+The Nix flake's `lib.mkBatch` builds a program-capable module with an exact
+kernel selection. With `symbols` omitted, it includes the full inventory.
+The options `simd` and `cRounding` select standard Wasm SIMD and software C
+rounding for binary32. They default to `true` and `false`, respectively.
+
+```nix
+navigationMath = core-math-wasm.lib.mkBatch {
+  inherit system;
+  symbols = [ "cr_atan2" "cr_hypot" "cr_sincos" ];
+};
+```
+
+In a source-selected build, compilation and template installation report
+`unsupported_kernel` if a word needs a missing kernel, including in an
+untaken branch. The module also exports its selected scalar kernels for direct
+calls. Build with `lib.mkScalar` when the application only needs scalar calls.
+
+Use `./build --batch-c-rounding` for the full build with all four C rounding
+directions available to `f32` programs. The prelude accepts `nearest_even`,
+`downward`, `upward`, or `toward_zero` before `c_rounding`. The choice is stored
+in the compiled program and applies during each run. It governs binary32
+CORE-MATH calls, `fadd`, `fsub`, `fmul`, `fdiv`, `sqrt`, `to_float`, and the
+binary32 result conversion of `dot`. The binary64 matrix arithmetic and the
+encoding of literals and arguments use nearest-even. The `integer_rounding`
+prelude controls integer results independently.
+
+```sh
+./bin/linux-amd64/core-math-wasm --c-rounding \
+  'f32 stacktypes downward c_rounding {0} sin f.' 9.313225746154785e-10
+```
+
+The standard batch module accepts nearest-even `f32` programs and reports
+`unsupported_rounding` for a template or source program requiring a directed
+mode. A compiled template can move between batch modules that support its
+rounding mode and every kernel it calls. Each module validates the template
+before installing it. [Scalar C rounding and oracle coverage](scalar-contract.md#standalone-c-rounding-for-binary32).
+
 ## JavaScript use
 
 ```js
@@ -56,7 +100,7 @@ One pool owns one program template. The parent compiles the source once and
 publishes its bytecode in a private `SharedArrayBuffer`. Workers receive the
 same compiled `WebAssembly.Module` and bytecode buffer. Each validates and
 installs the instructions once into its private Wasm instance. The bytecode
-transport stays inside the running application and targets the same build.
+transport stays inside the running application and uses compatible batch builds.
 Workers keep their arguments, stacks, matrix scratch, and RNG state private.
 Node schedules blocks of independent jobs, and `await pool.run(jobs)` joins
 them in submission order. A single Wasm job runs on one worker.
@@ -626,4 +670,5 @@ Status numbers in order from zero are `ok`, `input_limit`, `syntax`,
 `arg_type`, `not_bound`, `underflow`, `overflow`, `divide_zero`,
 `conversion`, `loop_limit`, `work_limit`, `final_shape`, `matrix_bounds`,
 `missing_seed`, `invalid_template`, `result_limit`, `boolean`, `shift_range`,
-`exponent_range`, `expectation_failed`, and `unresolved_rounding`.
+`exponent_range`, `expectation_failed`, `unresolved_rounding`,
+`unsupported_rounding`, and `unsupported_kernel`.

@@ -27,6 +27,9 @@ pub fn build(b: *std.Build) void {
         .cpu_features_sub = std.Target.wasm.featureSet(if (simd) &.{.relaxed_simd} else &.{ .simd128, .relaxed_simd }),
     });
     const options = b.addOptions();
+    options.addOption(bool, "c_rounding", c_rounding);
+    options.addOption(bool, "batch", batch);
+    options.addOption(bool, "selected_batch", batch and selective);
     options.addOption(bool, "broken_fma", b.option(bool, "broken-fma", "Unfused test control") orelse false);
     const guard_control = b.option(bool, "rounding-guard-control", "Expose rounding guard outcomes in the test control") orelse false;
     options.addOption(bool, "uncertified_atan2", guard_control);
@@ -40,12 +43,11 @@ pub fn build(b: *std.Build) void {
     const selected = std.json.parseFromSlice([]Kernel, b.allocator, @embedFile("selected-kernels.json"), .{}) catch @panic("invalid selected-kernels.json");
     const linked = std.json.parseFromSlice([]Kernel, b.allocator, @embedFile("linked-kernels.json"), .{}) catch @panic("invalid linked-kernels.json");
     const scalar_support = if (batch) &.{} else scalarSupportExports(b, selected.value, selective);
-    const extras = if (batch)
+    const support = if (batch)
         (std.json.parseFromSlice([][]const u8, b.allocator, @embedFile("batch-exports.json"), .{}) catch @panic("invalid batch-exports.json")).value
-    else if (c_rounding)
-        directedExports(b, options, selected.value, scalar_support)
     else
         scalar_support;
+    const extras = if (c_rounding) directedExports(b, options, selected.value, support) else support;
     const names = b.allocator.alloc([]const u8, selected.value.len + extras.len) catch @panic("out of memory");
     for (selected.value, names[0..selected.value.len]) |kernel, *name| name.* = kernel.symbol;
     @memcpy(names[selected.value.len..], extras);
@@ -67,7 +69,7 @@ pub fn build(b: *std.Build) void {
         }
     }
     for (linked.value) |kernel| {
-        if (c_rounding) {
+        if (c_rounding and std.mem.eql(u8, kernel.precision, "binary32")) {
             root.addObjectFile(b.path(b.fmt("directed/{s}.ll", .{kernel.symbol})));
             continue;
         }
@@ -107,17 +109,22 @@ fn directedExports(b: *std.Build, options: *std.Build.Step.Options, kernels: []c
     const raw = b.allocator.alloc([]const u8, kernels.len) catch @panic("out of memory");
     const arity = b.allocator.alloc(u8, kernels.len) catch @panic("out of memory");
     const results = b.allocator.alloc(u8, kernels.len) catch @panic("out of memory");
-    for (kernels, raw, arity, results) |kernel, *name, *inputs, *outputs| {
-        if (!std.mem.eql(u8, kernel.precision, "binary32") or !std.mem.startsWith(u8, kernel.symbol, "cr_"))
-            @panic("C rounding requires named binary32 kernels");
-        name.* = b.fmt("cm_{s}_bits", .{kernel.symbol[3..]});
-        inputs.* = kernel.arity;
-        outputs.* = kernel.results;
+    const symbols = b.allocator.alloc([]const u8, kernels.len) catch @panic("out of memory");
+    var count: usize = 0;
+    for (kernels) |kernel| {
+        if (!std.mem.eql(u8, kernel.precision, "binary32")) continue;
+        if (!std.mem.startsWith(u8, kernel.symbol, "cr_")) @panic("C rounding requires named binary32 kernels");
+        symbols[count] = kernel.symbol;
+        raw[count] = b.fmt("cm_{s}_bits", .{kernel.symbol[3..]});
+        arity[count] = kernel.arity;
+        results[count] = kernel.results;
+        count += 1;
     }
-    options.addOption([]const []const u8, "raw_symbols", raw);
-    options.addOption([]const u8, "kernel_arity", arity);
-    options.addOption([]const u8, "kernel_results", results);
-    return std.mem.concat(b.allocator, []const u8, &.{ support, &.{ "cm_fesetround", "cm_fegetround" }, raw }) catch @panic("out of memory");
+    options.addOption([]const []const u8, "directed_symbols", symbols[0..count]);
+    options.addOption([]const []const u8, "raw_symbols", raw[0..count]);
+    options.addOption([]const u8, "kernel_arity", arity[0..count]);
+    options.addOption([]const u8, "kernel_results", results[0..count]);
+    return std.mem.concat(b.allocator, []const u8, &.{ support, &.{ "cm_fesetround", "cm_fegetround" }, raw[0..count] }) catch @panic("out of memory");
 }
 
 fn scalarSupportExports(b: *std.Build, kernels: []const Kernel, selective: bool) []const []const u8 {

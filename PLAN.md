@@ -5,10 +5,10 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## Batching runtime
 
+- [x] Reuse the bounded program ABI across kernel selections and the optional binary32 C rounding build, verify template portability, and measure the benefit of batching (context: docs/batch-runtime.md#choosing-kernels-and-rounding; done 2026-12-01 20:27 EST).
 
 ## CORE-MATH coverage in priority order
 
-- [x] Qualify the exact binary80 scalar representation and port reciprocal square root with full pinned corpus replay (context: docs/scalar-contract.md#binary80-reciprocal-square-root; done 2026-12-01 17:51 EST).
 - [x] Port binary80 Euclidean magnitude and cube root and replay the full pinned corpora (context: docs/scalar-contract.md#binary80-cube-root-and-magnitude; done 2026-12-01 18:02 EST).
 - [x] Port binary80 quadrant angle, correct the pinned rounding discrepancies, and replay the full corpus (context: docs/scalar-contract.md#binary80-quadrant-angle; done 2026-12-01 18:13 EST).
 - [x] Port binary80 natural exponential, measure the guarded binary128 acceleration, and replay the full corpus (context: docs/scalar-contract.md#binary80-natural-exponential; done 2026-12-01 18:26 EST).

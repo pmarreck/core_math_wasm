@@ -3,6 +3,7 @@ const text = @import("source.zig");
 const tokens = @import("tokens.zig");
 const short_float = @import("short-float.zig");
 const wide_float = @import("wide-float.zig");
+pub const CRounding = @import("../wasm/rounding-mode.zig").Direction;
 
 pub const Kind = enum(u8) { int = 1, float = 2, u32 = 3, f32 = 4, b16 = 5, bf16 = 6, b80 = 7, b128 = 8 };
 pub const Value = union(enum) { int: i64, float: f64, short: u16, wide: u64 };
@@ -39,7 +40,8 @@ pub const directive = "stacktypes";
 pub const Types = packed struct(u8) {
     unsigned_int: bool = false,
     precision: FloatPrecision = .f64,
-    reserved: u4 = 0,
+    c_rounding: CRounding = .nearest_even,
+    reserved: u2 = 0,
 
     pub fn intKind(self: Types) Kind {
         return if (self.unsigned_int) .u32 else .int;
@@ -75,7 +77,8 @@ pub const Types = packed struct(u8) {
     }
 
     pub fn valid(self: Types) bool {
-        return self.reserved == 0 and @backingInt(self.precision) <= @backingInt(FloatPrecision.b128);
+        return self.reserved == 0 and @backingInt(self.precision) <= @backingInt(FloatPrecision.b128) and
+            (self.precision == .f32 or self.c_rounding == .nearest_even);
     }
 };
 

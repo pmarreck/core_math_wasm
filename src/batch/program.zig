@@ -52,6 +52,8 @@ pub const Status = enum(u32) {
     exponent_range,
     expectation_failed,
     unresolved_rounding,
+    unsupported_rounding,
+    unsupported_kernel,
 };
 
 // These ordinals are used by template.zig. Bump its version if they change.
@@ -241,6 +243,11 @@ pub const Program = struct {
         var lexer: text.Lexer = .{ .input = source };
         const config = readConfiguration(&lexer) catch return .syntax;
         self.types = config.types;
+        if (config.c_rounding) |mode| {
+            if (self.types.precision != .f32) return .arg_type;
+            if (!@import("options").c_rounding and mode != .nearest_even) return .unsupported_rounding;
+            self.types.c_rounding = mode;
+        }
         for (schema, self.kinds[0..schema.len]) |kind, *dest| {
             dest.* = std.enums.fromInt(Kind, kind) orelse return .arg_type;
             if (!self.types.allows(dest.*)) return .arg_type;
@@ -257,6 +264,7 @@ pub const Program = struct {
 };
 
 const rounding_word = "integer_rounding";
+const c_rounding_word = "c_rounding";
 const atan2_failure_word = "atan2_failure";
 const Atan2Failure = enum { @"error", nan };
 
@@ -264,16 +272,21 @@ const Configuration = struct {
     types: StackTypes = .{},
     rounding: IntegerRounding = .toward_zero,
     atan2_failure: Atan2Failure = .@"error",
+    c_rounding: ?stacks.CRounding = null,
 };
 
 fn readConfiguration(lexer: *text.Lexer) error{Syntax}!Configuration {
     var types: ?StackTypes = null;
     var rounding: ?IntegerRounding = null;
     var atan2_failure: ?Atan2Failure = null;
-    for (0..3) |_| {
+    var c_rounding: ?stacks.CRounding = null;
+    for (0..4) |_| {
         if (try stacks.read(lexer)) |configured| {
             if (types != null) return error.Syntax;
             types = configured;
+        } else if (try readCRounding(lexer)) |mode| {
+            if (c_rounding != null) return error.Syntax;
+            c_rounding = mode;
         } else if (try readRounding(lexer)) |mode| {
             if (rounding != null) return error.Syntax;
             rounding = mode;
@@ -282,7 +295,17 @@ fn readConfiguration(lexer: *text.Lexer) error{Syntax}!Configuration {
             atan2_failure = mode;
         } else break;
     }
-    return .{ .types = types orelse .{}, .rounding = rounding orelse .toward_zero, .atan2_failure = atan2_failure orelse .@"error" };
+    return .{ .types = types orelse .{}, .rounding = rounding orelse .toward_zero, .atan2_failure = atan2_failure orelse .@"error", .c_rounding = c_rounding };
+}
+
+fn readCRounding(lexer: *text.Lexer) error{Syntax}!?stacks.CRounding {
+    var lookahead = lexer.*;
+    const first = try lookahead.next() orelse return null;
+    const mode = tokens.named(stacks.CRounding, first) orelse return null;
+    const next = try lookahead.next() orelse return null;
+    if (!tokens.matches(next, c_rounding_word)) return null;
+    lexer.* = lookahead;
+    return mode;
 }
 
 fn readAtan2Failure(lexer: *text.Lexer) error{Syntax}!?Atan2Failure {
@@ -354,7 +377,8 @@ const Compiler = struct {
         const name = (lexer.next() catch return .syntax) orelse return .syntax;
         if (wordFor(name, true) != null or flowWord(name, true) != null or booleanLiteral(name, true) != null or
             tokens.named(IntegerRounding, name) != null or
-            tokens.matches(name, rounding_word) or tokens.matches(name, atan2_failure_word) or stacks.reserved(name)) return .syntax;
+            tokens.matches(name, rounding_word) or tokens.matches(name, c_rounding_word) or
+            tokens.matches(name, atan2_failure_word) or stacks.reserved(name)) return .syntax;
         const definition = self.dictionary.find(self.input, name) orelse return .syntax;
         var body = text.Lexer.within(self.input, definition.body);
         lexer.cursor = @as(usize, definition.body.end) + 1;
@@ -528,10 +552,13 @@ inline fn wordFor(token: []const u8, comptime allow_aliases: bool) ?Word {
         '^' => .bxor,
         else => null,
     };
-    const aliases = std.StaticStringMap(Word).initComptime(.{
-        .{ "!=", .@"<>" }, .{ "&&", .@"and" }, .{ "||", .@"or" },
-        .{ "!!", .not },   .{ "0=", .not },    .{ "0!=", .@"0<>" },
-        .{ "^^", .xor },
-    });
+    const aliases = comptime blk: {
+        @setEvalBranchQuota(4000);
+        break :blk std.StaticStringMap(Word).initComptime(.{
+            .{ "!=", .@"<>" }, .{ "&&", .@"and" }, .{ "||", .@"or" },
+            .{ "!!", .not },   .{ "0=", .not },    .{ "0!=", .@"0<>" },
+            .{ "^^", .xor },
+        });
+    };
     return aliases.get(token);
 }

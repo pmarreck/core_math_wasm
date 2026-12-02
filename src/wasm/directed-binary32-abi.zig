@@ -8,13 +8,14 @@ const one: u32 = 0x3f80_0000;
 
 var pair_buffer: [2]u32 = undefined;
 
-export fn cm_sincos32_buffer() usize {
+fn cm_sincos32_buffer() callconv(.c) usize {
     return @intFromPtr(&pair_buffer);
 }
 
 comptime {
     @setEvalBranchQuota(100_000);
-    for (options.kernel_symbols, options.raw_symbols, options.kernel_arity, options.kernel_results) |symbol, raw, arity, results| {
+    if (!options.batch) @export(&cm_sincos32_buffer, .{ .name = "cm_sincos32_buffer" });
+    for (options.directed_symbols, options.raw_symbols, options.kernel_arity, options.kernel_results) |symbol, raw, arity, results| {
         const adapter = Adapter(symbol);
         if (results == 2) @export(&adapter.paired, .{ .name = raw }) else if (arity == 2)
             @export(&adapter.binary, .{ .name = raw })

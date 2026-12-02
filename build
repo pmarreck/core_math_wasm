@@ -7,6 +7,7 @@ case "${1:-}" in
   --batch) profile=Batch; output=batch ;;
   --batch-safe) profile=BatchSafe; output=batch-safe ;;
   --batch-simd) profile=BatchSIMD; output=batch-simd ;;
+  --batch-c-rounding) profile=BatchCRounding; output=batch-c-rounding ;;
   --cli)
     case "$(uname -s):$(uname -m)" in
       Linux:x86_64|Linux:amd64) ;;
@@ -15,7 +16,7 @@ case "${1:-}" in
     mkdir -p .nix-out/linux-amd64 || exit 1
     exec nix build .#core-math-wasm --out-link .nix-out/linux-amd64/release
     ;;
-  *) printf 'Usage: ./build [--safe|--batch|--batch-safe|--batch-simd|--cli]\n' >&2; exit 2 ;;
+  *) printf 'Usage: ./build [--safe|--batch|--batch-safe|--batch-simd|--batch-c-rounding|--cli]\n' >&2; exit 2 ;;
 esac
 mkdir -p .nix-out/wasm32-freestanding || exit 1
 exec nix build ".#$output" --out-link ".nix-out/wasm32-freestanding/$profile"

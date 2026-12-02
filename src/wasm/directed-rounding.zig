@@ -4,9 +4,15 @@ comptime {
     _ = @import("directed-binary32-abi.zig");
 }
 
-const Direction = enum(u32) { nearest_even, downward, upward, toward_zero };
+pub const Direction = @import("rounding-mode.zig").Direction;
 const Relation = enum { below, exact, above };
 var direction: Direction = .nearest_even;
+
+pub fn setDirection(value: Direction) Direction {
+    const previous = direction;
+    direction = value;
+    return previous;
+}
 
 export fn cm_fesetround(value: u32) u32 {
     if (value > @backingInt(Direction.toward_zero)) return 1;
@@ -122,25 +128,25 @@ fn squareRoot(comptime T: type, input: T) T {
     return direct(T, rounded, relationOf(@as(Wide(T), input), squared));
 }
 
-export fn cm_fadd_f32(a: f32, b: f32) f32 {
+pub export fn cm_fadd_f32(a: f32, b: f32) f32 {
     return add(f32, a, b);
 }
 export fn cm_fadd_f64(a: f64, b: f64) f64 {
     return add(f64, a, b);
 }
-export fn cm_fsub_f32(a: f32, b: f32) f32 {
+pub export fn cm_fsub_f32(a: f32, b: f32) f32 {
     return add(f32, a, -b);
 }
 export fn cm_fsub_f64(a: f64, b: f64) f64 {
     return add(f64, a, -b);
 }
-export fn cm_fmul_f32(a: f32, b: f32) f32 {
+pub export fn cm_fmul_f32(a: f32, b: f32) f32 {
     return multiply(f32, a, b);
 }
 export fn cm_fmul_f64(a: f64, b: f64) f64 {
     return multiply(f64, a, b);
 }
-export fn cm_fdiv_f32(a: f32, b: f32) f32 {
+pub export fn cm_fdiv_f32(a: f32, b: f32) f32 {
     return divide(f32, a, b);
 }
 export fn cm_fdiv_f64(a: f64, b: f64) f64 {
@@ -152,16 +158,22 @@ export fn cm_fma_f32(a: f32, b: f32, c: f32) f32 {
 export fn cm_fma_f64(a: f64, b: f64, c: f64) f64 {
     return fused(f64, a, b, c);
 }
-export fn cm_sqrt_f32(value: f32) f32 {
+pub export fn cm_sqrt_f32(value: f32) f32 {
     return squareRoot(f32, value);
 }
 export fn cm_sqrt_f64(value: f64) f64 {
     return squareRoot(f64, value);
 }
 
-export fn cm_fptrunc_f32_f64(value: f64) f32 {
+pub export fn cm_fptrunc_f32_f64(value: f64) f32 {
     if (direction == .nearest_even or !std.math.isFinite(value)) return @floatCast(value);
     return fromParts(f32, value, 0);
+}
+
+pub fn integerToSingle(value: i64) f32 {
+    const nearest: f32 = @floatFromInt(value);
+    if (direction == .nearest_even) return nearest;
+    return direct(f32, nearest, relationOf(@as(f128, @floatFromInt(value)), @as(f128, nearest)));
 }
 fn convertInteger(comptime T: type, value: anytype) T {
     if (direction == .nearest_even) return @floatFromInt(value);

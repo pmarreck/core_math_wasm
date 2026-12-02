@@ -194,6 +194,7 @@ from `/dev/urandom`. See [the RNG words and curves](docs/batch-runtime.md#seeded
 ./build --safe        # scalar, ReleaseSafe
 ./build --batch       # bounded runtime, baseline Wasm
 ./build --batch-simd  # bounded runtime, standard Wasm SIMD
+./build --batch-c-rounding # bounded runtime with C rounding for binary32
 ./test               # fresh numerical and runtime checks
 ./bm                 # raw JSON on stdout and a Markdown report under .evidence/
 ```
@@ -208,8 +209,20 @@ and angles scaled by π. The module
 also exports `cm_fma32` and `cm_fma64`. The batch runtime uses binary64 by
 default and selects matching binary32 kernels under `f32 stacktypes`.
 `compound` is a binary32 word for computing `(1 + x)^y` in one operation.
-The opt-in [C rounding module](docs/scalar-contract.md#standalone-c-rounding-for-binary32)
-offers all four C rounding directions for the 42 pinned binary32 kernels.
+One program can mix kernels at its stack precision and return several values.
+Use `lib.mkBatch` to ship only the kernels your programs and direct calls need.
+The optional C-rounding build lets each `f32` program choose one of four
+rounding directions for its arithmetic and CORE-MATH calls. Compiled
+templates can be reused across compatible builds and Node workers.
+[Choose a batch build and rounding mode](docs/batch-runtime.md#choosing-kernels-and-rounding).
+[Scalar C rounding and oracle coverage](docs/scalar-contract.md#standalone-c-rounding-for-binary32).
+
+```sh
+# The same program returns a heading and distance from an east/north offset.
+./bin/linux-amd64/core-math-wasm '{1} {0} atan2 f. {0} {1} hypot f.' 3.0 4.0
+# 0.9272952180016122
+# 5
+```
 
 Use `sinpi` and `cospi` for angles given as multiples of π.
 
