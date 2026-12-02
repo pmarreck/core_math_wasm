@@ -206,15 +206,23 @@ static uint32_t certify32(unary f, binary g, uint32_t x, uint32_t y) {
   for (mpfr_prec_t precision = 256; precision <= 4096; precision *= 2) {
     mpfr_set_prec(lo, precision);
     mpfr_set_prec(hi, precision);
-    if (g) {
-      g(lo, a, b, MPFR_RNDD);
-      g(hi, a, b, MPFR_RNDU);
-    } else {
-      f(lo, a, MPFR_RNDD);
-      f(hi, a, MPFR_RNDU);
-    }
-    const uint32_t l = bits32(mpfr_get_flt(lo, MPFR_RNDN));
-    const uint32_t h = bits32(mpfr_get_flt(hi, MPFR_RNDN));
+    const mpfr_flags_t exponent_flags = MPFR_FLAGS_OVERFLOW | MPFR_FLAGS_UNDERFLOW;
+    mpfr_clear_flags();
+    if (g) g(lo, a, b, MPFR_RNDD); else f(lo, a, MPFR_RNDD);
+    const mpfr_flags_t lower = mpfr_flags_test(exponent_flags);
+    mpfr_clear_flags();
+    if (g) g(hi, a, b, MPFR_RNDU); else f(hi, a, MPFR_RNDU);
+    const mpfr_flags_t limits = lower & mpfr_flags_test(exponent_flags);
+    /* When both bounds hit MPFR's exponent limits, the result is already
+       known to be far outside binary32's range. Use the finite nonzero bound
+       so final directed conversion can distinguish overflow from infinity
+       and a tiny nonzero result from exact zero. */
+    if (limits & MPFR_FLAGS_OVERFLOW)
+      return bits32(mpfr_get_flt(mpfr_inf_p(lo) ? hi : lo, scalar_rounding));
+    if (limits & MPFR_FLAGS_UNDERFLOW)
+      return bits32(mpfr_get_flt(mpfr_zero_p(lo) ? hi : lo, scalar_rounding));
+    const uint32_t l = bits32(mpfr_get_flt(lo, scalar_rounding));
+    const uint32_t h = bits32(mpfr_get_flt(hi, scalar_rounding));
     if (l == h || (nan32(l) && nan32(h))) return l;
   }
   fprintf(stderr, "MPFR binary32 interval undecided: %08x %08x\n", x, y);
@@ -374,6 +382,15 @@ static unary unary_function(const char *name) {
   return NULL;
 }
 
+static int set_rounding(const char *name) {
+  if (!strcmp(name, "nearest_even")) scalar_rounding = MPFR_RNDN;
+  else if (!strcmp(name, "downward")) scalar_rounding = MPFR_RNDD;
+  else if (!strcmp(name, "upward")) scalar_rounding = MPFR_RNDU;
+  else if (!strcmp(name, "toward_zero")) scalar_rounding = MPFR_RNDZ;
+  else return 2;
+  return 0;
+}
+
 int main(int argc, char **argv) {
   if (argc == 4 && !strcmp(argv[1], "--short-unary")) return short_unary_vectors(argv[2], unary_function(argv[3]));
   if (argc == 4 && !strcmp(argv[1], "--short-binary")) {
@@ -385,7 +402,10 @@ int main(int argc, char **argv) {
     if (operation == compound) mpfr_clear(c);
     return status;
   }
-  if (argc == 5 && !strcmp(argv[1], "--shaped32")) return shaped32(argv[2], argv[3], !strcmp(argv[4], "full"));
+  if ((argc == 5 || argc == 6) && !strcmp(argv[1], "--shaped32")) {
+    if (argc == 6 && set_rounding(argv[5])) return 2;
+    return shaped32(argv[2], argv[3], !strcmp(argv[4], "full"));
+  }
   if (argc == 3 && !strcmp(argv[1], "--atan2")) return binary64_vectors(mpfr_atan2, argv[2], 0);
   if (argc == 3 && !strcmp(argv[1], "--full-atan2")) return binary64_vectors(mpfr_atan2, argv[2], 1);
   if (argc == 3 && !strcmp(argv[1], "--atan2pi")) return binary64_vectors(mpfr_atan2pi, argv[2], 0);
@@ -401,11 +421,7 @@ int main(int argc, char **argv) {
   }
   const int scalar_only = argc > 2 && !strcmp(argv[1], "--round-scalar");
   if (scalar_only) {
-    if (!strcmp(argv[2], "nearest_even")) scalar_rounding = MPFR_RNDN;
-    else if (!strcmp(argv[2], "downward")) scalar_rounding = MPFR_RNDD;
-    else if (!strcmp(argv[2], "upward")) scalar_rounding = MPFR_RNDU;
-    else if (!strcmp(argv[2], "toward_zero")) scalar_rounding = MPFR_RNDZ;
-    else return 2;
+    if (set_rounding(argv[2])) return 2;
     argc -= 2;
     argv += 2;
   }

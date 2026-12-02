@@ -1,5 +1,9 @@
 const std = @import("std");
 
+comptime {
+    _ = @import("directed-binary32-abi.zig");
+}
+
 const Direction = enum(u32) { nearest_even, downward, upward, toward_zero };
 const Relation = enum { below, exact, above };
 var direction: Direction = .nearest_even;
@@ -110,6 +114,14 @@ fn fused(comptime T: type, a: T, b: T, c: T) T {
     return sum(T, @as(Wide(T), a) * @as(Wide(T), b), @floatCast(c));
 }
 
+fn squareRoot(comptime T: type, input: T) T {
+    @setFloatMode(.strict);
+    const rounded = @sqrt(input);
+    if (direction == .nearest_even or input <= 0 or !std.math.isFinite(input)) return rounded;
+    const squared = @as(Wide(T), rounded) * @as(Wide(T), rounded);
+    return direct(T, rounded, relationOf(@as(Wide(T), input), squared));
+}
+
 export fn cm_fadd_f32(a: f32, b: f32) f32 {
     return add(f32, a, b);
 }
@@ -131,50 +143,43 @@ export fn cm_fmul_f64(a: f64, b: f64) f64 {
 export fn cm_fdiv_f32(a: f32, b: f32) f32 {
     return divide(f32, a, b);
 }
+export fn cm_fdiv_f64(a: f64, b: f64) f64 {
+    return divide(f64, a, b);
+}
 export fn cm_fma_f32(a: f32, b: f32, c: f32) f32 {
     return fused(f32, a, b, c);
+}
+export fn cm_fma_f64(a: f64, b: f64, c: f64) f64 {
+    return fused(f64, a, b, c);
+}
+export fn cm_sqrt_f32(value: f32) f32 {
+    return squareRoot(f32, value);
+}
+export fn cm_sqrt_f64(value: f64) f64 {
+    return squareRoot(f64, value);
 }
 
 export fn cm_fptrunc_f32_f64(value: f64) f32 {
     if (direction == .nearest_even or !std.math.isFinite(value)) return @floatCast(value);
     return fromParts(f32, value, 0);
 }
-export fn cm_sitofp_f64_i64(value: i64) f64 {
+fn convertInteger(comptime T: type, value: anytype) T {
     if (direction == .nearest_even) return @floatFromInt(value);
-    return fromParts(f64, @floatFromInt(value), 0);
+    return fromParts(T, @floatFromInt(value), 0);
 }
 
+export fn cm_sitofp_f32_i32(value: i32) f32 {
+    return convertInteger(f32, value);
+}
 export fn cm_sitofp_f64_i32(value: i32) f64 {
     return @floatFromInt(value);
 }
-
-extern fn cr_sinf(f32) f32;
-extern fn cr_cosf(f32) f32;
-extern fn cr_expf(f32) f32;
-extern fn cr_logf(f32) f32;
-
-fn rawTrig(comptime kernel: anytype, bits: u32) u32 {
-    const magnitude = bits & 0x7fff_ffff;
-    if (magnitude > 0x7f80_0000) return bits | 0x0040_0000;
-    if (magnitude == 0x7f80_0000) return 0xffc0_0000; // Linux amd64 0/0 result.
-    return @bitCast(kernel(@bitCast(bits)));
+export fn cm_sitofp_f64_i64(value: i64) f64 {
+    return convertInteger(f64, value);
 }
-
-export fn cm_sinf_bits(bits: u32) u32 {
-    return rawTrig(cr_sinf, bits);
+export fn cm_uitofp_f32_i32(value: u32) f32 {
+    return convertInteger(f32, value);
 }
-export fn cm_cosf_bits(bits: u32) u32 {
-    return rawTrig(cr_cosf, bits);
-}
-
-export fn cm_expf_bits(bits: u32) u32 {
-    if (bits & 0x7fff_ffff > 0x7f80_0000) return bits | 0x0040_0000;
-    return @bitCast(cr_expf(@bitCast(bits)));
-}
-
-export fn cm_logf_bits(bits: u32) u32 {
-    const magnitude = bits & 0x7fff_ffff;
-    if (magnitude > 0x7f80_0000) return bits | 0x0040_0000;
-    if (bits >> 31 != 0 and magnitude != 0) return 0xffc0_0000;
-    return @bitCast(cr_logf(@bitCast(bits)));
+export fn cm_uitofp_f64_i64(value: u64) f64 {
+    return convertInteger(f64, value);
 }

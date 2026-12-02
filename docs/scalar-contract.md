@@ -425,13 +425,13 @@ through typed Wasm imports and inspects the result bits. It checks all
 8,388,606 signaling NaNs of both signs per kernel and requires a quiet NaN
 for each one. A deliberately unquieted identity export must fail that check.
 The numerical comparisons use the same bridge to preserve signed zero. The
-full finite binary32 domain, software-directed Wasm rounding, C exception
-flags and `errno` are separate qualification work.
+full finite binary32 domain, C exception flags, and `errno` are separate
+qualification work.
 
 ### Standalone C rounding for binary32
 
-The opt-in `c-rounding` module supports `cr_sinf`, `cr_cosf`, `cr_expf`,
-and `cr_logf`. It starts in nearest-even and changes the mode for that Wasm
+The opt-in `c-rounding` module supports all 42 pinned binary32 kernels.
+It starts in nearest-even and changes the mode for that Wasm
 instance with `cm_fesetround(mode)`. Valid calls return zero. An unsupported
 mode returns one and leaves the current mode in effect. `cm_fegetround()`
 returns the active mode.
@@ -445,9 +445,12 @@ returns the active mode.
 
 Build the module with `nix build .#c-rounding --out-link .nix-out/c-rounding`.
 Instantiate `.nix-out/c-rounding/lib/core-math.wasm` without imports.
-For exact encodings, use `cm_sinf_bits`, `cm_cosf_bits`, `cm_expf_bits`,
-or `cm_logf_bits` with an i32 operand and result. In JavaScript, use `>>> 0`
-to read an unsigned result encoding.
+For exact encodings, replace the `cr_` prefix with `cm_` and append `_bits`,
+as in `cr_sinf` → `cm_sinf_bits`. The raw functions take i32 encodings in
+the same operand order and return an i32 encoding. `cm_sincosf_bits` takes
+an i32 input and the two result addresses, sine first. `cm_sincos32_buffer`
+provides a pair of adjacent four-byte result cells. In JavaScript, use
+`>>> 0` to read an unsigned result encoding.
 
 ```js
 wasm.cm_fesetround(1);
@@ -457,15 +460,19 @@ console.log(sine.toString(16)); // 307fffff
 
 The module compiles the pinned C kernels with constrained floating-point
 operations. Software rounding applies to intermediates, FMA, and conversions.
-The raw-bit functions reproduce the pinned Linux amd64 result encodings for
-NaN inputs and domain errors. C exception flags, `errno`, and additional
-kernels remain separate qualification work. The default scalar module and
-the program runtime use their existing nearest-even contracts.
+It determines the side of the nearest representable value from exact
+residuals or widened integer significands and applies the selected direction.
+The raw-bit functions reproduce the pinned Linux amd64 NaN payload and domain
+encodings. C exception flags and `errno` are outside the result-bit contract.
+The default scalar module and the program runtime use nearest-even arithmetic.
 
-The packaged module matched 8,464,928 pinned native C outputs by raw bits
-and 75,936 directed MPFR results across the four rounding modes. The MPFR
-check compares NaNs by classification. Run `nix run .#check-c-rounding` to
-repeat the extended replay. The replay samples the binary32 input domain.
+The extended replay matched 23,187,224 pinned native C result encodings and
+3,497,752 directed MPFR results across all four modes. It includes the full
+pinned corpora for the shaped kernels, sampled unary cases, and generated
+raw-bit cases. The MPFR check compares NaNs by classification. Node on
+macOS Arm64 and emulated Linux Arm64 each replayed 11,300,480 native C result
+encodings with the same bits. Run `nix run .#check-c-rounding` to repeat the
+extended replay. The qualification covers these cases across the input domain.
 
 Warmed, single-thread Node medians for 8,192 binary32 sine inputs spanning
 `[-π, π]` and small angles. The two nearest-even paths agree by bits, and
@@ -473,8 +480,8 @@ both upward paths agree by bits. Times are in nanoseconds per call.
 
 | Host | Default nearest-even | Opt-in nearest-even | Binary128-intermediate prototype upward | Packaged upward |
 | --- | ---: | ---: | ---: | ---: |
-| Linux x86-64 | 22.0 | 71.8 | 2,037.7 | 357.1 |
-| Apple M4 Max | 9.0 | 35.2 | 1,140.6 | 162.8 |
+| Linux x86-64 | 22.5 | 70.7 | 1,916.1 | 347.1 |
+| Apple M4 Max | 9.0 | 35.6 | 1,147.7 | 159.3 |
 
 ### Ball arithmetic design
 

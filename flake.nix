@@ -57,6 +57,7 @@
             ${pkgs.lib.concatMapStringsSep "\n" (k: ''
               zig cc -target wasm32-freestanding -O2 -g0 -ffp-model=strict \
                 -frounding-math -ffp-contract=off -Xclang -fexperimental-strict-floating-point \
+                -DCORE_MATH_WASM_DYNAMIC_ROUNDING -Isrc/wasm/nearest-env \
                 -S -emit-llvm 'upstream/${k.source}' -o 'directed/${k.symbol}.input.ll'
               node src/wasm/lower-rounding.mjs 'directed/${k.symbol}.input.ll' 'directed/${k.symbol}.ll'
             '') linked}
@@ -145,7 +146,7 @@
       };
       cRounding = mkModule {
         cRounding = true;
-        selection = [ "cr_cosf" "cr_expf" "cr_logf" "cr_sinf" ];
+        selection = pkgs.lib.sort builtins.lessThan (map (k: k.symbol) (builtins.filter (k: k.precision == "binary32") kernels));
       };
       cli = pkgs.writeShellApplication {
         name = "core-math-wasm";
@@ -366,7 +367,9 @@
         name = "check-c-rounding";
         runtimeInputs = [ pkgs.nodejs ];
         text = ''
-          exec node '${self}/tests/c-rounding.mjs' '${cRounding}' \
+          node '${self}/tests/c-rounding.mjs' '${cRounding}' \
+            '${nativeReference}/bin/core-math-native-reference' '${oracle}/bin/oracle' '${core-math}' full
+          exec node '${self}/tests/c-rounding-kernels.mjs' '${cRounding}' \
             '${nativeReference}/bin/core-math-native-reference' '${oracle}/bin/oracle' '${core-math}' full
         '';
       };

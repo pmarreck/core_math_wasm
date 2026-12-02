@@ -11,11 +11,17 @@
 #define FE_DIVBYZERO 4
 #define FE_INEXACT 8
 #define FE_UNDERFLOW 16
-#define FE_ALL_EXCEPT 31
+#define FE_OVERFLOW 32
+#define FE_ALL_EXCEPT 63
 
 typedef unsigned fexcept_t;
 
+#ifdef CORE_MATH_WASM_DYNAMIC_ROUNDING
+extern unsigned cm_fegetround(void);
+static inline int fegetround(void) { return (int)cm_fegetround(); }
+#else
 static inline int fegetround(void) { return FE_TONEAREST; }
+#endif
 
 static inline int fegetexceptflag(fexcept_t *flag, int exceptions) {
   (void) exceptions;
