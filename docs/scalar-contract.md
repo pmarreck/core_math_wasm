@@ -476,12 +476,13 @@ extended replay. The qualification covers these cases across the input domain.
 
 Warmed, single-thread Node medians for 8,192 binary32 sine inputs spanning
 `[-π, π]` and small angles. The two nearest-even paths agree by bits, and
-both upward paths agree by bits. Times are in nanoseconds per call.
+both upward paths agree by bits. All artifacts use ReleaseFast. Times are
+in nanoseconds per call.
 
 | Host | Default nearest-even | Opt-in nearest-even | Binary128-intermediate prototype upward | Packaged upward |
 | --- | ---: | ---: | ---: | ---: |
-| Linux x86-64 | 22.5 | 70.7 | 1,916.1 | 347.1 |
-| Apple M4 Max | 9.0 | 35.6 | 1,147.7 | 159.3 |
+| Linux x86-64 | 24.1 | 73.6 | 1,753.0 | 349.0 |
+| Apple M4 Max | 8.9 | 35.3 | 950.0 | 160.0 |
 
 ### Ball arithmetic design
 
