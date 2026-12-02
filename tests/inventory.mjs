@@ -2,11 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 
-const [upstream, selectedFile, destination] = process.argv.slice(2);
+const [upstream, selectedFile, destination, manifestFile = selectedFile] = process.argv.slice(2);
 const selected = JSON.parse(fs.readFileSync(selectedFile));
+const manifest = JSON.parse(fs.readFileSync(manifestFile));
 assert.equal(new Set(selected.map(k=>k.symbol)).size, selected.length);
 function kernelTables(symbol, type, names) {
-  const {source} = selected.find(kernel => kernel.symbol === symbol);
+  const {source} = manifest.find(kernel => kernel.symbol === symbol);
   const code = fs.readFileSync(path.join(upstream,source),'utf8');
   return names.map(name => {
     const table = code.match(new RegExp(`^static const ${type} ${name}\\[\\] = \\{([\\s\\S]*?)^\\};`,'m'));

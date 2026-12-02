@@ -200,6 +200,8 @@ from `/dev/urandom`. See [the RNG words and curves](docs/batch-runtime.md#seeded
 
 The import-free scalar module uses pinned upstream C sources and Zig 0.17.1.
 It covers all 193 kernels at the pinned CORE-MATH revision.
+[Build a source-selected scalar module](docs/scalar-contract.md#selective-scalar-packaging)
+to ship only the kernels your application calls.
 It exports all 42 binary32 and all 41 binary64 kernels in the pinned
 CORE-MATH revision, including paired sine and cosine, the gamma family,
 and angles scaled by π. The module
@@ -245,7 +247,7 @@ and power. This program computes 120 periods of growth at 3.125% and emits
 the exact binary80 result encoding.
 
 ```sh
-./bin/linux-amd64/core-math-wasm 'b80 stacktypes {} {} pow f.' 1.03125 120.0
+./bin/linux-amd64/core-math-wasm 'b80 stacktypes 1.03125 120.0 pow f.'
 # 0x4004a098a34fdbd590ed
 ```
 

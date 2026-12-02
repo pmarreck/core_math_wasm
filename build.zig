@@ -1,9 +1,23 @@
 const std = @import("std");
 const Packing = enum { none, generic, short };
+const Kernel = struct {
+    symbol: []const u8,
+    source: []const u8,
+    mpfr: []const u8,
+    precision: []const u8,
+    headers: []const []const u8 = &.{},
+    wasmPatch: ?[]const u8 = null,
+    wasmDependencies: []const []const u8 = &.{},
+    zigPort: bool = false,
+    nearestFenv: bool = false,
+    arity: u8 = 1,
+    results: u8 = 1,
+};
 
 pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
     const batch = b.option(bool, "batch", "Build the batching module") orelse false;
+    const selective = b.option(bool, "selected-scalar", "Build only the specified scalar exports") orelse false;
     const simd = b.option(bool, "simd", "Use standard Wasm SIMD") orelse false;
     const target = b.resolveTargetQuery(.{
         .cpu_arch = .wasm32,
@@ -22,25 +36,17 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .strip = true,
     });
-    root.addOptions("options", options);
-    const Kernel = struct {
-        symbol: []const u8,
-        source: []const u8,
-        mpfr: []const u8,
-        precision: []const u8,
-        headers: []const []const u8 = &.{},
-        wasmPatch: ?[]const u8 = null,
-        zigPort: bool = false,
-        nearestFenv: bool = false,
-        arity: u8 = 1,
-        results: u8 = 1,
-    };
-    const parsed = std.json.parseFromSlice([]Kernel, b.allocator, @embedFile("kernels.json"), .{}) catch @panic("invalid kernels.json");
+    const selected = std.json.parseFromSlice([]Kernel, b.allocator, @embedFile("selected-kernels.json"), .{}) catch @panic("invalid selected-kernels.json");
+    const linked = std.json.parseFromSlice([]Kernel, b.allocator, @embedFile("linked-kernels.json"), .{}) catch @panic("invalid linked-kernels.json");
     const extras = if (batch)
         (std.json.parseFromSlice([][]const u8, b.allocator, @embedFile("batch-exports.json"), .{}) catch @panic("invalid batch-exports.json")).value
-    else
-        &[_][]const u8{ "cm_fma32", "cm_fma64", "cm_sincos64_buffer", "cm_sincos32_buffer", "cm_sincos16_buffer", "cm_binary128_buffer", "cm_binary80_buffer" };
-    const names = b.allocator.alloc([]const u8, parsed.value.len + extras.len) catch @panic("out of memory");
+    else scalarSupportExports(b, selected.value, selective);
+    const names = b.allocator.alloc([]const u8, selected.value.len + extras.len) catch @panic("out of memory");
+    for (selected.value, names[0..selected.value.len]) |kernel, *name| name.* = kernel.symbol;
+    @memcpy(names[selected.value.len..], extras);
+    options.addOption([]const []const u8, "kernel_symbols", names[0..selected.value.len]);
+    options.addOption([]const []const u8, "support_symbols", extras);
+    root.addOptions("options", options);
     const c_flags = [_][]const u8{ "-std=c11", "-O2", "-fno-fast-math", "-ffp-contract=off", "-ffunction-sections", "-fdata-sections" };
     const nearest_flags = c_flags ++ [_][]const u8{"-Isrc/wasm/nearest-env"};
     const pow_guard_flags = nearest_flags ++ [_][]const u8{"-DCORE_MATH_WASM_TEST_POW_GUARD"};
@@ -49,9 +55,13 @@ pub fn build(b: *std.Build) void {
         "-Xclang", "-fnative-half-type", "-Xclang", "-fnative-half-arguments-and-returns",
     };
     const half_wrapper_flags = c_flags ++ half_abi_flags;
-    root.addCSourceFile(.{ .file = b.path("src/wasm/binary16-abi.c"), .flags = &half_wrapper_flags });
-    for (parsed.value, 0..) |kernel, i| {
-        names[i] = kernel.symbol;
+    for (linked.value) |kernel| {
+        if (std.mem.eql(u8, kernel.precision, "binary16")) {
+            root.addCSourceFile(.{ .file = b.path("src/wasm/binary16-abi.c"), .flags = &half_wrapper_flags });
+            break;
+        }
+    }
+    for (linked.value) |kernel| {
         if (kernel.zigPort) continue;
         const flags: []const []const u8 = if (guard_control and std.mem.eql(u8, kernel.symbol, "cr_pow"))
             &pow_guard_flags
@@ -73,7 +83,6 @@ pub fn build(b: *std.Build) void {
             .flags = effective_flags,
         });
     }
-    @memcpy(names[parsed.value.len..], extras);
     root.export_symbol_names = names;
     const lib = b.addExecutable(.{ .name = "core-math", .root_module = root });
     lib.entry = .disabled;
@@ -83,4 +92,25 @@ pub fn build(b: *std.Build) void {
     lib.max_memory = lib.initial_memory;
     b.installArtifact(lib);
     b.getInstallStep().dependOn(&b.addInstallFile(lib.getEmittedLlvmIr(), "share/core-math/root.ll").step);
+}
+
+fn scalarSupportExports(b: *std.Build, kernels: []const Kernel, selective: bool) []const []const u8 {
+    const buffers = .{
+        .{ "cr_sincos", "", "cm_sincos64_buffer" },
+        .{ "cr_sincosf", "", "cm_sincos32_buffer" },
+        .{ "cr_sincosf16", "cr_sincos_bf16", "cm_sincos16_buffer" },
+        .{ "binary128", "", "cm_binary128_buffer" },
+        .{ "binary80", "", "cm_binary80_buffer" },
+    };
+    var names: std.ArrayList([]const u8) = .empty;
+    if (!selective) names.appendSlice(b.allocator, &.{ "cm_fma32", "cm_fma64" }) catch @panic("out of memory");
+    inline for (buffers) |entry| {
+        for (kernels) |kernel| {
+            if (!std.mem.eql(u8, kernel.symbol, entry[0]) and !std.mem.eql(u8, kernel.symbol, entry[1]) and
+                !std.mem.eql(u8, kernel.precision, entry[0])) continue;
+            names.append(b.allocator, entry[2]) catch @panic("out of memory");
+            break;
+        }
+    }
+    return names.items;
 }

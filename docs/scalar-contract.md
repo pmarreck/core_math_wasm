@@ -890,13 +890,44 @@ significand with BigInt and rounds the result to nearest-even.
 
 ### Selective scalar packaging
 
-The default package links the complete verified scalar surface. A
-source-selected Nix package is planned for callers that need a small,
-fixed subset. Its package metadata will record the exact selected
-symbols alongside the normal build provenance and export validation.
-Quiet Depths linked its 11 kernels in a prototype and measured 47,096
-bytes gzip, compared with 586,678 bytes for the full package on the same
-pin.
+The `lib.mkScalar` flake function builds an import-free scalar module for an
+exact list of CORE-MATH symbols. Pin the flake as `core-math-wasm` in your
+consumer's lock file and use the function in its package outputs.
+
+```nix
+navigationMath = core-math-wasm.lib.mkScalar {
+  inherit system;
+  symbols = [ "cr_atan2" "cr_hypot" "cr_sin" "cr_cos" ];
+};
+```
+
+`symbols` accepts a nonempty list in any order. Unknown or repeated symbols
+are evaluation errors. `profile` defaults to `"ReleaseFast"` and also accepts
+`"ReleaseSafe"`. The resulting package puts the module in `lib/core-math.wasm`.
+It validates the exact function exports, linear memory, and the result-buffer
+helpers needed by the selected kernels. Private link dependencies and their
+license notices are included automatically. `share/core-math/provenance.json`
+records the public selection, complete link closure, upstream pin, and toolchain.
+
+For Quiet Depths, select `cr_acos`, `cr_asin`, `cr_atan`, `cr_atan2`, `cr_cbrt`,
+`cr_cos`, `cr_exp`, `cr_expm1`, `cr_hypot`, `cr_sin`, and `cr_tanh`. The selected
+package agreed with the full package on 2,200,585 edge, representative, and
+raw-bit comparisons. The two providers exported the same function signatures
+for those kernels.
+
+| Artifact | Raw bytes | Gzip bytes on Linux |
+| --- | ---: | ---: |
+| Full scalar | 1,684,956 | 745,050 |
+| Selected 11 kernels | 101,899 | 46,507 |
+
+Node medians for a bearing calculation using `hypot`, `atan2`, `sin`, and
+`cos`. Startup includes uncached compilation, instantiation, and the first
+calculation. Warm timings use 8,192 operand pairs and identical results.
+
+| Host | Full startup | Selected startup | Full warm | Selected warm |
+| --- | ---: | ---: | ---: | ---: |
+| Linux x86-64 | 5.75 ms | 0.87 ms | 325.9 ns | 319.1 ns |
+| Apple M4 Max | 1.16 ms | 0.22 ms | 142.4 ns | 142.3 ns |
 
 ### Port order
 

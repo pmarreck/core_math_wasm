@@ -12,15 +12,23 @@
   outputs = { self, nixpkgs, core-math, profiling }: let
     systems = [ "x86_64-linux" ];
     each = f: nixpkgs.lib.genAttrs systems (system: f (import nixpkgs { inherit system; }));
-    make = pkgs: let
+    wasm = pkgs: let
       version = "0.1.0";
       kernels = builtins.fromJSON (builtins.readFile ./kernels.json);
-      mkModule = { profile ? "ReleaseFast", broken ? false, lang ? false, simd ? false, packing ? "short", roundingGuards ? false }: pkgs.stdenvNoCC.mkDerivation {
-        pname = "core-math-wasm${if broken then "-unfused-control" else if simd then "-batch-simd" else if lang then "-batch" else ""}${pkgs.lib.optionalString (simd && packing != "short") "-packing-${packing}"}${pkgs.lib.optionalString roundingGuards "-rounding-guard-control"}";
+      bySymbol = builtins.listToAttrs (map (k: { name = k.symbol; value = k; }) kernels);
+      linkClosure = symbols: map (entry: bySymbol.${entry.key}) (builtins.genericClosure {
+        startSet = map (key: { inherit key; }) symbols;
+        operator = entry: map (key: { inherit key; }) (bySymbol.${entry.key}.wasmDependencies or []);
+      });
+      mkModule = { profile ? "ReleaseFast", broken ? false, lang ? false, simd ? false, packing ? "short", roundingGuards ? false, selection ? null }: let
+        selected = if selection == null then kernels else map (symbol: bySymbol.${symbol}) selection;
+        linked = if selection == null then kernels else linkClosure selection;
+      in pkgs.stdenvNoCC.mkDerivation {
+        pname = "core-math-wasm${if selection != null then "-selected" else if broken then "-unfused-control" else if simd then "-batch-simd" else if lang then "-batch" else ""}${pkgs.lib.optionalString (simd && packing != "short") "-packing-${packing}"}${pkgs.lib.optionalString roundingGuards "-rounding-guard-control"}";
         inherit version;
         src = pkgs.lib.fileset.toSource {
           root = ./.;
-          fileset = pkgs.lib.fileset.unions ([ ./LICENSE ./build.zig ./build.zig.zon ./kernels.json ./batch-exports.json ./tests/inventory.mjs ./src/wasm ./src/atan2-fallback.zig ./src/sincos.zig ]
+          fileset = pkgs.lib.fileset.unions ([ ./LICENSE ./build.zig ./build.zig.zon ./kernels.json ./batch-exports.json ./tests/inventory.mjs ./tests/selected-exports.mjs ./src/wasm ./src/atan2-fallback.zig ./src/sincos.zig ]
             ++ (if lang then [ ./src/batch-root.zig ./src/batch ./host ] else [ ./src/root.zig ./src/batch/short-float.zig ./src/batch/bfloat.zig ]));
         };
         nativeBuildInputs = [ pkgs.zig_0_17 pkgs.nodejs pkgs.wabt ];
@@ -31,17 +39,24 @@
           export ZIG_GLOBAL_CACHE_DIR="$TMPDIR/zig-global"
           export ZIG_LOCAL_CACHE_DIR="$TMPDIR/zig-local"
           mkdir upstream
+          cat > selected-kernels.json <<'EOF'
+          ${builtins.toJSON selected}
+          EOF
+          cat > linked-kernels.json <<'EOF'
+          ${builtins.toJSON linked}
+          EOF
           ${nixpkgs.lib.concatMapStringsSep "\n" (k: let copySource = file: ''
             mkdir -p "upstream/$(dirname '${file}')"
             cp '${core-math}/${file}' 'upstream/${file}'
           ''; in nixpkgs.lib.concatMapStringsSep "\n" copySource ([ k.source ] ++ (k.headers or []))
             + nixpkgs.lib.optionalString (k ? wasmPatch) ''
             patch --batch --fuzz=0 -p1 < '${k.wasmPatch}'
-          '') kernels}
+          '') linked}
           zig_jobs=()
           if [ "''${NIX_BUILD_CORES:-0}" -gt 0 ]; then zig_jobs=(-j"$NIX_BUILD_CORES"); fi
           zig build "''${zig_jobs[@]}" -Doptimize=${profile} -Dbroken-fma=${if broken then "true" else "false"} \
             -Dbatch=${if lang then "true" else "false"} -Dsimd=${if simd then "true" else "false"} \
+            ${pkgs.lib.optionalString (selection != null) "-Dselected-scalar=true"} \
             ${pkgs.lib.optionalString roundingGuards "-Drounding-guard-control=true"} \
             -Dpacking=${packing} --prefix "$out"
           runHook postBuild
@@ -51,7 +66,7 @@
           mkdir -p "$out/lib" "$out/share/core-math/licenses"
           mv "$out/bin/core-math.wasm" "$out/lib/core-math.wasm"
           rmdir "$out/bin"
-          cp kernels.json "$out/share/core-math/"
+          cp selected-kernels.json "$out/share/core-math/kernels.json"
           cp LICENSE "$out/share/core-math/licenses/core-math-wasm.txt"
           ${pkgs.lib.optionalString lang ''cp host/*.mjs host/*.d.mts "$out/share/core-math/"''}
           cp '${core-math}/LICENSE' "$out/share/core-math/licenses/CORE-MATH.txt"
@@ -63,10 +78,10 @@
             ${nixpkgs.lib.optionalString (k ? wasmPatch) ''
               cp '${k.wasmPatch}' "$out/share/core-math/licenses/${k.symbol}-wasm.patch"
             ''}
-          '') kernels}
+          '') linked}
           cp '${pkgs.zig_0_17.src}/LICENSE' "$out/share/core-math/licenses/Zig.txt"
           cp '${pkgs.zig_0_17}/lib/zig/libc/musl/COPYRIGHT' "$out/share/core-math/licenses/musl.txt"
-          node tests/inventory.mjs '${core-math}' kernels.json "$out/share/core-math/upstream-inventory.json"
+          node tests/inventory.mjs '${core-math}' selected-kernels.json "$out/share/core-math/upstream-inventory.json" kernels.json
           wasm-validate "$out/lib/core-math.wasm"
           wasm2wat "$out/lib/core-math.wasm" > "$out/share/core-math/module.wat"
           cat > "$out/share/core-math/provenance.json" <<'EOF'
@@ -79,14 +94,29 @@
             simd128 = simd;
             expressionPacking = if simd && lang then packing else "none";
             target = "wasm32-freestanding";
+            selectedKernels = if selection == null then null else selection;
+            linkedKernels = if selection == null then null else map (k: k.symbol) linked;
             revision = if self ? rev && self ? revCount then "r${toString self.revCount}-${builtins.substring 0 6 self.rev}" else "unavailable";
             commit = self.rev or null;
             dirty = !(self ? rev);
           }}
           EOF
+          ${pkgs.lib.optionalString (selection != null) ''node tests/selected-exports.mjs "$out"''}
           runHook postInstall
         '';
       };
+      mkScalar = { symbols, profile ? "ReleaseFast" }: let
+        selection = pkgs.lib.sort builtins.lessThan symbols;
+        unknown = builtins.filter (symbol: !(builtins.hasAttr symbol bySymbol)) selection;
+      in
+        assert pkgs.lib.assertMsg (builtins.isList symbols && symbols != [] && pkgs.lib.all builtins.isString symbols) "mkScalar requires a nonempty list of kernel symbols";
+        assert pkgs.lib.assertMsg (pkgs.lib.unique selection == selection) "mkScalar requires unique kernel symbols";
+        assert pkgs.lib.assertMsg (unknown == []) "mkScalar unknown kernels: ${pkgs.lib.concatStringsSep ", " unknown}";
+        assert pkgs.lib.assertMsg (builtins.elem profile [ "ReleaseFast" "ReleaseSafe" ]) "mkScalar profile must be ReleaseFast or ReleaseSafe";
+        mkModule { inherit profile selection; };
+    in { inherit version kernels mkModule mkScalar; };
+    make = pkgs: let
+      inherit (wasm pkgs) version kernels mkModule mkScalar;
       module = mkModule {};
       safe = mkModule { profile = "ReleaseSafe"; };
       broken = mkModule { broken = true; };
@@ -96,6 +126,12 @@
       roundingGuardControl = mkModule { lang = true; simd = true; roundingGuards = true; };
       languageSimdGeneric = mkModule { lang = true; simd = true; packing = "generic"; };
       languageSimdScalar = mkModule { lang = true; simd = true; packing = "none"; };
+      selectedPatrol = mkScalar {
+        symbols = [ "cr_sin" "cr_cos" "cr_atan2" "cr_hypot" "cr_exp" "cr_tanh" "cr_expm1" "cr_cbrt" "cr_atan" "cr_asin" "cr_acos" ];
+      };
+      selectedPrecision = mkScalar {
+        symbols = [ "cr_tanf16" "cr_cos_bf16" "cr_tan_bf16" "cr_sincos_bf16" "cr_expl" "cr_exp2l" "cr_log2l" "cr_atan2l" "cr_sincos" ];
+      };
       cli = pkgs.writeShellApplication {
         name = "core-math-wasm";
         runtimeInputs = [ pkgs.nodejs ];
@@ -307,11 +343,13 @@
           node '${self}/tests/run.mjs' '${module}' '${safe}' '${broken}' '${oracle}/bin/oracle' '${core-math}' '${batch}/batch.wasm' \
             '${language}' '${languageSafe}' '${languageSimd}' '${cli}/bin/core-math-wasm' \
             '${nativeReference}/bin/core-math-native-reference' '${atan2Vectors}' '${unary64Vectors}' '${roundingGuardControl}' '${hypotVectors}' '${rawBinary64}' '${powVectors}' \
-            '${oracle}/bin/product-error' '${atan2piVectors}' '${oracle}/bin/binary128-vectors' '${oracle}/bin/binary80-vectors' || exit "$?"
+            '${oracle}/bin/product-error' '${atan2piVectors}' '${oracle}/bin/binary128-vectors' '${oracle}/bin/binary80-vectors' \
+            '${selectedPatrol}' '${selectedPrecision}' || exit "$?"
         '';
       };
     in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd languageSimdGeneric languageSimdScalar cli nativeReference upstreamBinary64 upstreamBinary32 upstreamBinary128 upstreamBinary80; };
   in {
+    lib.mkScalar = { system, ... }@args: (wasm (import nixpkgs { inherit system; })).mkScalar (builtins.removeAttrs args [ "system" ]);
     packages = each (pkgs: let p = make pkgs; in {
       default = p.module;
       safe = p.safe;
