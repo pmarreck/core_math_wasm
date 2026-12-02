@@ -5,6 +5,7 @@ const text = @import("source.zig");
 const flow = @import("flow.zig");
 const stacks = @import("stack-types.zig");
 const literals = @import("literals.zig");
+const qualified = @import("qualified.zig");
 
 pub const packing = @import("options").packing;
 pub const pack_expressions = packing != .none and builtin.cpu.arch == .wasm32 and
@@ -54,6 +55,7 @@ pub const Status = enum(u32) {
     unresolved_rounding,
     unsupported_rounding,
     unsupported_kernel,
+    type_conflict,
 };
 
 // These ordinals are used by template.zig. Bump its version if they change.
@@ -237,23 +239,41 @@ pub const Program = struct {
     has_pairings: bool = false,
     types: StackTypes = .{},
 
-    pub fn compile(self: *Program, source: []const u8, schema: []const u8) Status {
+    pub fn compile(self: *Program, source: []const u8, schema: []const u8, info: *qualified.Info) Status {
         self.count = 0;
         self.arity = @intCast(schema.len);
         var lexer: text.Lexer = .{ .input = source };
         const config = readConfiguration(&lexer) catch return .syntax;
-        self.types = config.types;
+        const body = source[lexer.cursor..];
+        self.types = config.selection.types;
+        const selection = if (std.mem.indexOf(u8, body, "cr_") != null)
+            qualified.select(lexer, if (config.selection.explicit_float) self.types.precision else null, info) catch |err| return switch (err) {
+                error.Syntax => .syntax,
+                error.TypeConflict => .type_conflict,
+            }
+        else
+            qualified.Selection{};
+        if (selection.precision) |inferred| self.types.precision = inferred;
         if (config.c_rounding) |mode| {
             if (self.types.precision != .f32) return .arg_type;
             if (!@import("options").c_rounding and mode != .nearest_even) return .unsupported_rounding;
             self.types.c_rounding = mode;
         }
         for (schema, self.kinds[0..schema.len]) |kind, *dest| {
-            dest.* = std.enums.fromInt(Kind, kind) orelse return .arg_type;
+            dest.* = switch (kind) {
+                254 => self.types.intKind(),
+                255 => self.types.floatKind(),
+                else => std.enums.fromInt(Kind, kind) orelse return .arg_type,
+            };
             if (!self.types.allows(dest.*)) return .arg_type;
         }
-        var compiler: Compiler = .{ .program = self, .input = source, .rounding = config.rounding, .atan2_failure = config.atan2_failure };
-        const body = source[lexer.cursor..];
+        var compiler: Compiler = .{
+            .program = self,
+            .input = source,
+            .rounding = config.rounding,
+            .atan2_failure = config.atan2_failure,
+            .dictionary = selection.dictionary,
+        };
         const plain = compiler.compilePlain(body);
         if (plain == .ok) return .ok;
         // Keep simple lowercase programs on the tokenizer path. Retry for
@@ -269,21 +289,21 @@ const atan2_failure_word = "atan2_failure";
 const Atan2Failure = enum { @"error", nan };
 
 const Configuration = struct {
-    types: StackTypes = .{},
+    selection: stacks.Selection = .{},
     rounding: IntegerRounding = .toward_zero,
     atan2_failure: Atan2Failure = .@"error",
     c_rounding: ?stacks.CRounding = null,
 };
 
 fn readConfiguration(lexer: *text.Lexer) error{Syntax}!Configuration {
-    var types: ?StackTypes = null;
+    var selection: ?stacks.Selection = null;
     var rounding: ?IntegerRounding = null;
     var atan2_failure: ?Atan2Failure = null;
     var c_rounding: ?stacks.CRounding = null;
     for (0..4) |_| {
         if (try stacks.read(lexer)) |configured| {
-            if (types != null) return error.Syntax;
-            types = configured;
+            if (selection != null) return error.Syntax;
+            selection = configured;
         } else if (try readCRounding(lexer)) |mode| {
             if (c_rounding != null) return error.Syntax;
             c_rounding = mode;
@@ -295,7 +315,7 @@ fn readConfiguration(lexer: *text.Lexer) error{Syntax}!Configuration {
             atan2_failure = mode;
         } else break;
     }
-    return .{ .types = types orelse .{}, .rounding = rounding orelse .toward_zero, .atan2_failure = atan2_failure orelse .@"error", .c_rounding = c_rounding };
+    return .{ .selection = selection orelse .{}, .rounding = rounding orelse .toward_zero, .atan2_failure = atan2_failure orelse .@"error", .c_rounding = c_rounding };
 }
 
 fn readCRounding(lexer: *text.Lexer) error{Syntax}!?stacks.CRounding {
@@ -378,7 +398,7 @@ const Compiler = struct {
         if (wordFor(name, true) != null or flowWord(name, true) != null or booleanLiteral(name, true) != null or
             tokens.named(IntegerRounding, name) != null or
             tokens.matches(name, rounding_word) or tokens.matches(name, c_rounding_word) or
-            tokens.matches(name, atan2_failure_word) or stacks.reserved(name)) return .syntax;
+            tokens.matches(name, atan2_failure_word) or stacks.reserved(name) or qualified.lookup(name) != null) return .syntax;
         const definition = self.dictionary.find(self.input, name) orelse return .syntax;
         var body = text.Lexer.within(self.input, definition.body);
         lexer.cursor = @as(usize, definition.body.end) + 1;
@@ -386,6 +406,8 @@ const Compiler = struct {
         var structure: flow.Linker = .{};
         var single: ?text.Range = null;
         var high: u64 = undefined;
+        var local_types = self.program.types;
+        if (definition.kernels.first != 0) local_types.precision = qualified.precisionAt(self.input, definition.kernels.first);
         while (body.next() catch return .syntax) |token| {
             if (self.dictionary.find(self.input, token)) |entry| {
                 if (entry.instructions == text.Definition.pending) return .syntax;
@@ -394,7 +416,7 @@ const Compiler = struct {
                 size = @min(max_instructions + 1, size + entry.instructions);
                 continue;
             }
-            _ = self.decodeValue(token, &high, true) catch |err| {
+            _ = self.decodeValue(token, local_types, &high, true) catch |err| {
                 if (err == error.Arity) return .arity;
                 const word = flowWord(token, true) orelse return .syntax;
                 _ = structure.link(null, 0, structure.sourceWord(word, 0)) catch |problem| return compileStatus(problem);
@@ -448,7 +470,7 @@ const Compiler = struct {
     fn append(self: *Compiler, token: []const u8, scope: usize, comptime allow_aliases: bool) Status {
         const count = self.program.count;
         if (count == max_instructions) return .instruction_limit;
-        var instruction = self.decodeValue(token, &self.program.literal_high[count], allow_aliases) catch |err| blk: {
+        var instruction = self.decodeValue(token, self.program.types, &self.program.literal_high[count], allow_aliases) catch |err| blk: {
             if (err == error.Arity) return .arity;
             const word = flowWord(token, allow_aliases) orelse return .syntax;
             const operation = self.linker.link(&self.program.instructions, count, self.linker.sourceWord(word, scope)) catch |problem| return compileStatus(problem);
@@ -460,13 +482,13 @@ const Compiler = struct {
         return .ok;
     }
 
-    inline fn decodeValue(self: *const Compiler, token: []const u8, high: *u64, comptime allow_aliases: bool) error{ Syntax, Arity }!Instruction {
+    inline fn decodeValue(self: *const Compiler, token: []const u8, types: StackTypes, high: *u64, comptime allow_aliases: bool) error{ Syntax, Arity }!Instruction {
         if (token[0] == '$') {
             const index = literals.decimal(u8, token[1..]) orelse return error.Syntax;
             if (index >= self.program.arity) return error.Arity;
             return .{ .param = index };
         }
-        if (wordFor(token, allow_aliases)) |word| {
+        if (wordFor(token, allow_aliases) orelse qualifiedWord(token)) |word| {
             if (self.atan2_failure == .nan) switch (word) {
                 .atan2 => return .{ .word = .atan2_nan },
                 .atan2pi => return .{ .word = .atan2pi_nan },
@@ -474,10 +496,15 @@ const Compiler = struct {
             };
             return .{ .word = self.rounding.resolve(word) };
         }
-        if (booleanLiteral(token, allow_aliases)) |value| return .{ .int = if (value == 0) 0 else self.program.types.trueValue() };
-        return literals.parse(token, self.program.types, high);
+        if (booleanLiteral(token, allow_aliases)) |value| return .{ .int = if (value == 0) 0 else types.trueValue() };
+        return literals.parse(token, types, high);
     }
 };
+
+fn qualifiedWord(token: []const u8) ?Word {
+    const kernel = qualified.lookup(token) orelse return null;
+    return std.meta.stringToEnum(Word, kernel.base);
+}
 
 fn compileStatus(err: error{ Syntax, Nesting }) Status {
     return switch (err) {

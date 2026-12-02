@@ -2,6 +2,7 @@ export type CellKind = 'i64' | 'u32' | 'f64' | 'f32' | 'b16' | 'bf16' | 'b80' | 
 export type ShortFloat = {readonly kind: 'b16' | 'bf16'; readonly bits: bigint};
 export type WideFloat = {readonly kind: 'b80' | 'b128'; readonly bits: bigint};
 export type Cell = bigint | number | ShortFloat | WideFloat;
+export type ArgumentKind = CellKind | 'auto-int' | 'auto-float';
 
 declare const handle: unique symbol;
 export type CompiledProgram = { readonly [handle]: true };
@@ -21,13 +22,15 @@ export function loadBatchModule(loaders: {
 }): Promise<WebAssembly.Module>;
 
 export class BatchError extends Error {
-  constructor(status: number);
+  constructor(status: number, detail?: string);
   readonly code: string | undefined;
 }
 
 export class Batch {
   constructor(module: WebAssembly.Module);
-  compile(source: string, schema?: readonly CellKind[]): CompiledProgram;
+  compile(source: string, schema?: readonly ArgumentKind[]): CompiledProgram;
+  programTypes(program: CompiledProgram): {int: 'i64' | 'u32'; float: Exclude<CellKind, 'i64' | 'u32'>};
+  callable(source: string, schema?: readonly ArgumentKind[]): ((...args: Cell[]) => Cell[]) & {release(): void};
   /** Internal, runtime-only transport between instances of the same build. */
   exportTemplate(program: CompiledProgram): Uint8Array;
   installTemplate(bytes: Uint8Array): CompiledProgram;

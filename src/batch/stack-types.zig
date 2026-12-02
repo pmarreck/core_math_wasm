@@ -86,7 +86,12 @@ pub fn reserved(name: []const u8) bool {
     return tokens.matches(name, directive) or tokens.named(Named, name) != null;
 }
 
-pub fn read(lexer: *text.Lexer) error{Syntax}!?Types {
+pub const Selection = struct {
+    types: Types = .{},
+    explicit_float: bool = false,
+};
+
+pub fn read(lexer: *text.Lexer) error{Syntax}!?Selection {
     var probe = lexer.*;
     const first = try probe.next() orelse return null;
     var kind = tokens.named(Named, first) orelse return null;
@@ -117,7 +122,7 @@ pub fn read(lexer: *text.Lexer) error{Syntax}!?Types {
         const next = try probe.next() orelse return error.Syntax;
         if (tokens.matches(next, directive)) {
             lexer.* = probe;
-            return types;
+            return .{ .types = types, .explicit_float = seen_float };
         }
         kind = tokens.named(Named, next) orelse return error.Syntax;
     }

@@ -28,6 +28,60 @@ or for a host with the bytes already available, return an `ArrayBuffer` or
 typed array from the callbacks. You can omit `simd` if you ship a single
 baseline file. Errors loading or compiling the chosen file reach the caller.
 
+## Qualified kernel names
+
+The pinned inventory gives each CORE-MATH kernel a unique `cr_*` name. Use
+the same spelling for raw Wasm exports, `bindKernel`, `--scalar`, and program
+words. For example, `cr_sinf` requires an `f32` float stack, while `cr_sin`
+requires `f64`. Unqualified words such as `sin` use the program's float stack.
+
+```sh
+core-math-wasm --scalar cr_sincosf 0.5
+core-math-wasm '{0} cr_sincosf f. f.' 0.5
+core-math-wasm '{0} cr_sqrtf16 f.' 0x4400
+```
+
+All reachable qualified words must agree on the float stack. The compiler
+checks both branches of a conditional and follows inline definitions used
+by the program. Comments and unused definitions contribute no requirements.
+With an explicit float type in `stacktypes`, the qualified names must match
+it. With no explicit float type, the compiler infers it from the qualified
+names. A source with only unqualified words keeps the `f64` default. The
+integer stack is independent and defaults to `i64`.
+
+`0.0 cr_sinf f. 0.0 cr_cos f.` fails to compile with a `type_conflict`
+that names both kernels and their required types. `f64 stacktypes 0.0
+cr_sinf f.` reports the mismatch with the prelude. Selected builds still
+require each corresponding kernel to be linked.
+
+For JavaScript, load the packaged `scalar.mjs` and `kernels.json`. Pass a
+Wasm instance and the parsed inventory to `bindKernel`. For numeric kernels
+with one result, `call` is the original Wasm export. Paired kernels return
+`[sine, cosine]`. Binary16, bfloat16, binary80, and binary128 values use
+`{kind, bits}` with a `bigint` payload. The CLI accepts those formats as
+hexadecimal bit patterns in both modes.
+
+```js
+import {bindKernel} from './scalar.mjs';
+
+const {call: sin} = bindKernel(instance, inventory, 'cr_sinf');
+console.log(sin(0.5));
+
+const evaluate = batch.callable('$0 cr_sinf f. $0 cr_cosf f.', ['auto-float']);
+try {
+  console.log(evaluate(0.5));
+  console.log(evaluate(1));
+} finally {
+  evaluate.release();
+}
+```
+
+`callable` compiles once and binds fresh arguments on every call. Use
+`Batch.compile`, `bind`, and `run` directly for programs that take data,
+seed options, or repeated calls with the same bound arguments. Schemas may
+specify a concrete cell type or use `auto-float` and `auto-int` to request
+the resolved stack type. `Batch.programTypes(handle)` reports those types.
+
 ## Choosing kernels and rounding
 
 One program can use any linked kernel supported by its stack precision. For
@@ -588,7 +642,7 @@ Existing programs using `integer_rounding MODE` remain accepted.
 | Emitted i64 and f64 values | 0–65,536 combined per execution |
 | Work budget | 1,000,000 units per execution |
 | Matrix input and output | 8,192 input and 4,096 output f64 values |
-| Wasm linear memory | Fixed 61 pages (3,904 KiB) per batch instance |
+| Wasm linear memory | Fixed 62 pages (3,968 KiB) per batch instance |
 
 Stack capacity is fixed in the shipped Wasm. Changing it requires changing
 `max_stack` in [the guest limits](../src/batch/program.zig) and rebuilding
@@ -708,6 +762,10 @@ bytes (64), little-endian argument payloads (64 × u64), input data
 (65536 × 16 bytes), respectively.
 Regions 7 and 8 contain the high u64 words of wide arguments and wide results
 at the same indices as their low words. Each region is little-endian.
+Region 9 contains seven u32s of compile metadata. The first holds the
+template stack-type byte after a successful source compile. The other six
+hold two records of source byte offset, byte length, and cell kind on a
+`type_conflict`. A second length of zero describes the explicit stack type.
 Kind 1 is i64, 2 is f64, 3 is u32, 4 is f32, 5 is b16, 6 is bf16, 7 is b80,
 and 8 is b128.
 Kinds 3 through 6 store their bits at the low end of the payload and require
@@ -717,6 +775,9 @@ source, argument values and dimensions as untrusted at the guest boundary.
 
 `batch_compile(sourceBytes, argc)` accepts up to 65536 source bytes and returns
 a nonzero instance-local handle or zero. Read `batch_status()` on failure.
+Source schema tags 254 and 255 request the program's integer and float
+stack types, respectively. A successful compile writes concrete tags back to
+region 1. Use concrete kinds for argument binding and template transport.
 `batch_export_template(handle)` writes
 compiled bytes to region 0 and returns the length. `batch_install_template(len)`
 validates that bytecode in region 0 and returns a fresh local handle. Both
@@ -738,4 +799,4 @@ Status numbers in order from zero are `ok`, `input_limit`, `syntax`,
 `conversion`, `loop_limit`, `work_limit`, `final_shape`, `matrix_bounds`,
 `missing_seed`, `invalid_template`, `result_limit`, `boolean`, `shift_range`,
 `exponent_range`, `expectation_failed`, `unresolved_rounding`,
-`unsupported_rounding`, and `unsupported_kernel`.
+`unsupported_rounding`, `unsupported_kernel`, and `type_conflict`.

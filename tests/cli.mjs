@@ -38,6 +38,13 @@ function failure(args, status, message, input) {
 }
 
 success(['--help'], /Usage:[\s\S]*\{0\}[\s\S]*--secure-seed/);
+success(['--scalar', 'cr_sincosf', '0'], '0\n1\n');
+success(['--scalar', 'cr_sqrtq', '0x40010000000000000000000000000000'], '0x40000000000000000000000000000000\n');
+success(['--json', '{0} cr_sincosf f. f.', '0.0'], {values:[{kind:'f32',value:0},{kind:'f32',value:1}], output:[]});
+success(['{0} cr_sqrtf16 f.', '0x4400'], '0x4000\n');
+failure(['--scalar', 'cr_hypot', '3'], 2, /cr_hypot expects 2 f64 arguments, got 1/);
+failure(['--scalar', 'cr_missing', '3'], 2, /unknown or unlinked CORE-MATH kernel cr_missing/);
+failure(['0.0 cr_sinf f. 0.0 cr_cos f.'], 1, /cr_sinf requires f32.*cr_cos requires f64/);
 success(['--about'], /^core-math-wasm \d+\.\d+\.\d+ — .+; PF=linux-amd64 BUILD=(?:r\d+-[a-f0-9]{6}|unavailable)\n$/);
 success(['-V'], /^\d+\.\d+\.\d+\n$/);
 success(['0 {0} repeat {1} add end .', '7', '-9'], '-63\n');

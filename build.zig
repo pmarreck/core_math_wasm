@@ -42,6 +42,17 @@ pub fn build(b: *std.Build) void {
     });
     const selected = std.json.parseFromSlice([]Kernel, b.allocator, @embedFile("selected-kernels.json"), .{}) catch @panic("invalid selected-kernels.json");
     const linked = std.json.parseFromSlice([]Kernel, b.allocator, @embedFile("linked-kernels.json"), .{}) catch @panic("invalid linked-kernels.json");
+    if (batch) {
+        const inventory = std.json.parseFromSlice([]Kernel, b.allocator, @embedFile("kernels.json"), .{}) catch @panic("invalid kernels.json");
+        const symbols = b.allocator.alloc([]const u8, inventory.value.len) catch @panic("out of memory");
+        const precisions = b.allocator.alloc([]const u8, inventory.value.len) catch @panic("out of memory");
+        for (inventory.value, symbols, precisions) |kernel, *symbol, *precision| {
+            symbol.* = kernel.symbol;
+            precision.* = kernel.precision;
+        }
+        options.addOption([]const []const u8, "all_kernel_symbols", symbols);
+        options.addOption([]const []const u8, "all_kernel_precisions", precisions);
+    }
     const scalar_support = if (batch) &.{} else scalarSupportExports(b, selected.value, selective);
     const support = if (batch)
         (std.json.parseFromSlice([][]const u8, b.allocator, @embedFile("batch-exports.json"), .{}) catch @panic("invalid batch-exports.json")).value
@@ -99,7 +110,7 @@ pub fn build(b: *std.Build) void {
     lib.entry = .disabled;
     lib.link_gc_sections = true;
     lib.stack_size = 65536;
-    lib.initial_memory = (if (batch) @as(u64, 61) else 18) * 65536;
+    lib.initial_memory = (if (batch) @as(u64, 62) else 18) * 65536;
     lib.max_memory = lib.initial_memory;
     b.installArtifact(lib);
     b.getInstallStep().dependOn(&b.addInstallFile(lib.getEmittedLlvmIr(), "share/core-math/root.ll").step);

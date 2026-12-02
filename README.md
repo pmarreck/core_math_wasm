@@ -72,6 +72,16 @@ valid `UNBASELINED` observations, which return exit status 3. See the
 
 ## Command line
 
+Use a qualified `cr_*` name to call a Wasm export directly or name the same
+kernel inside a compiled program. Qualified program words infer the float
+stack and report conflicts at compile time. Both commands below return
+sine and cosine using binary32. [Qualified names and JavaScript binding](docs/batch-runtime.md#qualified-kernel-names)
+
+```sh
+./bin/linux-amd64/core-math-wasm --scalar cr_sincosf 0.5
+./bin/linux-amd64/core-math-wasm '{0} cr_sincosf f. f.' 0.5
+```
+
 ```sh
 ./build --cli
 ./bin/linux-amd64/core-math-wasm '0 {0} repeat {1} add end .' 7 9  # 63

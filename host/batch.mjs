@@ -3,22 +3,25 @@ const names = [
   'invalid_handle', 'arity', 'arg_type', 'not_bound', 'underflow', 'overflow',
   'divide_zero', 'conversion', 'loop_limit', 'work_limit', 'final_shape', 'matrix_bounds',
   'missing_seed', 'invalid_template', 'result_limit', 'boolean', 'shift_range', 'exponent_range',
-  'expectation_failed', 'unresolved_rounding', 'unsupported_rounding', 'unsupported_kernel',
+  'expectation_failed', 'unresolved_rounding', 'unsupported_rounding', 'unsupported_kernel', 'type_conflict',
 ];
 
 export class BatchError extends Error {
-  constructor(status) {
-    super(names[status] ?? `unexpected batch status ${status}`);
+  constructor(status, detail) {
+    super(detail ?? names[status] ?? `unexpected batch status ${status}`);
     this.name = 'BatchError';
     this.code = names[status];
   }
 }
 
 const encoder = new TextEncoder();
+const decoder = new TextDecoder();
 const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
-const cellTags = Object.freeze({i64:1, f64:2, u32:3, f32:4, b16:5, bf16:6, b80:7, b128:8});
+const cellTags = Object.freeze({i64:1, f64:2, u32:3, f32:4, b16:5, bf16:6, b80:7, b128:8, 'auto-int':254, 'auto-float':255});
 const floatBitWidths = Object.freeze({b16:16, bf16:16, b80:80, b128:128});
 const encodedTypes = ['b16', 'bf16', 'b80', 'b128'];
+const kinds = [undefined, 'i64', 'f64', 'u32', 'f32', ...encodedTypes];
+const floatTypes = ['f64', 'f32', ...encodedTypes];
 const maxTemplateBytes = 8 + 64 + 4096 * 17;
 
 // (module (func (result i32) i32.const 0 i8x16.splat i8x16.extract_lane_u 0))
@@ -70,7 +73,7 @@ export class Batch {
     this.#wasm = new WebAssembly.Instance(module, {}).exports;
     this.#view = new DataView(this.#wasm.memory.buffer);
     this.#bytes = new Uint8Array(this.#view.buffer);
-    this.#offsets = Array.from({length: 9}, (_, i) => this.#wasm.batch_buffer(i));
+    this.#offsets = Array.from({length: 10}, (_, i) => this.#wasm.batch_buffer(i));
     if (littleEndian) {
       this.#data = new Float64Array(this.#view.buffer, this.#offsets[3], 8192);
       this.#matrix = new Float64Array(this.#view.buffer, this.#offsets[5], 4096);
@@ -83,11 +86,18 @@ export class Batch {
     return entry;
   }
 
-  #register(handle, schema) {
+  #register(handle, schema, types) {
     if (!handle) check(this.#wasm.batch_status());
     const program = Object.freeze({});
-    this.#handles.set(program, {handle, schema});
+    this.#handles.set(program, {handle, schema, types});
     return program;
+  }
+
+  #readReference(at) {
+    const start = this.#offsets[0] + this.#view.getUint32(at, true);
+    const length = this.#view.getUint32(at + 4, true);
+    const kind = kinds[this.#view.getUint32(at + 8, true)];
+    return {kind, name:length === 0 ? null : decoder.decode(this.#bytes.subarray(start, start + length))};
   }
 
   compile(source, schema = []) {
@@ -103,7 +113,30 @@ export class Batch {
       tags[i] = cellTags[kind];
     }
     this.#bytes.set(tags, this.#offsets[1]);
-    return this.#register(this.#wasm.batch_compile(written, tags.length), tags);
+    const handle = this.#wasm.batch_compile(written, tags.length);
+    const info = this.#offsets[9];
+    if (!handle && this.#wasm.batch_status() === 28) {
+      const first = this.#readReference(info + 4), second = this.#readReference(info + 16);
+      const constraint = second.name ? `${second.name} requires ${second.kind}` : `stacktypes selects ${second.kind}`;
+      throw new BatchError(28, `${first.name} requires ${first.kind}, but ${constraint}. A program has one float stack type.`);
+    }
+    if (handle && tags.some(tag => tag >= 254)) tags.set(this.#bytes.subarray(this.#offsets[1], this.#offsets[1] + tags.length));
+    return this.#register(handle, tags, info ? this.#view.getUint32(info, true) : undefined);
+  }
+
+  programTypes(program) {
+    const types = this.#entry(program).types ?? this.exportTemplate(program)[7];
+    return {int:types & 1 ? 'u32' : 'i64', float:floatTypes[(types >> 1) & 7]};
+  }
+
+  callable(source, schema = []) {
+    const program = this.compile(source, schema);
+    const call = (...args) => {
+      this.bind(program, args);
+      return this.run();
+    };
+    call.release = () => this.release(program);
+    return call;
   }
 
   exportTemplate(program) {
@@ -120,7 +153,7 @@ export class Batch {
     const handle = this.#wasm.batch_install_template(bytes.length);
     // The guest validates the header and all schema bytes before publishing.
     const arity = handle ? this.#bytes[offset + 6] : 0;
-    return this.#register(handle, this.#bytes.slice(offset + 8, offset + 8 + arity));
+    return this.#register(handle, this.#bytes.slice(offset + 8, offset + 8 + arity), this.#bytes[offset + 7]);
   }
 
   bind(program, args = []) {

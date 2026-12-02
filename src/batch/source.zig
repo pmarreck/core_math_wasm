@@ -55,10 +55,17 @@ pub const Definition = struct {
     name: Range,
     body: Range,
     instructions: u16 = pending,
+    kernels: KernelUses = .{},
 
     fn lessThan(input: []const u8, left: Definition, right: Definition) bool {
         return std.mem.order(u8, left.name.slice(input), right.name.slice(input)) == .lt;
     }
+};
+
+pub const KernelUses = struct {
+    // One-based offsets into the source for the first two different precisions.
+    first: u16 = 0,
+    different: u16 = 0,
 };
 
 const first_characters = 2 * 26 + 1; // ASCII letters and underscore

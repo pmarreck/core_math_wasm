@@ -7,6 +7,7 @@ const wide_float = @import("batch/wide-float.zig");
 const options = @import("options");
 const directed = @import("wasm/directed-rounding.zig");
 const kernels = @import("batch/kernels.zig");
+const qualified = @import("batch/qualified.zig");
 
 comptime {
     _ = @import("atan2-fallback.zig");
@@ -36,6 +37,7 @@ var output: [p.max_output]f64 = undefined;
 var output_count: usize = 0;
 var results: vm.Results = .{};
 var status: p.Status = .ok;
+var compile_info: qualified.Info = .{};
 
 fn setStatus(new: p.Status) u32 {
     status = new;
@@ -63,18 +65,26 @@ export fn batch_buffer(region: u32) usize {
         6 => @intFromPtr(&results.cells),
         7 => @intFromPtr(&wire_high),
         8 => @intFromPtr(&results.high),
+        9 => @intFromPtr(&compile_info),
         else => 0,
     };
 }
 
 export fn batch_compile(source_len: u32, argc: u32) u32 {
+    compile_info = .{};
     if (source_len > p.max_source or argc > kinds.len) {
         _ = setStatus(.input_limit);
         return 0;
     }
     const index = freeSlot() orelse return 0;
-    if (setStatus(slots[index].program.compile(source[0..source_len], kinds[0..argc])) != 0) return 0;
-    return publish(index);
+    const program = &slots[index].program;
+    if (setStatus(program.compile(source[0..source_len], kinds[0..argc], &compile_info)) != 0) return 0;
+    const handle = publish(index);
+    if (handle != 0) {
+        compile_info.types = @as(u8, @bitCast(program.types));
+        for (program.kinds[0..argc], kinds[0..argc]) |kind, *wire| wire.* = @backingInt(kind);
+    }
+    return handle;
 }
 
 fn freeSlot() ?usize {

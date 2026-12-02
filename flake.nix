@@ -29,7 +29,7 @@
         src = pkgs.lib.fileset.toSource {
           root = ./.;
           fileset = pkgs.lib.fileset.unions ([ ./LICENSE ./build.zig ./build.zig.zon ./kernels.json ./batch-exports.json ./tests/inventory.mjs ./tests/selected-exports.mjs ./src/wasm ./src/atan2-fallback.zig ./src/sincos.zig ]
-            ++ (if lang then [ ./src/batch-root.zig ./src/batch ./host ] else [ ./src/root.zig ./src/batch/short-float.zig ./src/batch/bfloat.zig ]));
+            ++ (if lang then [ ./src/batch-root.zig ./src/batch ./host ] else [ ./src/root.zig ./src/batch/short-float.zig ./src/batch/bfloat.zig ./host/scalar.mjs ./host/scalar.d.mts ]));
         };
         nativeBuildInputs = [ pkgs.zig_0_17 pkgs.nodejs pkgs.wabt ];
         strictDeps = true;
@@ -79,7 +79,7 @@
           rmdir "$out/bin"
           cp selected-kernels.json "$out/share/core-math/kernels.json"
           cp LICENSE "$out/share/core-math/licenses/core-math-wasm.txt"
-          ${pkgs.lib.optionalString lang ''cp host/*.mjs host/*.d.mts "$out/share/core-math/"''}
+          ${if lang then ''cp host/*.mjs host/*.d.mts "$out/share/core-math/"'' else ''cp host/scalar.mjs host/scalar.d.mts "$out/share/core-math/"''}
           cp '${core-math}/LICENSE' "$out/share/core-math/licenses/CORE-MATH.txt"
           ${nixpkgs.lib.concatMapStringsSep "\n" (k: ''
             cp '${core-math}/${k.source}' "$out/share/core-math/licenses/${k.symbol}.c"

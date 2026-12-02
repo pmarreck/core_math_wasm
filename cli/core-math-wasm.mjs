@@ -4,11 +4,13 @@ import {pathToFileURL} from 'node:url';
 
 const help = `Usage: core-math-wasm [OPTIONS] 'PROGRAM' [ARG ...]
        core-math-wasm [OPTIONS] - [ARG ...]
+       core-math-wasm [OPTIONS] --scalar SYMBOL [ARG ...]
 
 Run a bounded Forth-like CORE-MATH program. Use spaces, tabs, or line breaks.
 Use {0}, {1}, ... to select zero-based arguments, or {} for successive arguments.
 The defaults are i64 for integers and f64 for decimals with a point or exponent.
 Start with u32 f32 stacktypes to select unsigned integers and binary32 floats.
+Qualified words such as cr_sinf and cr_cosf select their compatible float type.
 The b16, bf16, b80, and b128 stacks take positional floats as exact hexadecimal bit patterns.
 Start with nearest_even integer_rounding to round integer results to even on ties.
 Use --c-rounding with f32 stacktypes downward c_rounding to select downward float rounding.
@@ -25,6 +27,7 @@ Use - as PROGRAM to read the program from stdin.
   -V, --version             Show the release version
       --json                Write emitted values and matrix output as JSON
       --show-program        Print the program with CLI placeholders resolved and argument types to stderr
+      --scalar SYMBOL       Call a named export directly, for example cr_sincosf
       --c-rounding          Enable per-program C rounding modes for binary32
       --data FILE           Read a JSON array of f64 inputs, or - for stdin
       --seed N              Set the unsigned 64-bit PRNG seed (0 when omitted)
@@ -39,6 +42,7 @@ class UsageError extends Error {}
 
 const switches = new Set(['--help', '--about', '--version', '--json', '--show-program', '--c-rounding']);
 const namedValues = new Map([
+  ['--scalar', 'a CORE-MATH export name'],
   ['--data', 'a JSON file path or - for stdin'],
   ['--seed', 'an unsigned 64-bit integer'],
   ['--stream', 'an unsigned 64-bit integer'],
@@ -112,20 +116,6 @@ function u64(token, option) {
 
 const sourceTokens = /\([^)]*(?:\)|$)|[^ \t\r\n():;]+/gu;
 
-function stackTypes(source) {
-  const prefix = [];
-  for (const [token] of source.matchAll(sourceTokens)) {
-    if (token.startsWith('(')) continue;
-    prefix.push(token);
-    if (prefix.length === 9) break;
-  }
-  const index = prefix.findIndex(token => token === 'stacktypes' || token === 'STACKTYPES' || token === 'Stacktypes');
-  const types = index === -1 ? [] : prefix.slice(0,index);
-  const includes = name => types.includes(name) || types.includes(name.toUpperCase()) ||
-    types.includes(name[0].toUpperCase() + name.slice(1));
-  return {int:includes('u32') ? 'u32' : 'i64', float:['f32','b16','bf16','b80','b128'].find(includes) ?? 'f64'};
-}
-
 function sourceFor(source) {
   let next = 0;
   return source.replace(sourceTokens, token => {
@@ -181,6 +171,45 @@ function jsonCell(value) {
   return Number.isFinite(value) && !Object.is(value, -0) ? value : scalarText(value);
 }
 
+function writeResults(options, results, kindOf, output = []) {
+  if (options.has('--json')) {
+    const values = results.map(value => ({kind:kindOf(value), value:jsonCell(value)}));
+    console.log(JSON.stringify({values, output:Array.from(output, jsonCell)}));
+  } else if (results.length) console.log(results.map(scalarText).join('\n'));
+}
+
+async function runScalar(product, options, args) {
+  for (const option of ['--data', '--seed', '--stream', '--secure-seed', '--show-program']) {
+    if (options.has(option)) throw new UsageError(`${option} requires a program`);
+  }
+  const symbol = options.get('--scalar');
+  const share = join(product, 'share/core-math');
+  const inventory = JSON.parse(readFileSync(join(share, 'kernels.json'), 'utf8'));
+  const {bindKernel} = await import(pathToFileURL(join(share, 'scalar.mjs')));
+  const module = new WebAssembly.Module(readFileSync(join(product, 'lib/core-math.wasm')));
+  let kernel;
+  try {
+    kernel = bindKernel(new WebAssembly.Instance(module), inventory, symbol);
+  } catch (error) {
+    if (error instanceof RangeError) throw new UsageError(error.message);
+    throw error;
+  }
+  const {kind, arity, call} = kernel;
+  if (args.length !== arity) throw new UsageError(`${symbol} expects ${arity} ${kind} argument${arity === 1 ? '' : 's'}, got ${args.length}`);
+  const inputs = args.map((token, index) => {
+    if (kind in hexDigits) {
+      const width = hexDigits[kind];
+      if (token.length === width + 2 && /^0[xX][0-9a-fA-F]+$/u.test(token)) return {kind, bits:BigInt(token)};
+      throw new UsageError(`argument ${index} must be a ${kind} bit pattern with ${width} hex digits`);
+    }
+    const value = Number(token);
+    if (decimal.test(token) && Number.isFinite(kind === 'f32' ? Math.fround(value) : value)) return value;
+    throw new UsageError(`argument ${index} must be a finite ${kind} decimal`);
+  });
+  const result = call(...inputs);
+  writeResults(options, Array.isArray(result) ? result : [result], () => kind);
+}
+
 const guestHints = {
   syntax:'check words, comments, definitions, and control blocks. Every if needs else and then',
   nesting:'a program can nest at most 16 control blocks',
@@ -221,6 +250,7 @@ async function main(regular, directed, version, argv) {
     console.log(`core-math-wasm ${version} — Run bounded CORE-MATH programs; PF=${os}-${arch} BUILD=${revision}`);
     return;
   }
+  if (options.has('--scalar')) return runScalar(product, options, positionals);
   const [programText, ...args] = positionals;
   if (programText === undefined) throw new UsageError('expected PROGRAM (see --help)');
   const dataFile = options.get('--data');
@@ -235,14 +265,7 @@ async function main(regular, directed, version, argv) {
   // Preserve the guest source limit even when brace substitution shrinks the input.
   if (Buffer.byteLength(source) > 65536) throw new UsageError('program exceeds 64 KiB');
   const sourceText = sourceFor(source);
-  const types = stackTypes(sourceText);
-  const values = args.map((arg, index) => cell(arg, index, types));
-  const schema = values.map(value => typeof value === 'bigint' ? types.int : types.float);
-  if (options.has('--show-program')) {
-    console.error(`core-math-wasm: program ${JSON.stringify(sourceText)}`);
-    console.error(`core-math-wasm: argument types [${schema.join(', ')}]`);
-  }
-  checkParameters(sourceText, values.length);
+  checkParameters(sourceText, args.length);
   const data = dataFor(dataFile);
   const secureSeed = secureFile === undefined ? undefined : readInput(secureFile, '--secure-seed');
   if (secureSeed !== undefined && secureSeed.length !== 32) {
@@ -252,15 +275,17 @@ async function main(regular, directed, version, argv) {
   const {Batch} = await import(pathToFileURL(join(product, 'share/core-math/batch.mjs')));
   const module = new WebAssembly.Module(readFileSync(join(product, 'lib/core-math.wasm')));
   const batch = new Batch(module);
-  const program = batch.compile(sourceText, schema);
+  const program = batch.compile(sourceText, args.map(arg => integer.test(arg) ? 'auto-int' : 'auto-float'));
+  const types = batch.programTypes(program);
+  const values = args.map((arg, index) => cell(arg, index, types));
+  const kindOf = value => typeof value === 'bigint' ? types.int : types.float;
+  if (options.has('--show-program')) {
+    console.error(`core-math-wasm: program ${JSON.stringify(sourceText)}`);
+    console.error(`core-math-wasm: argument types [${values.map(kindOf).join(', ')}]`);
+  }
   batch.bind(program, values);
   const results = batch.run({dataLength:batch.setData(data), seed, stream, secureSeed});
-  if (options.has('--json')) {
-    const emitted = results.map(value => ({kind:typeof value === 'bigint' ? types.int : types.float, value:jsonCell(value)}));
-    console.log(JSON.stringify({values:emitted, output:Array.from(batch.output(), jsonCell)}));
-  } else {
-    if (results.length) console.log(results.map(scalarText).join('\n'));
-  }
+  writeResults(options, results, kindOf, options.has('--json') ? batch.output() : undefined);
 }
 
 try {

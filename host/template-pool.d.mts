@@ -1,4 +1,4 @@
-import type {Cell, CellKind, RunOptions} from './batch.mjs';
+import type {ArgumentKind, Cell, RunOptions} from './batch.mjs';
 
 export interface TemplateJob extends Omit<RunOptions, 'dataLength'> {
   readonly args?: readonly Cell[];
@@ -17,7 +17,7 @@ export class TemplateJobError extends Error {
 
 export class TemplatePool {
   private constructor();
-  static create(module: WebAssembly.Module, source: string, schema?: readonly CellKind[],
+  static create(module: WebAssembly.Module, source: string, schema?: readonly ArgumentKind[],
     options?: {workers?: number}): Promise<TemplatePool>;
   run(jobs: readonly TemplateJob[]): Promise<TemplateResult[]>;
   close(): Promise<void>;
