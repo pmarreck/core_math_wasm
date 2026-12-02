@@ -296,8 +296,12 @@ speedup. The runner recorded this as `UNBASELINED` for the new definition.
 
 ### Quiet Depths patrol operands
 
-Quiet Depths sampled real patrol operands and measured the published
-`6a85eed` Wasm on a Threadripper 3990X with Node 24.22.1 and one logical CPU.
+**Historical comparison at `6a85eed`.** Every Wasm column in this first table
+uses that revision. See the [matched rerun](#quiet-depths-old-and-current-builds)
+for the current results.
+
+Quiet Depths sampled real patrol operands and measured the published Wasm on
+a Threadripper 3990X with Node 24.22.1 and one logical CPU.
 The batch handles were compiled once. Timed calls bound changing inputs, ran
 the program, and read its results. The Wasm paths matched the scalar Wasm
 reference across the sampled inputs. Native trig sometimes produced different
@@ -310,7 +314,9 @@ bits.
 | Two-result projection arithmetic | 21 ns |  |  | 132 ns | 115 ns |
 | 128-step movement recurrence | 131 ns |  |  | 3,595 ns | 4,736 ns |
 
-The 128-step recurrence bound arguments once and returned two coordinates.
+The movement case bound arguments once per job, ran all 128 steps in one
+guest call, and returned two coordinates. The interpreter still dispatched
+the loop body one instruction at a time in this build.
 In a follow-up with fixed operands, pre-binding reduced the raw baseline
 `sincos` program from 108 ns to 68 ns per call. The dedicated `sincos` export
 took 18 ns in the same run. The movement recurrence changed from 3,810 ns
@@ -318,6 +324,37 @@ to 3,775 ns, within the timing spread. Native JS took 116 ns for the same
 recurrence. All outputs matched the reference exactly and compilation was
 outside the timed intervals. Argument binding accounted for little of the
 recurrence's time.
+
+#### Quiet Depths old and current builds
+
+The same sampled patrol inputs ran against `6a85eed` and `435e968` together
+using Node 24.22.3 on one logical CPU of the same Threadripper 3990X. The
+numbers are warmed medians across three fresh processes, with four warmups
+and nine timed samples per process. Raw program times include argument
+binding, execution, and collection of both results. All Wasm results matched
+the original reference exactly.
+
+| Workload | Native JS | Current paired `sincos` | Current raw batch | Raw SIMD at `6a85eed` | Current raw SIMD |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sine and cosine | 44 ns | 107 ns | 223 ns | 230 ns | 231 ns |
+| Boat projection to two coordinates | 73 ns | 139 ns | 316 ns | 346 ns | 351 ns |
+| Two-result projection arithmetic | 19 ns | | 145 ns | 129 ns | 144 ns |
+| 128-step movement recurrence | 115 ns | | 3,796 ns | 4,567 ns | 261 ns |
+
+The dedicated `sincos` export returns both values in one host call. The
+programs also bind arguments, dispatch instructions, and decode results.
+The float expression packer can group the two independent additions, and
+its operation set leaves the trig calls scalar. In a separate one-CPU run,
+the raw SIMD two-addition case measured 130 ns at `412473c`, immediately
+before the binary32 packing change, and 137 ns at `435e968`. The measured
+cost varied across the three processes.
+
+The [loop fusion](#two-loop-carried-coordinates) added in `d25bb81` is
+responsible for the movement gain. It keeps the two coordinates in lanes
+and removes per-instruction dispatch inside the loop. Native JavaScript
+still took 115 ns in this rerun.
+
+#### Earlier worker and kernel measurements
 
 Three full patrol replays used the Elm computation and a synchronous worker
 relay. Across seven alternating pairs per mission on one CPU, shared scalar
