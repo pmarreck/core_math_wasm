@@ -47,13 +47,26 @@ success(['"{} $63 {9} (;) \\"hello\\"\\n" echo {} .', '8'], '{} $63 {9} (;) "hel
 success(['--json', '"\\0x" echo fd2 "note" echo 2 .'],
   {values:[{kind:'i64',value:'2'}], output:[], stdoutBase64:'AHg='}, undefined, 'note');
 failure(['"partial" echo >&2 "partial" echo 1'], 1, /^(?![\s\S]*partial)[\s\S]*final_shape/);
-failure(['4097 repeat "x" echo end'], 1, /echo_limit: echo exceeded 4,096 bytes/);
+failure(['4097 repeat "x" echo end'], 1, /echo_limit: output exceeded the stream limit/);
 checks.push(async () => {
   const {status, stdout, stderr} = await launch(['utf16 textmode "A雪🙂" echo >&2 "\\uFEFF\\n" echo'], undefined, true);
   assert.equal(status, 0, stderr.toString());
   assert.deepEqual(stdout, Buffer.from('A雪🙂', 'utf16le'));
   assert.equal(stderr.toString('hex'), 'fffe0a00');
 });
+checks.push(async () => {
+  const source = 'utf16 textmode bom 2 echo "value=" echo 42 . 2.5 "float=%.2f\\n" wprintf f.';
+  for (const [args, input] of [
+    [['-'], Buffer.from('\uFEFF' + source, 'utf16le')],
+    [['--source-encoding=utf16le', '-'], Buffer.from(source, 'utf16le')],
+  ]) {
+    const {status, stdout, stderr} = await launch(args, input, true);
+    assert.equal(status, 0, stderr.toString());
+    assert.deepEqual(stdout, Buffer.from('\uFEFFvalue=42\nfloat=2.50\n2.5\n', 'utf16le'));
+  }
+});
+failure(['utf16 textmode "x" printf'], 1, /text_mode: use printf with UTF-8/);
+failure(['-'], 2, /PROGRAM is invalid UTF-8 source/, Buffer.from([34, 255, 34]));
 success(['--scalar', 'cr_sqrtq', '0x40010000000000000000000000000000'], '0x40000000000000000000000000000000\n');
 success(['--json', '{0} cr_sincosf f. f.', '0.0'], {values:[{kind:'f32',value:0},{kind:'f32',value:1}], output:[]});
 success(['{0} cr_sqrtf16 f.', '0x4400'], '0x4000\n');

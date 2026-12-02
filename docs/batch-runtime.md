@@ -250,18 +250,27 @@ positional parameters, built-in words, and inline definitions.
 
 ### Strings and byte output
 
-A double-quoted string pushes its encoded bytes onto the integer stack
-in reverse order and then pushes the byte count. Popping the count and
-then the bytes recovers their original order. Each byte and the count
-compile to ordinary integer literals. For example, `"AB" . . .`
-emits `2`, `65`, and `66`.
+A double-quoted string pushes its elements in reverse order and then pushes
+its **encoded byte length** onto the integer stack. In `utf8 textmode` (the
+default), each element is a byte. In `utf16 textmode`, each element is a
+Unicode code point, and output encodes it as UTF-16LE. A supplementary code
+point takes one stack cell and four encoded bytes. For example, `"AB" . . .`
+emits `2`, `65`, and `66` in UTF-8 mode. `utf16 textmode "A🙂" . . .` emits
+`6`, `65`, and `128578`. The empty string `""` pushes `0`.
 
-Start the program with `utf8 textmode` (the default) or `utf16 textmode`.
-The source is UTF-8 in either mode. UTF-16 encodes little-endian bytes
-without a BOM. Put `\uFEFF` at the start of the first string when a reader
-expects a BOM. The mode applies to every string in the program, including
-strings in inline definitions. CLI argument placeholders inside quotes
-are literal text.
+`bom` pushes U+FEFF in UTF-16 mode and is ignored in UTF-8 mode. Use
+`bom 2 echo` to emit one BOM at the start of a stream. `auto_bom` in the
+prelude prefixes every UTF-16 string literal with U+FEFF and adds two to its
+byte length. The BOM cell is directly beneath the length, so it is emitted
+first. This also applies to an empty string and to a formatting string.
+The default adds no BOM. Use an explicit `bom 2 echo` for a single BOM across
+multiple writes.
+
+Text mode applies to output and is independent of the source file encoding.
+The CLI reads UTF-8 source or auto-detects UTF-16LE with a leading BOM on
+stdin. Pass `--source-encoding=utf16le` when stdin is UTF-16LE without a BOM.
+JavaScript passes a string to `Batch.compile()`. The raw ABI receives UTF-8
+source. CLI argument placeholders inside quotes are literal text.
 
 String escapes include `\\`, `\"`, `\'`, `\/`, `\0`, `\a`,
 `\b`, `\t`, `\n`, `\v`, `\f`, and `\r`. Use `\xHH`, `\uHHHH`,
@@ -270,22 +279,25 @@ points. An adjacent pair of `\uHHHH` escapes can encode a surrogate pair.
 Hex escapes are encoded according to `textmode`. To emit arbitrary binary
 bytes, push their integer values and a length.
 
-`echo ( byteN … byte1 length -- )` appends bytes in pop order.
+`echo ( elementN … element1 byteLength -- )` appends encoded bytes in pop
+order.
 `>&2` or `fd2` selects stderr, and `>&1` or `fd1` selects stdout.
 Each execution starts on stdout with both streams empty. The streams have
-4,096 bytes of fixed capacity each. Each appended byte also spends one work
-unit. A literal can push up to 255 bytes because the length takes one of
-the 256 integer stack cells. Overrunning a stream returns `echo_limit`.
+4,096 bytes of capacity by default. Set `stdoutBytes stderrBytes output_limits`
+in the prelude to select capacities from 0 to 32,768 bytes each. Each appended
+byte spends one work unit. A literal uses up to 255 elements because the
+length takes one of the 256 integer stack cells. Overrunning a stream returns
+`echo_limit`.
 An unsuccessful run publishes no byte output.
 
 ```sh
 core-math-wasm '"x=" echo 5 . "y=" echo 7 . >&2 "done\n" echo'
-core-math-wasm 'utf16 textmode "\uFEFF雪🙂\n" echo' > example.utf16
+core-math-wasm 'utf16 textmode bom 2 echo "雪🙂\n" echo' > example.utf16
 ```
 
 The plain CLI writes raw bytes. It interleaves stdout chunks with
-numeric results in execution order. Numeric results use their usual
-CLI text format even in UTF-16 mode. With `--json`, nonempty stdout bytes
+numeric results in execution order. Plain `.` and `f.` results use the
+selected encoding as well. With `--json`, nonempty stdout bytes
 appear in `stdoutBase64` so stdout remains one JSON document. Stderr bytes
 still go to stderr.
 
@@ -295,6 +307,36 @@ both are empty. `stdoutWrites()` returns ordered `{beforeResult, bytes}`
 chunks for clients that interleave stdout with numeric results.
 Worker jobs return optional `stdout` and `stderr` arrays alongside
 `values` and matrix `output`.
+
+### Formatted output
+
+Use `printf` in UTF-8 mode and `wprintf` in UTF-16 mode. The wrong word for
+the mode raises `text_mode`. Either word pops the format string and then
+reads interpolation arguments from the tops of the integer and floating
+stacks. Each conversion reads the next argument from the relevant stack.
+All interpolation values, including strings and dynamic widths, remain on
+their stacks when the word finishes. Output goes to the selected stream.
+
+| Conversions | Values read |
+| --- | --- |
+| `%d`, `%i`, `%u`, `%o`, `%x`, `%X` | Integer |
+| `%f`, `%e`, `%g`, `%a` and their uppercase forms | Float |
+| `%c` | Integer Unicode code point |
+| `%s` | Worth string from the integer stack |
+| `%%` | Literal percent sign |
+
+Supported flags are `-`, `+`, space, `#`, and `0`. Width and precision support
+decimal literals or `*`, which reads the next integer before the value.
+Width and precision are limited to 256. For strings they apply to Unicode
+code points. Floating-point formatting uses the pinned Wasm C library's
+numeric conversions. Length modifiers, pointers, positional
+arguments, and writes through `%n` are outside the supported grammar.
+
+```sh
+core-math-wasm 'utf16 textmode bom 2 echo 42 1.25 "value=%04d, reading=%.2f\n" wprintf drop fdrop' > labeled.utf16
+core-math-wasm - < examples/utf16-bottles.worth > bottles.utf16
+iconv -f UTF-16 -t UTF-8 bottles.utf16
+```
 
 ### Comments and inline definitions
 
@@ -690,8 +732,8 @@ Existing programs using `integer_rounding MODE` remain accepted.
 | Emitted i64 and f64 values | 0–65,536 combined per execution |
 | Work budget | 1,000,000 units per execution |
 | Matrix input and output | 8,192 input and 4,096 output f64 values |
-| Binary stdout and stderr | 4,096 bytes per stream per execution |
-| Wasm linear memory | Fixed 62 pages (3,968 KiB) per batch instance |
+| Binary stdout and stderr | 4,096 bytes per stream by default, configurable up to 32,768 |
+| Wasm linear memory | Fixed 65 pages (4,160 KiB) per batch instance |
 
 Stack capacity is fixed in the shipped Wasm. Changing it requires changing
 `max_stack` in [the guest limits](../src/batch/program.zig) and rebuilding
@@ -710,8 +752,8 @@ across loops and words. An extra emission returns `result_limit`. The result
 buffer reserves 1 MiB of the instance's fixed memory.
 
 Every instruction, including every executed `end`, spends one unit from the
-same job budget. Matrix terms, random draws, and bytes appended by `echo`
-consume additional units.
+same job budget. Matrix terms, random draws, formatted input bytes, and
+appended output bytes consume additional units.
 Nested loops that stay within their own count limits can still hit the shared
 budget and return `work_limit`. This bounds guest execution regardless of
 worker scheduling. Host startup, message traffic and OS scheduling affect
@@ -806,7 +848,7 @@ outputs with one uninterrupted run, including jobs that use both generators.
 ## Raw Wasm ABI
 
 `batch_buffer(i)` returns a byte offset in the exported fixed memory.
-Regions 0 through 6 contain source or template bytes (69704), schema or argument kind
+Regions 0 through 6 contain source or template bytes (69708), schema or argument kind
 bytes (64), little-endian argument payloads (64 × u64), input data
 (8192 × f64), seed bytes (32), matrix output (4096 × f64), and emitted results
 (65536 × 16 bytes), respectively.
@@ -854,4 +896,5 @@ Status numbers in order from zero are `ok`, `input_limit`, `syntax`,
 `missing_seed`, `invalid_template`, `result_limit`, `boolean`, `shift_range`,
 `exponent_range`, `expectation_failed`, `unresolved_rounding`,
 `unsupported_rounding`, `unsupported_kernel`, `type_conflict`,
-`invalid_string`, `string_limit`, `echo_length`, `echo_byte`, and `echo_limit`.
+`invalid_string`, `string_limit`, `echo_length`, `echo_byte`, `echo_limit`,
+`text_mode`, `format_syntax`, and `format_limit`.

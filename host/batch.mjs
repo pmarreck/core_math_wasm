@@ -5,6 +5,7 @@ const names = [
   'missing_seed', 'invalid_template', 'result_limit', 'boolean', 'shift_range', 'exponent_range',
   'expectation_failed', 'unresolved_rounding', 'unsupported_rounding', 'unsupported_kernel', 'type_conflict',
   'invalid_string', 'string_limit', 'echo_length', 'echo_byte', 'echo_limit',
+  'text_mode', 'format_syntax', 'format_limit',
 ];
 
 export class BatchError extends Error {
@@ -23,7 +24,7 @@ const floatBitWidths = Object.freeze({b16:16, bf16:16, b80:80, b128:128});
 const encodedTypes = ['b16', 'bf16', 'b80', 'b128'];
 const kinds = [undefined, 'i64', 'f64', 'u32', 'f32', ...encodedTypes];
 const floatTypes = ['f64', 'f32', ...encodedTypes];
-const maxTemplateBytes = 8 + 64 + 4096 * 17;
+const maxTemplateBytes = 8 + 64 + 4096 * 17 + 4;
 
 // (module (func (result i32) i32.const 0 i8x16.splat i8x16.extract_lane_u 0))
 const simdProbe = Uint8Array.of(
@@ -128,6 +129,11 @@ export class Batch {
   programTypes(program) {
     const types = this.#entry(program).types ?? this.exportTemplate(program)[7];
     return {int:types & 1 ? 'u32' : 'i64', float:floatTypes[(types >> 1) & 7]};
+  }
+
+  programTextMode(program) {
+    const types = this.#entry(program).types ?? this.exportTemplate(program)[7];
+    return types & 0x40 ? 'utf16' : 'utf8';
   }
 
   callable(source, schema = []) {

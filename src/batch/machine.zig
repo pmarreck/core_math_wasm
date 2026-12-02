@@ -8,6 +8,8 @@ const scaled = @import("scaled.zig");
 const kernels = @import("kernels.zig");
 const small_kernels = @import("../wasm/small-kernels.zig");
 const storage = @import("storage.zig");
+const format_output = @import("format-output.zig");
+const text_stack = @import("text-stack.zig");
 const short_float = @import("short-float.zig");
 const wide_float = @import("wide-float.zig");
 const wide_kernels = @import("../wasm/wide-kernels.zig");
@@ -109,6 +111,19 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                 },
                 .fd1, .fd2 => self.results.text.destination = if (op == .fd1) .stdout else .stderr,
                 .echo => return self.results.text.echo(Int, &self.ints, &self.ni, &self.remaining, self.results.count),
+                .bom => if (self.results.text.mode == .utf16) return self.pushInt(text_stack.bom),
+                .printf, .wprintf => return format_output.run(
+                    Int,
+                    Float,
+                    &self.results.text,
+                    if (op == .printf) .utf8 else .utf16,
+                    &self.ints,
+                    &self.ni,
+                    self.floats[0..self.nf],
+                    if (Float == u16) self.short_format else .b16,
+                    &self.remaining,
+                    self.results.count,
+                ),
                 .add, .sub, .mul => {
                     if (self.ni < 2) return .underflow;
                     const b = self.popInt();

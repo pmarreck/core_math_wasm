@@ -175,6 +175,8 @@ export fn batch_run(data_len: u32, seed: u64, stream: u64, secure_seed_len: u32)
     defer std.crypto.secureZero(u8, &seed_bytes);
     if (data_len > data.len or (secure_seed_len != 0 and secure_seed_len != seed_bytes.len)) return setStatus(.input_limit);
     const slot = resolve(bound) orelse return setStatus(.not_bound);
+    results.text.mode = slot.program.types.text_mode;
+    results.text.limits = slot.program.limits;
     const previous = if (options.c_rounding) directed.setDirection(slot.program.types.c_rounding) else {};
     defer if (options.c_rounding) {
         _ = directed.setDirection(previous);

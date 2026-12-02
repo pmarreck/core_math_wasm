@@ -65,6 +65,10 @@ pub fn build(b: *std.Build) void {
     options.addOption([]const []const u8, "kernel_symbols", names[0..selected.value.len]);
     options.addOption([]const []const u8, "support_symbols", extras);
     root.addOptions("options", options);
+    if (batch) {
+        root.addObjectFile(b.path("format-libc/libc-printscan-long-double.a"));
+        root.addObjectFile(b.path("format-libc/libc.a"));
+    }
     const c_flags = [_][]const u8{ "-std=c11", "-O2", "-fno-fast-math", "-ffp-contract=off", "-ffunction-sections", "-fdata-sections" };
     const nearest_flags = c_flags ++ [_][]const u8{"-Isrc/wasm/nearest-env"};
     const pow_guard_flags = nearest_flags ++ [_][]const u8{"-DCORE_MATH_WASM_TEST_POW_GUARD"};
@@ -110,7 +114,7 @@ pub fn build(b: *std.Build) void {
     lib.entry = .disabled;
     lib.link_gc_sections = true;
     lib.stack_size = 65536;
-    lib.initial_memory = (if (batch) @as(u64, 62) else 18) * 65536;
+    lib.initial_memory = (if (batch) @as(u64, 65) else 18) * 65536;
     lib.max_memory = lib.initial_memory;
     b.installArtifact(lib);
     b.getInstallStep().dependOn(&b.addInstallFile(lib.getEmittedLlvmIr(), "share/core-math/root.ll").step);

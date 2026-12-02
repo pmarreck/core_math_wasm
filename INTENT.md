@@ -37,9 +37,10 @@ call. Reduced host-boundary overhead is a hypothesis to measure.
   only on a cooperative host.
 - Programs explicitly emit zero or more typed values in order. Both stacks
   must be empty on successful completion. Failed runs publish no results.
-- Worth strings push encoded bytes and their length onto the integer stack.
-  Support UTF-8 and little-endian UTF-16. Programs can emit bounded binary
-  stdout and stderr streams independently of typed values.
+- Worth strings push UTF-8 bytes or Unicode code points onto the integer
+  stack, followed by the encoded byte length. Support UTF-8 and UTF-16LE
+  output and format stack values without consuming them. Programs can emit
+  bounded binary stdout and stderr streams independently of typed values.
 - Compile readable programs into instance-owned handles. Bind typed positional
   arguments and reuse the compiled program without reparsing it. Handles live
   for the caller's Wasm instance.

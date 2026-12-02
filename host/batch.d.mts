@@ -35,6 +35,7 @@ export class Batch {
   constructor(module: WebAssembly.Module);
   compile(source: string, schema?: readonly ArgumentKind[]): CompiledProgram;
   programTypes(program: CompiledProgram): {int: 'i64' | 'u32'; float: Exclude<CellKind, 'i64' | 'u32'>};
+  programTextMode(program: CompiledProgram): 'utf8' | 'utf16';
   callable(source: string, schema?: readonly ArgumentKind[]): ((...args: Cell[]) => Cell[]) & {release(): void};
   /** Internal, runtime-only transport between instances of the same build. */
   exportTemplate(program: CompiledProgram): Uint8Array;

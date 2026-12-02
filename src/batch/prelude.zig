@@ -2,7 +2,7 @@ const std = @import("std");
 const stacks = @import("stack-types.zig");
 const text = @import("source.zig");
 const tokens = @import("tokens.zig");
-const literal = @import("text-literal.zig");
+const text_stack = @import("text-stack.zig");
 const Word = @import("program.zig").Word;
 
 pub const IntegerRounding = enum {
@@ -41,7 +41,9 @@ const Configuration = struct {
     rounding: IntegerRounding = .toward_zero,
     atan2_failure: Atan2Failure = .@"error",
     c_rounding: ?stacks.CRounding = null,
-    text_mode: literal.Mode = .utf8,
+    text_mode: text_stack.Mode = .utf8,
+    auto_bom: bool = false,
+    limits: ?[2]u16 = null,
 };
 
 pub fn read(lexer: *text.Lexer) error{Syntax}!Configuration {
@@ -49,8 +51,10 @@ pub fn read(lexer: *text.Lexer) error{Syntax}!Configuration {
     var rounding: ?IntegerRounding = null;
     var atan2_failure: ?Atan2Failure = null;
     var c_rounding: ?stacks.CRounding = null;
-    var text_mode: ?literal.Mode = null;
-    for (0..5) |_| {
+    var text_mode: ?text_stack.Mode = null;
+    var auto_bom = false;
+    var limits: ?[2]u16 = null;
+    for (0..7) |_| {
         if (try stacks.read(lexer)) |configured| {
             if (selection != null) return error.Syntax;
             selection = configured;
@@ -66,9 +70,27 @@ pub fn read(lexer: *text.Lexer) error{Syntax}!Configuration {
         } else if (try readTextMode(lexer)) |mode| {
             if (text_mode != null) return error.Syntax;
             text_mode = mode;
-        } else break;
+        } else if (try readLimits(lexer)) |configured| {
+            if (limits != null) return error.Syntax;
+            limits = configured;
+        } else {
+            var lookahead = lexer.*;
+            const first = try lookahead.next() orelse break;
+            if (!tokens.matches(first, "auto_bom")) break;
+            if (auto_bom) return error.Syntax;
+            auto_bom = true;
+            lexer.* = lookahead;
+        }
     }
-    return .{ .selection = selection orelse .{}, .rounding = rounding orelse .toward_zero, .atan2_failure = atan2_failure orelse .@"error", .c_rounding = c_rounding, .text_mode = text_mode orelse .utf8 };
+    return .{
+        .selection = selection orelse .{},
+        .rounding = rounding orelse .toward_zero,
+        .atan2_failure = atan2_failure orelse .@"error",
+        .c_rounding = c_rounding,
+        .text_mode = text_mode orelse .utf8,
+        .auto_bom = auto_bom,
+        .limits = limits,
+    };
 }
 
 fn readCRounding(lexer: *text.Lexer) error{Syntax}!?stacks.CRounding {
@@ -109,19 +131,35 @@ fn readRounding(lexer: *text.Lexer) error{Syntax}!?IntegerRounding {
     return mode;
 }
 
-fn readTextMode(lexer: *text.Lexer) error{Syntax}!?literal.Mode {
+fn readTextMode(lexer: *text.Lexer) error{Syntax}!?text_stack.Mode {
     var lookahead = lexer.*;
     const first = try lookahead.next() orelse return null;
-    const mode = tokens.named(literal.Mode, first) orelse return null;
+    const mode = tokens.named(text_stack.Mode, first) orelse return null;
     const next = try lookahead.next() orelse return null;
     if (!tokens.matches(next, "textmode")) return null;
     lexer.* = lookahead;
     return mode;
 }
 
+fn readLimits(lexer: *text.Lexer) error{Syntax}!?[2]u16 {
+    var probe = lexer.*;
+    const first = try probe.next() orelse return null;
+    if (!std.ascii.isDigit(first[0])) return null;
+    const second = try probe.next() orelse return null;
+    if (!std.ascii.isDigit(second[0])) return null;
+    const word = try probe.next() orelse return null;
+    if (!tokens.matches(word, "output_limits")) return null;
+    const stdout = std.fmt.parseInt(u16, first, 10) catch return error.Syntax;
+    const stderr = std.fmt.parseInt(u16, second, 10) catch return error.Syntax;
+    if (stdout > text_stack.capacity or stderr > text_stack.capacity) return error.Syntax;
+    lexer.* = probe;
+    return .{ stdout, stderr };
+}
+
 pub fn reserved(name: []const u8) bool {
     return tokens.named(IntegerRounding, name) != null or
-        tokens.named(literal.Mode, name) != null or
+        tokens.named(text_stack.Mode, name) != null or
         tokens.matches(name, rounding_word) or tokens.matches(name, c_rounding_word) or
-        tokens.matches(name, atan2_failure_word) or tokens.matches(name, "textmode");
+        tokens.matches(name, atan2_failure_word) or tokens.matches(name, "textmode") or
+        tokens.matches(name, "auto_bom") or tokens.matches(name, "output_limits");
 }

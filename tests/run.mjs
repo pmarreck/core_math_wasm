@@ -34,6 +34,7 @@ const checks = [
   ['batch-providers','batch-providers.mjs',[langSimd,languageCRounding,languageSelected,cRounding]],
   ['qualified-kernels','qualified-kernels.mjs',[fast,lang,langSimd,languageSelected]],
   ['worth-text','worth.mjs',[lang,langSafe,langSimd]],
+  ['worth-format','worth-format.mjs',[langSafe,langSimd]],
   ['batch-simd-loader','batch-loader.mjs',[lang,langSimd]],
   ['standalone-c-rounding','c-rounding.mjs',[cRounding,nativeReference,oracle,upstream,'sample']],
   ['c-rounding-binary32-kernels','c-rounding-kernels.mjs',[cRounding,nativeReference,oracle,upstream,'sample']],

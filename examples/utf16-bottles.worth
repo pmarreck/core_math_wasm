@@ -1,0 +1,11 @@
+utf16 textmode
+32768 4096 output_limits
+
+bom 2 echo
+198
+99 repeat
+  dup "%d bytes of utf16LE on the stack, %d bytes of utf16LE.\nTake one down, echo it out, " wprintf drop
+  2 -
+  "%d bytes of utf16LE on the stack.\n\n" wprintf
+end
+drop

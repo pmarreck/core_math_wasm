@@ -8,6 +8,7 @@ const literals = @import("literals.zig");
 const qualified = @import("qualified.zig");
 const prelude = @import("prelude.zig");
 const text_literal = @import("text-literal.zig");
+const text_stack = @import("text-stack.zig");
 
 pub const packing = @import("options").packing;
 pub const pack_expressions = packing != .none and builtin.cpu.arch == .wasm32 and
@@ -63,6 +64,9 @@ pub const Status = enum(u32) {
     echo_length,
     echo_byte,
     echo_limit,
+    text_mode,
+    format_syntax,
+    format_limit,
 };
 
 // These ordinals are used by template.zig. Bump its version if they change.
@@ -186,6 +190,9 @@ pub const Word = enum(u8) {
     echo,
     fd1,
     fd2,
+    bom,
+    printf,
+    wprintf,
 
     pub fn scaledOptions(self: Word) struct { mode: Word, remainder: bool } {
         const slot = @backingInt(self) - @backingInt(Word.@"*/");
@@ -222,14 +229,19 @@ pub const Program = struct {
     pairings: if (pack_expressions) [max_instructions]Pairing else void = undefined,
     has_pairings: bool = false,
     types: StackTypes = .{},
+    limits: [2]u16 = text_stack.default_limits,
 
     pub fn compile(self: *Program, source: []const u8, schema: []const u8, info: *qualified.Info) Status {
         self.count = 0;
         self.arity = @intCast(schema.len);
-        var lexer: text.Lexer = .{ .input = source };
+        const bom_len: usize = if (std.mem.startsWith(u8, source, "\xef\xbb\xbf")) 3 else 0;
+        var lexer: text.Lexer = .{ .input = source, .cursor = bom_len };
         const config = prelude.read(&lexer) catch return .syntax;
         const body = source[lexer.cursor..];
         self.types = config.selection.types;
+        self.types.text_mode = config.text_mode;
+        self.types.custom_limits = config.limits != null;
+        self.limits = config.limits orelse text_stack.default_limits;
         const selection = if (std.mem.indexOf(u8, body, "cr_") != null)
             qualified.select(lexer, if (config.selection.explicit_float) self.types.precision else null, info) catch |err| return switch (err) {
                 error.Syntax => .syntax,
@@ -256,7 +268,7 @@ pub const Program = struct {
             .input = source,
             .rounding = config.rounding,
             .atan2_failure = config.atan2_failure,
-            .text_mode = config.text_mode,
+            .auto_bom = config.auto_bom,
             .dictionary = selection.dictionary,
         };
         const plain = compiler.compilePlain(body);
@@ -277,7 +289,7 @@ const Compiler = struct {
     input: []const u8,
     rounding: prelude.IntegerRounding,
     atan2_failure: prelude.Atan2Failure,
-    text_mode: text_literal.Mode,
+    auto_bom: bool,
     dictionary: text.Dictionary = .{},
     linker: flow.Linker = .{},
 
@@ -317,7 +329,7 @@ const Compiler = struct {
         var structure: flow.Linker = .{};
         var single: ?text.Range = null;
         var high: u64 = undefined;
-        var string_bytes: [max_stack - 1]u8 = undefined;
+        var string_cells: [max_stack - 1]u32 = undefined;
         var local_types = self.program.types;
         if (definition.kernels.first != 0) local_types.precision = qualified.precisionAt(self.input, definition.kernels.first);
         while (body.next() catch return .syntax) |token| {
@@ -330,8 +342,8 @@ const Compiler = struct {
             }
             single = if (size == 0) .{ .start = @intCast(body.cursor - token.len), .end = @intCast(body.cursor) } else null;
             const added: u16 = if (token[0] == '"') blk: {
-                const bytes = text_literal.encode(self.text_mode, token, &string_bytes) catch |err| return stringStatus(err);
-                break :blk @intCast(bytes.len + 1);
+                const string = text_literal.encode(self.program.types.text_mode, self.auto_bom, token, &string_cells) catch |err| return text_literal.status(err);
+                break :blk @intCast(string.cells.len + 1);
             } else blk: {
                 _ = self.decodeValue(token, local_types, &high, true) catch |err| {
                     if (err == error.Arity) return .arity;
@@ -386,7 +398,7 @@ const Compiler = struct {
     }
 
     fn append(self: *Compiler, token: []const u8, scope: usize, comptime allow_aliases: bool) Status {
-        if (allow_aliases and token[0] == '"') return self.appendString(token);
+        if (allow_aliases and token[0] == '"') return text_literal.append(self.program, self.auto_bom, token);
         const count = self.program.count;
         if (count == max_instructions) return .instruction_limit;
         var instruction = self.decodeValue(token, self.program.types, &self.program.literal_high[count], allow_aliases) catch |err| blk: {
@@ -398,18 +410,6 @@ const Compiler = struct {
         if (instruction == .word) instruction.word = optimizeBoolean(instruction.word, self.program.instructions[0..count], self.program.types.trueValue());
         self.program.instructions[count] = instruction;
         self.program.count += 1;
-        return .ok;
-    }
-
-    noinline fn appendString(self: *Compiler, token: []const u8) Status {
-        var scratch: [max_stack - 1]u8 = undefined;
-        const bytes = text_literal.encode(self.text_mode, token, &scratch) catch |err| return stringStatus(err);
-        const count = self.program.count;
-        if (bytes.len >= max_instructions - count) return .instruction_limit;
-        const dest = self.program.instructions[count..][0 .. bytes.len + 1];
-        for (dest[0..bytes.len], 0..) |*instruction, i| instruction.* = .{ .int = bytes[bytes.len - 1 - i] };
-        dest[bytes.len] = .{ .int = @intCast(bytes.len) };
-        self.program.count += @intCast(dest.len);
         return .ok;
     }
 
@@ -441,13 +441,6 @@ fn compileStatus(err: error{ Syntax, Nesting }) Status {
     return switch (err) {
         error.Syntax => .syntax,
         error.Nesting => .nesting,
-    };
-}
-
-fn stringStatus(err: text_literal.Error) Status {
-    return switch (err) {
-        error.InvalidString => .invalid_string,
-        error.StringLimit => .string_limit,
     };
 }
 

@@ -9,6 +9,7 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## Batching runtime
 
+- [x] Add code-point UTF-16LE strings, BOM controls, bounded format words, and a verified 99-verse example (context: docs/batch-runtime.md#formatted-output; done 2026-12-02 13:19 EST).
 - [x] Name the language Worth and add UTF-8 and UTF-16LE string literals and bounded binary stdout/stderr (context: docs/batch-runtime.md#strings-and-byte-output; done 2026-12-02 11:08 EST).
 - [x] Expose the same qualified kernel names in direct calls, CLI scalar calls, and compiled programs, with float-stack inference and conflict diagnostics (context: docs/batch-runtime.md#qualified-kernel-names; done 2026-12-02 09:16 EST).
 - [x] Integrate the eight-column matrix kernel, preserve the small-matrix path, and verify covariance and point-cloud performance (context: docs/boundary-benchmark.md#eight-column-matrix-kernel; done 2026-12-01 21:18 EST).
@@ -17,7 +18,6 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## CORE-MATH coverage in priority order
 
-- [x] Port binary80 power and replay its full pinned corpus (context: docs/scalar-contract.md#binary80-power; done 2026-12-01 18:46 EST).
 - [x] Finish kernels that require replacing architecture-specific assembly or floating-point status machinery, then verify complete coverage of the pinned inventory and its applicable numerical test assertions (context: docs/scalar-contract.md#full-library-coverage; done 2026-12-01 18:46 EST).
 
 ## Game workload performance

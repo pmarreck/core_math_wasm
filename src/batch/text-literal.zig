@@ -1,27 +1,60 @@
 const std = @import("std");
 const unicode = std.unicode;
 
-pub const Mode = enum { utf8, utf16 };
-pub const Error = error{ InvalidString, StringLimit };
+const text = @import("text-stack.zig");
+const p = @import("program.zig");
 
-/// Decode source UTF-8 and escapes to Unicode scalar values, then emit the
-/// chosen encoding. UTF-16 uses little-endian code units and has no BOM.
-pub fn encode(mode: Mode, literal: []const u8, out: []u8) Error![]const u8 {
+pub const Error = error{ InvalidString, StringLimit };
+pub const Encoded = struct { cells: []const u32, byte_count: u32 };
+
+pub noinline fn append(program: *p.Program, auto_bom: bool, token: []const u8) p.Status {
+    var scratch: [p.max_stack - 1]u32 = undefined;
+    const string = encode(program.types.text_mode, auto_bom, token, &scratch) catch |err| return status(err);
+    const cells = string.cells;
+    const count = program.count;
+    if (cells.len >= p.max_instructions - count) return .instruction_limit;
+    const dest = program.instructions[count..][0 .. cells.len + 1];
+    for (dest[0..cells.len], 0..) |*instruction, i| instruction.* = .{ .int = cells[cells.len - 1 - i] };
+    dest[cells.len] = .{ .int = string.byte_count };
+    program.count += @intCast(dest.len);
+    return .ok;
+}
+
+pub fn status(err: Error) p.Status {
+    return switch (err) {
+        error.InvalidString => .invalid_string,
+        error.StringLimit => .string_limit,
+    };
+}
+
+/// Escape decoding and stack layout happen once at compile time.
+pub fn encode(mode: text.Mode, auto_bom: bool, literal: []const u8, out: []u32) Error!Encoded {
     var input = literal[1 .. literal.len - 1];
-    var written: usize = 0;
+    var count: usize = 0;
+    var bytes: u32 = 0;
+    if (mode == .utf16 and auto_bom) {
+        out[0] = text.bom;
+        count = 1;
+        bytes = 2;
+    }
     while (input.len != 0) {
         const scalar = try nextScalar(&input);
         if (!unicode.utf8ValidCodepoint(scalar)) return error.InvalidString;
-        var bytes: [4]u8 = undefined;
-        const count: usize = switch (mode) {
-            .utf8 => unicode.utf8Encode(scalar, &bytes) catch unreachable,
-            .utf16 => encodeUtf16(scalar, &bytes),
-        };
-        if (count > out.len - written) return error.StringLimit;
-        @memcpy(out[written..][0..count], bytes[0..count]);
-        written += count;
+        if (mode == .utf16) {
+            if (count == out.len) return error.StringLimit;
+            out[count] = scalar;
+            count += 1;
+            bytes += @intCast(text.utf16Size(scalar));
+        } else {
+            var utf8: [4]u8 = undefined;
+            const len = text.writeCode(.utf8, scalar, &utf8);
+            if (len > out.len - count) return error.StringLimit;
+            for (out[count..][0..len], utf8[0..len]) |*cell, byte| cell.* = byte;
+            count += len;
+            bytes += @intCast(len);
+        }
     }
-    return out[0..written];
+    return .{ .cells = out[0..count], .byte_count = bytes };
 }
 
 fn nextScalar(input: *[]const u8) Error!u21 {
@@ -80,15 +113,4 @@ fn unicodeEscape(input: *[]const u8) Error!u21 {
     input.* = input.*[2..];
     const second: u16 = @intCast(try hex(input, 4));
     return unicode.utf16DecodeSurrogatePair(&.{ first, second }) catch error.InvalidString;
-}
-
-fn encodeUtf16(scalar: u21, out: *[4]u8) usize {
-    if (scalar < 0x10000) {
-        std.mem.writeInt(u16, out[0..2], @intCast(scalar), .little);
-        return 2;
-    }
-    const offset = scalar - 0x10000;
-    std.mem.writeInt(u16, out[0..2], 0xd800 | @as(u16, @intCast(offset >> 10)), .little);
-    std.mem.writeInt(u16, out[2..4], 0xdc00 | @as(u16, @intCast(offset & 0x3ff)), .little);
-    return 4;
 }

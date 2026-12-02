@@ -92,6 +92,15 @@ Worth can label numeric results and write a separate diagnostic stream.
 This prints `distance=5` to stdout and `done` to stderr. Quoted strings
 default to UTF-8, and `utf16 textmode` uses UTF-16LE. [Worth strings and byte output](docs/batch-runtime.md#strings-and-byte-output)
 
+`printf` and `wprintf` interpolate stack values and leave them available for
+further computation. This UTF-16LE example starts at 198 and counts down by
+two across all 99 verses. [Formatting reference](docs/batch-runtime.md#formatted-output)
+
+```sh
+./bin/linux-amd64/core-math-wasm - < examples/utf16-bottles.worth > bottles.utf16
+iconv -f UTF-16 -t UTF-8 bottles.utf16
+```
+
 ```sh
 ./build --cli
 ./bin/linux-amd64/core-math-wasm '0 {0} repeat {1} add end .' 7 9  # 63

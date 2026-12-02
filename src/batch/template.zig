@@ -2,13 +2,15 @@ const std = @import("std");
 const p = @import("program.zig");
 const flow = @import("flow.zig");
 const wide_float = @import("wide-float.zig");
+const text_stack = @import("text-stack.zig");
 
 const magic = "CMB\x02";
 const header_len = 8;
 const instruction_len = 9;
 const wide_extra = 8;
 const Opcode = enum(u8) { word = 0, int = 1, float = 2, param = 3, repeat = 4, end = 5, control = 6, short = 7, wide = 8 };
-pub const max_len = header_len + p.max_params + p.max_instructions * (instruction_len + wide_extra);
+const limits_len = 4;
+pub const max_len = header_len + p.max_params + p.max_instructions * (instruction_len + wide_extra) + limits_len;
 
 pub fn encode(program: *const p.Program, buffer: *[max_len]u8) usize {
     @memcpy(buffer[0..magic.len], magic);
@@ -41,15 +43,30 @@ pub fn encode(program: *const p.Program, buffer: *[max_len]u8) usize {
             offset += wide_extra;
         }
     }
+    if (program.types.custom_limits) {
+        for (program.limits) |limit| {
+            std.mem.writeInt(u16, buffer[offset..][0..2], limit, .little);
+            offset += 2;
+        }
+    }
     return offset;
 }
 
-pub fn decode(program: *p.Program, bytes: []const u8) p.Status {
-    if (bytes.len < header_len or !std.mem.eql(u8, bytes[0..magic.len], magic)) {
+pub fn decode(program: *p.Program, input: []const u8) p.Status {
+    if (input.len < header_len or !std.mem.eql(u8, input[0..magic.len], magic)) {
         return .invalid_template;
     }
-    const types: p.StackTypes = @bitCast(bytes[7]);
+    const types: p.StackTypes = @bitCast(input[7]);
     if (!types.valid()) return .invalid_template;
+    var bytes = input;
+    var limits = text_stack.default_limits;
+    if (types.custom_limits) {
+        if (input.len < header_len + limits_len) return .invalid_template;
+        bytes = input[0 .. input.len - limits_len];
+        const encoded = input[bytes.len..][0..limits_len];
+        limits = .{ std.mem.readInt(u16, encoded[0..2], .little), std.mem.readInt(u16, encoded[2..4], .little) };
+        for (limits) |limit| if (limit > text_stack.capacity) return .invalid_template;
+    }
     const count = std.mem.readInt(u16, bytes[4..6], .little);
     const arity = bytes[6];
     const first = header_len + @as(usize, arity);
@@ -118,5 +135,6 @@ pub fn decode(program: *p.Program, bytes: []const u8) p.Status {
     program.count = count;
     program.arity = arity;
     program.types = types;
+    program.limits = limits;
     return .ok;
 }

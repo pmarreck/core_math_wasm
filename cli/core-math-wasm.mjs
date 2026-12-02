@@ -22,14 +22,16 @@ Built-in words accept lowercase, uppercase, and an initial capital. Your definit
 Use if ... else ... then (or ?? ... :: ... ;;) to branch on an integer flag.
 Use . to emit an integer and f. to emit a float. Finish with both stacks empty.
 Use "text\\n" echo to write bytes. Use fd2 (>&2) for stderr and fd1 (>&1) for stdout.
-Text literals use UTF-8 by default. Start with utf16 textmode for UTF-16LE.
-Use - as PROGRAM to read the program from stdin.
+Text output defaults to UTF-8. Use utf16 textmode for UTF-16LE.
+Use printf in UTF-8 mode or wprintf in UTF-16 mode to format stack values.
+Use - as PROGRAM to read UTF-8 or BOM-marked UTF-16LE source from stdin.
 
   -h, --help                Show this help
       --about               Show version, description, platform, and build
   -V, --version             Show the release version
       --json                Write values, matrix output, and any stdout bytes (Base64) as JSON
       --show-program        Print the program with CLI placeholders resolved and argument types to stderr
+      --source-encoding ENC Set stdin source encoding (auto, utf8, or utf16le)
       --scalar SYMBOL       Call a named export directly, for example cr_sincosf
       --c-rounding          Enable per-program C rounding modes for binary32
       --data FILE           Read a JSON array of f64 inputs, or - for stdin
@@ -46,6 +48,7 @@ class UsageError extends Error {}
 const switches = new Set(['--help', '--about', '--version', '--json', '--show-program', '--c-rounding']);
 const namedValues = new Map([
   ['--scalar', 'a CORE-MATH export name'],
+  ['--source-encoding', 'auto, utf8, or utf16le'],
   ['--data', 'a JSON file path or - for stdin'],
   ['--seed', 'an unsigned 64-bit integer'],
   ['--stream', 'an unsigned 64-bit integer'],
@@ -150,6 +153,27 @@ function readInput(file, option) {
   }
 }
 
+function programSource(text, encoding) {
+  if (!['auto', 'utf8', 'utf16le'].includes(encoding)) {
+    throw new UsageError('--source-encoding expects auto, utf8, or utf16le');
+  }
+  if (text !== '-') {
+    if (encoding !== 'auto') throw new UsageError('--source-encoding requires PROGRAM from stdin');
+    return text.replace(/^\uFEFF/u, '');
+  }
+  const bytes = readInput('-', 'PROGRAM');
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+    throw new UsageError('PROGRAM uses UTF-16BE. Use UTF-16LE or UTF-8.');
+  }
+  const bom = bytes[0] === 0xff && bytes[1] === 0xfe;
+  const kind = encoding === 'utf16le' || (encoding === 'auto' && bom) ? 'utf-16le' : 'utf-8';
+  try {
+    return new TextDecoder(kind, {fatal:true}).decode(bytes);
+  } catch {
+    throw new UsageError('PROGRAM is invalid ' + kind.toUpperCase() + ' source');
+  }
+}
+
 function dataFor(file) {
   if (file === undefined) return [];
   const contents = readInput(file, '--data');
@@ -174,15 +198,18 @@ function jsonCell(value) {
   return Number.isFinite(value) && !Object.is(value, -0) ? value : scalarText(value);
 }
 
-function writeResults(options, results, kindOf, output = [], stdout) {
+function writeResults(options, results, kindOf, output = [], stdout, textMode) {
   if (options.has('--json')) {
     const values = results.map(value => ({kind:kindOf(value), value:jsonCell(value)}));
     const stdoutBase64 = stdout && Buffer.from(stdout).toString('base64');
     console.log(JSON.stringify({values, output:Array.from(output, jsonCell), stdoutBase64}));
-  } else if (results.length) console.log(results.map(scalarText).join('\n'));
+  } else if (results.length) {
+    const lines = results.map(scalarText).join('\n') + '\n';
+    process.stdout.write(textMode === 'utf16' ? Buffer.from(lines, 'utf16le') : lines);
+  }
 }
 
-function writeProgramResults(options, batch, results, kindOf) {
+function writeProgramResults(options, batch, results, kindOf, mode) {
   const bytes = batch.byteOutput();
   if (bytes?.stderr) process.stderr.write(bytes.stderr);
   if (options.has('--json')) {
@@ -191,15 +218,15 @@ function writeProgramResults(options, batch, results, kindOf) {
   }
   let from = 0;
   if (bytes?.stdout) for (const {beforeResult, bytes:chunk} of batch.stdoutWrites()) {
-    if (from < beforeResult) writeResults(options, results.slice(from, beforeResult), kindOf);
+    if (from < beforeResult) writeResults(options, results.slice(from, beforeResult), kindOf, undefined, undefined, mode);
     process.stdout.write(chunk);
     from = beforeResult;
   }
-  writeResults(options, from ? results.slice(from) : results, kindOf);
+  writeResults(options, from ? results.slice(from) : results, kindOf, undefined, undefined, mode);
 }
 
 async function runScalar(product, options, args) {
-  for (const option of ['--data', '--seed', '--stream', '--secure-seed', '--show-program']) {
+  for (const option of ['--data', '--seed', '--stream', '--secure-seed', '--show-program', '--source-encoding']) {
     if (options.has(option)) throw new UsageError(`${option} requires a program`);
   }
   const symbol = options.get('--scalar');
@@ -251,10 +278,13 @@ const guestHints = {
   shift_range:'a shift count must be from 0 to 63',
   exponent_range:'** expects a nonnegative i64 exponent',
   invalid_string:'expected valid Unicode and a supported escape in a quoted string',
-  string_limit:'a string can push at most 255 encoded bytes plus its length',
-  echo_length:'echo expects a nonnegative byte length',
+  string_limit:'a string can push at most 255 bytes in UTF-8 or 255 code points in UTF-16, plus its length',
+  echo_length:'expected a nonnegative byte length that matches the encoded text',
   echo_byte:'echo expects each byte value to be from 0 to 255',
-  echo_limit:'echo exceeded 4,096 bytes on one output stream',
+  echo_limit:'output exceeded the stream limit. The default is 4,096 bytes. Set stdoutBytes stderrBytes output_limits, up to 32,768 per stream',
+  text_mode:'use printf with UTF-8 and wprintf with utf16 textmode',
+  format_syntax:'expected a supported printf conversion',
+  format_limit:'format width and precision can be at most 256',
 };
 
 async function main(regular, directed, version, argv) {
@@ -286,7 +316,7 @@ async function main(regular, directed, version, argv) {
   if (args.length > 64) throw new UsageError('expected at most 64 arguments');
   const seed = u64(options.get('--seed'), '--seed');
   const stream = u64(options.get('--stream'), '--stream');
-  const source = programText === '-' ? readInput('-', 'PROGRAM').toString('utf8') : programText;
+  const source = programSource(programText, options.get('--source-encoding') ?? 'auto');
   // Preserve the guest source limit even when brace substitution shrinks the input.
   if (Buffer.byteLength(source) > 65536) throw new UsageError('program exceeds 64 KiB');
   const sourceText = sourceFor(source);
@@ -310,7 +340,7 @@ async function main(regular, directed, version, argv) {
   }
   batch.bind(program, values);
   const results = batch.run({dataLength:batch.setData(data), seed, stream, secureSeed});
-  writeProgramResults(options, batch, results, kindOf);
+  writeProgramResults(options, batch, results, kindOf, batch.programTextMode(program));
 }
 
 try {

@@ -14,6 +14,7 @@
     each = f: nixpkgs.lib.genAttrs systems (system: f (import nixpkgs { inherit system; }));
     wasm = pkgs: let
       version = "0.1.0";
+      formatLibc = pkgs.pkgsCross.wasi32.wasilibc;
       kernels = builtins.fromJSON (builtins.readFile ./kernels.json);
       bySymbol = builtins.listToAttrs (map (k: { name = k.symbol; value = k; }) kernels);
       linkClosure = symbols: map (entry: bySymbol.${entry.key}) (builtins.genericClosure {
@@ -39,6 +40,9 @@
           export ZIG_GLOBAL_CACHE_DIR="$TMPDIR/zig-global"
           export ZIG_LOCAL_CACHE_DIR="$TMPDIR/zig-local"
           mkdir upstream
+          ${pkgs.lib.optionalString lang ''
+            ln -s '${formatLibc}/lib/wasm32-wasip1' format-libc
+          ''}
           cat > selected-kernels.json <<'EOF'
           ${builtins.toJSON selected}
           EOF
@@ -92,6 +96,11 @@
           '') linked}
           cp '${pkgs.zig_0_17.src}/LICENSE' "$out/share/core-math/licenses/Zig.txt"
           cp '${pkgs.zig_0_17}/lib/zig/libc/musl/COPYRIGHT' "$out/share/core-math/licenses/musl.txt"
+          ${pkgs.lib.optionalString lang ''
+            mkdir "$out/share/core-math/licenses/wasi-libc"
+            cp '${formatLibc.src}'/LICENSE* "$out/share/core-math/licenses/wasi-libc/"
+            cp '${formatLibc.src}/libc-top-half/musl/COPYRIGHT' "$out/share/core-math/licenses/wasi-libc/musl-COPYRIGHT"
+          ''}
           node tests/inventory.mjs '${core-math}' selected-kernels.json "$out/share/core-math/upstream-inventory.json" kernels.json
           wasm-validate "$out/lib/core-math.wasm"
           wasm2wat "$out/lib/core-math.wasm" > "$out/share/core-math/module.wat"
@@ -102,6 +111,7 @@
             zig = pkgs.zig_0_17.version;
             inherit profile;
             batching = lang;
+            formattingLibc = if lang then formatLibc.version else null;
             inherit cRounding;
             simd128 = simd;
             expressionPacking = if simd && lang then packing else "none";
