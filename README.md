@@ -7,6 +7,9 @@ A Zig-built WebAssembly library and command-line tool for
 kernels or write a program in Worth, the bounded Forth-like language for
 CORE-MATH, and reuse it across jobs.
 
+Integrating from an AI agent or a new Wasm host? Start with the
+[integration guide](docs/llm-integration.md) or the [LLM index](llms.txt).
+
 ## Covariance forecasts 7.9× as fast as native JavaScript on one CPU
 
 One application thread ran **128 six-step, order-32 covariance forecasts in

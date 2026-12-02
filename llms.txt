@@ -1,0 +1,20 @@
+# CORE-MATH Wasm
+
+> Import-free WebAssembly math kernels and Worth, a bounded stack language for combining computations inside Wasm.
+
+Start with the integration guide to choose a scalar call or Worth batch job,
+find the right artifact, and verify your first result. Use the raw ABI in
+any core-Wasm host. JavaScript and TypeScript can also use the shipped adapters.
+
+## Start here
+
+- [LLM integration guide](https://raw.githubusercontent.com/pmarreck/core_math_wasm/yolo/docs/llm-integration.md)
+- [README and runnable examples](https://raw.githubusercontent.com/pmarreck/core_math_wasm/yolo/README.md)
+
+## Reference
+
+- [Scalar ABI and numerical contract](https://raw.githubusercontent.com/pmarreck/core_math_wasm/yolo/docs/scalar-contract.md)
+- [Worth language, runtime, and raw ABI](https://raw.githubusercontent.com/pmarreck/core_math_wasm/yolo/docs/batch-runtime.md)
+- [Kernel inventory](https://raw.githubusercontent.com/pmarreck/core_math_wasm/yolo/kernels.json)
+- [Verification evidence](https://raw.githubusercontent.com/pmarreck/core_math_wasm/yolo/docs/verification.md)
+- [Boundary and batching benchmarks](https://raw.githubusercontent.com/pmarreck/core_math_wasm/yolo/docs/boundary-benchmark.md)
