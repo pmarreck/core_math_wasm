@@ -3,6 +3,12 @@ export type ShortFloat = {readonly kind: 'b16' | 'bf16'; readonly bits: bigint};
 export type WideFloat = {readonly kind: 'b80' | 'b128'; readonly bits: bigint};
 export type Cell = bigint | number | ShortFloat | WideFloat;
 export type ArgumentKind = CellKind | 'auto-int' | 'auto-float';
+export type DirectResultKind = 'i64' | 'u32' | 'f64' | 'f32';
+type DirectValue<K> = K extends 'i64' | 'u32' ? bigint : number;
+type DirectValues<K extends readonly DirectResultKind[]> = { -readonly [I in keyof K]: DirectValue<K[I]> };
+type DirectResult<K extends readonly DirectResultKind[]> =
+  K extends readonly [] ? undefined : K extends readonly [infer One] ? DirectValue<One> :
+  number extends K['length'] ? number | bigint | (number | bigint)[] | undefined : DirectValues<K>;
 
 declare const handle: unique symbol;
 export type CompiledProgram = { readonly [handle]: true };
@@ -37,6 +43,8 @@ export class Batch {
   programTypes(program: CompiledProgram): {int: 'i64' | 'u32'; float: Exclude<CellKind, 'i64' | 'u32'>};
   programTextMode(program: CompiledProgram): 'utf8' | 'utf16';
   callable(source: string, schema?: readonly ArgumentKind[]): ((...args: Cell[]) => Cell[]) & {release(): void};
+  compileDirect<const K extends readonly DirectResultKind[]>(source: string, schema: readonly ArgumentKind[],
+    results: K): (...args: (number | bigint)[]) => DirectResult<K>;
   /** Internal, runtime-only transport between instances of the same build. */
   exportTemplate(program: CompiledProgram): Uint8Array;
   installTemplate(bytes: Uint8Array): CompiledProgram;

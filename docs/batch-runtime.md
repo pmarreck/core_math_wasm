@@ -82,6 +82,40 @@ seed options, or repeated calls with the same bound arguments. Schemas may
 specify a concrete cell type or use `auto-float` and `auto-int` to request
 the resolved stack type. `Batch.programTypes(handle)` reports those types.
 
+### Compile small programs to a direct Wasm function
+
+`Batch.compileDirect(source, inputTypes, resultTypes)` compiles a
+straight-line Worth program to a typed Wasm function. It links used scalar
+kernels from the same math instance. Each invocation crosses into Wasm
+once and returns values directly, without staging arguments or decoding
+tagged result cells.
+
+```js
+const squareRoot = batch.compileDirect('$0 sqrt f.', ['f64'], ['f64']);
+const trace = batch.compileDirect(
+  '$0 sqrt fdup f. sin fdup f. cos f.', ['f64'], ['f64', 'f64', 'f64'],
+);
+console.log(squareRoot(2)); // 1.4142135623730951
+console.log(trace(2));     // [root, sin(root), cos(sin(root))]
+```
+
+Declare results in emission order. A single result is a scalar, multiple
+results form an array, and zero results return `undefined`. Integer inputs
+and results use `bigint` for `i64` and `u32`; floating-point values use
+`number`. The JavaScript wrapper checks argument arity and types. The
+compiler checks result types and requires empty stacks at the end. The
+returned function lives as long as the caller holds it and uses no Worth
+handle after compilation.
+
+The direct compiler accepts up to 128 compiled instructions and 64 results.
+It supports `f32` and `f64` literals and parameters, float arithmetic
+(`fadd fsub fmul fdiv`), `sqrt sin cos exp log cbrt`, integer literals and
+parameters, stack duplication, swapping and dropping, and result emission.
+Use the baseline or SIMD build. Programs that need loops, checked integer
+arithmetic, wide floats, C rounding, I/O, or other words can use
+`Batch.callable`. Unsupported direct programs report `not_lowerable`.
+An incorrect declared result signature reports `result_shape`.
+
 ## Choosing kernels and rounding
 
 One program can use any linked kernel supported by its stack precision. For
@@ -248,6 +282,28 @@ and decimal integer literals for integers. The default types are f64 and i64.
 Source supports literals,
 positional parameters, built-in words, and inline definitions.
 
+### Named constants
+
+`pi` (π), `tau` (2π), `e` (Euler's number), `sqrt2` (√2),
+`inv_sqrt2` (1/√2), `ln2` (ln 2), and `ln10` (ln 10) each push one
+value onto the float stack. The compiler emits one nearest-even literal at
+the stack's resolved precision, including inferred stack types and the
+16-bit, binary80, and binary128 formats. This uses the same rounding as
+decimal literals even when a program requests directed binary32 arithmetic.
+
+```sh
+core-math-wasm 'pi f. sqrt2 f.'
+core-math-wasm 'b80 stacktypes 2.0 sqrt f. sqrt2 f.'
+```
+
+Use `nan`, `NaN`, or `NAN` to push a positive quiet NaN at the current
+float precision. JavaScript callers can pass `NaN` as a numeric argument.
+The CLI also accepts these spellings as `f32` or `f64` arguments and
+prints numeric NaN results as `NaN`, or the string `"NaN"` in JSON. Short
+and wide CLI arguments continue to use the exact hexadecimal ABI.
+For raw-bit replay, canonicalize NaN at the point of serialization.
+[Canonical float encodings](scalar-contract.md#abi-and-numeric-contract)
+
 ### Strings and byte output
 
 A double-quoted string pushes its elements in reverse order and then pushes
@@ -397,7 +453,7 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | `asinpi acospi atanpi` | Float `x → angle`, with the result in multiples of π, at b16, bf16, f32, or f64 precision |
 | `cbrt` | Float `x → result` using cube root at b16, bf16, f32, f64, b80, or b128 precision |
 | `rsqrt` | Float `x → result` using reciprocal square root at b16, bf16, f32, f64, b80, or b128 precision |
-| `sqrt` | Float `x → result` using b16, bf16, f32, f64, or b128 precision |
+| `sqrt` | Float `x → result` at b16, bf16, f32, f64, b80, or b128 precision |
 | `hypot` | Float `x y → magnitude` at b16, bf16, f32, f64, b80, or b128 precision |
 | `exp` | Float `x → result` at b16, bf16, f32, f64, b80, or b128 precision |
 | `log` | Float `x → natural logarithm` at b16, bf16, f32, f64, or b128 precision |
@@ -892,6 +948,14 @@ for the number of valid matrix elements in region 5. Results, matrix,
 and byte lengths are zero on failure.
 `batch_release(handle)` invalidates that handle and its binding, if active.
 
+To build a typed direct call, put the concrete result tags in region 1 and
+call `batch_lower(handle, resultCount)`. It writes a core Wasm module to
+region 0 and returns the byte length, or zero with a status on failure.
+Instantiate it with the original instance's scalar exports in the `math`
+import namespace. The new module exports one function named `run`. Its
+parameters follow the resolved input schema and its results follow the
+declared output order. The original handle can then be released.
+
 Status numbers in order from zero are `ok`, `input_limit`, `syntax`,
 `nesting`, `instruction_limit`, `storage_full`, `invalid_handle`, `arity`,
 `arg_type`, `not_bound`, `underflow`, `overflow`, `divide_zero`,
@@ -900,4 +964,5 @@ Status numbers in order from zero are `ok`, `input_limit`, `syntax`,
 `exponent_range`, `expectation_failed`, `unresolved_rounding`,
 `unsupported_rounding`, `unsupported_kernel`, `type_conflict`,
 `invalid_string`, `string_limit`, `echo_length`, `echo_byte`, `echo_limit`,
-`text_mode`, `format_syntax`, and `format_limit`.
+`text_mode`, `format_syntax`, `format_limit`, `not_lowerable`, and
+`result_shape`.

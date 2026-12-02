@@ -56,6 +56,23 @@ const hex=bits=>bits.toString(16).padStart(20,'0');
 
 const decode=line=>line.split(' ').map(bits=>BigInt('0x'+bits));
 
+if (mode === 'sample') {
+  const corpus = join(upstream, 'src/binary80/rsqrt/rsqrtl.wc');
+  const rows = run(oracle, ['sqrt', mode, corpus]).toString().trimEnd().split('\n').map(decode);
+  assert(rows.length > 2048, 'binary80 sqrt edge cases, upstream inputs, and random inputs');
+  for (const batch of batches) {
+    const handle = batch.compile('b80 stacktypes $0 sqrt f.', ['b80']);
+    for (const [input, expected] of rows) {
+      batch.bind(handle, [{kind:'b80', bits:input}]);
+      const [output] = batch.run();
+      assert.equal(output.kind, 'b80');
+      compare('sqrt', output.bits, input, expected, () => 'binary80 sqrt input ' + hex(input));
+    }
+    batch.release(handle);
+  }
+  console.log('Worth binary80 sqrt matched MPFR on ' + rows.length + ' inputs across ' + batches.length + ' Wasm builds');
+}
+
 async function* readOracle(name,corpus) {
   const args=[name,mode,corpus];
   if (name !== 'pow' || mode === 'sample') {

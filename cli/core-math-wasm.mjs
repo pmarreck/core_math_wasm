@@ -92,6 +92,7 @@ function parseOptions(args) {
 
 const integer = /^[+-]?[0-9]+$/u;
 const decimal = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/u;
+const nanLiteral = /^(?:nan|NaN|NAN)$/u;
 const hexDigits = {b16:4, bf16:4, b80:20, b128:32};
 
 function cell(token, position, types) {
@@ -102,12 +103,14 @@ function cell(token, position, types) {
     if (checked === value) return value;
   } else if (width !== undefined) {
     if (token.length === width + 2 && /^0[xX][0-9a-fA-F]+$/u.test(token)) return {kind:types.float, bits:BigInt(token)};
+  } else if (nanLiteral.test(token)) {
+    return NaN;
   } else if (decimal.test(token)) {
     const value = Number(token);
     if (Number.isFinite(types.float === 'f32' ? Math.fround(value) : value)) return value;
   }
   const integers = types.int === 'u32' ? 'an unsigned u32' : 'a signed i64';
-  const floats = width === undefined ? `finite ${types.float} decimal` : `a ${types.float} bit pattern with ${width} hex digits`;
+  const floats = width === undefined ? `a finite ${types.float} decimal or NaN` : `a ${types.float} bit pattern with ${width} hex digits`;
   throw new UsageError(`argument ${position} must be ${integers} integer or ${floats}`);
 }
 
@@ -249,9 +252,10 @@ async function runScalar(product, options, args) {
       if (token.length === width + 2 && /^0[xX][0-9a-fA-F]+$/u.test(token)) return {kind, bits:BigInt(token)};
       throw new UsageError(`argument ${index} must be a ${kind} bit pattern with ${width} hex digits`);
     }
+    if (nanLiteral.test(token)) return NaN;
     const value = Number(token);
     if (decimal.test(token) && Number.isFinite(kind === 'f32' ? Math.fround(value) : value)) return value;
-    throw new UsageError(`argument ${index} must be a finite ${kind} decimal`);
+    throw new UsageError(`argument ${index} must be a finite ${kind} decimal or NaN`);
   });
   const result = call(...inputs);
   writeResults(options, Array.isArray(result) ? result : [result], () => kind);

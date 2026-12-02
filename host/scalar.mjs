@@ -6,12 +6,33 @@ const buffers = {
   f64:'cm_sincos64_buffer', f32:'cm_sincos32_buffer', b16:'cm_sincos16_buffer', bf16:'cm_sincos16_buffer',
   b80:'cm_binary80_buffer', b128:'cm_binary128_buffer',
 };
+const bits = new DataView(new ArrayBuffer(8));
+
+/** Get IEEE bits for replay, choosing the positive quiet encoding for NaN. */
+export function canonicalF64Bits(value) {
+  if (typeof value !== 'number') throw new TypeError('expected an f64 number');
+  if (Number.isNaN(value)) return 0x7ff8000000000000n;
+  bits.setFloat64(0, value, true);
+  return bits.getBigUint64(0, true);
+}
+
+/** Round to f32 and get IEEE bits for replay. */
+export function canonicalF32Bits(value) {
+  if (typeof value !== 'number') throw new TypeError('expected an f32 number');
+  if (Number.isNaN(value)) return 0x7fc00000;
+  bits.setFloat32(0, value, true);
+  return bits.getUint32(0, true);
+}
 
 /** Resolve a qualified name once, returning a callable bound to this instance. */
 export function bindKernel(instance, inventory, symbol) {
   const entry = inventory.find(kernel => kernel.symbol === symbol);
   const exports = instance.exports;
   const kernel = Object.hasOwn(exports, symbol) ? exports[symbol] : undefined;
+  if (typeof kernel === 'function') {
+    if (symbol === 'cm_sqrt64') return {kind:'f64', arity:1, call:kernel};
+    if (symbol === 'cm_sqrt32') return {kind:'f32', arity:1, call:kernel};
+  }
   if (!entry || typeof kernel !== 'function') throw new RangeError(`unknown or unlinked CORE-MATH kernel ${symbol}`);
   const kind = precisions[entry.precision];
   const arity = entry.arity ?? 1;

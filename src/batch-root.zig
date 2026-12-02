@@ -1,6 +1,7 @@
 const std = @import("std");
 const p = @import("batch/program.zig");
 const template = @import("batch/template.zig");
+const lower = @import("batch/lower.zig");
 const vm = @import("batch/vm.zig");
 const packing = @import("batch/packing.zig");
 const wide_float = @import("batch/wide-float.zig");
@@ -10,6 +11,7 @@ const kernels = @import("batch/kernels.zig");
 const CompileInfo = @import("batch/compile-info.zig").Info;
 
 comptime {
+    _ = @import("wasm/ieee.zig");
     _ = @import("atan2-fallback.zig");
     _ = @import("sincos.zig");
     _ = @import("wasm/small-kernels.zig");
@@ -125,6 +127,27 @@ export fn batch_export_template(handle: u32) usize {
     };
     _ = setStatus(.ok);
     return template.encode(&slot.program, &source);
+}
+
+export fn batch_lower(handle: u32, result_count: u32) usize {
+    const slot = resolve(handle) orelse {
+        _ = setStatus(.invalid_handle);
+        return 0;
+    };
+    if (result_count > kinds.len) {
+        _ = setStatus(.result_limit);
+        return 0;
+    }
+    const length = lower.encode(&slot.program, kinds[0..result_count], &source) catch |err| {
+        _ = setStatus(switch (err) {
+            error.NotLowerable => .not_lowerable,
+            error.ResultShape => .result_shape,
+            error.Underflow => .underflow,
+        });
+        return 0;
+    };
+    _ = setStatus(.ok);
+    return length;
 }
 
 export fn batch_install_template(len: u32) u32 {

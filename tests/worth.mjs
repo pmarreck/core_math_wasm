@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {loadProduct, loadTemplatePool} from '../integration/product.mjs';
+import {canonicalF32Bits, canonicalF64Bits} from '../host/scalar.mjs';
 
 const [baselinePath, safePath, simdPath] = process.argv.slice(2);
 const [baseline, safe, simd, {TemplatePool}] = await Promise.all([
@@ -9,6 +10,17 @@ const source = String.raw`": ; ( ) {0} $63 cr_sinf \n\t\"\\\0" echo >&2 "雪🙂
 const expected = Buffer.from(': ; ( ) {0} $63 cr_sinf \n\t"\\\0');
 const compiler = new baseline.Batch(baseline.module);
 const template = compiler.exportTemplate(compiler.compile(source));
+
+const constants = ['pi', 'tau', 'e', 'sqrt2', 'inv_sqrt2', 'ln2', 'ln10'];
+// MPFR, rounded independently at each target's significand precision.
+const constantBits = {
+  f64: '400921fb54442d18 401921fb54442d18 4005bf0a8b145769 3ff6a09e667f3bcd 3fe6a09e667f3bcd 3fe62e42fefa39ef 40026bb1bbb55516',
+  f32: '40490fdb 40c90fdb 402df854 3fb504f3 3f3504f3 3f317218 40135d8e',
+  b16: '4248 4648 4170 3da8 39a8 398c 409b',
+  bf16: '4049 40c9 402e 3fb5 3f35 3f31 4013',
+  b80: '4000c90fdaa22168c235 4001c90fdaa22168c235 4000adf85458a2bb4a9b 3fffb504f333f9de6484 3ffeb504f333f9de6484 3ffeb17217f7d1cf79ac 4000935d8dddaaa8ac17',
+  b128: '4000921fb54442d18469898cc51701b8 4001921fb54442d18469898cc51701b8 40005bf0a8b1457695355fb8ac404e7a 3fff6a09e667f3bcc908b2fb1366ea95 3ffe6a09e667f3bcc908b2fb1366ea95 3ffe62e42fefa39ef35793c7673007e6 400026bb1bbb5551582dd4adac5705a6',
+};
 
 for (const {Batch, module} of [baseline, safe, simd]) {
   const batch = new Batch(module);
@@ -31,6 +43,66 @@ for (const {Batch, module} of [baseline, safe, simd]) {
       batch.release(handle);
     }
   }
+
+  for (const [kind, encodings] of Object.entries(constantBits)) {
+    const bits = encodings.split(' ').map(hex => BigInt('0x' + hex));
+    const view = new DataView(new ArrayBuffer(8));
+    const expected = bits.map(raw => {
+      if (kind === 'f64') {
+        view.setBigUint64(0, raw);
+        return view.getFloat64(0);
+      }
+      if (kind === 'f32') {
+        view.setUint32(0, Number(raw));
+        return view.getFloat32(0);
+      }
+      return {kind, bits:raw};
+    });
+    const body = constants.map(word => word + ' f.').join(' ');
+    assert.deepEqual(run(`${kind} stacktypes ${body}`), expected, kind);
+  }
+  assert.deepEqual(run(': diagonal SQRT2 ; diagonal f. Pi f.'), [Math.SQRT2, Math.PI]);
+  assert.deepEqual(run('sqrt2 f. 0.0 cr_sinf f.'), [Math.fround(Math.SQRT2), 0]);
+  assert.throws(() => batch.compile(': Sqrt2 1.0 ; Sqrt2 f.'), {code:'syntax'});
+  assert.deepEqual(run(': sQrT2 1.0 ; sQrT2 f.'), [1]);
+
+  assert.deepEqual(run('nan f. NaN f. NAN f.'), [NaN, NaN, NaN]);
+  assert.deepEqual(run('b16 stacktypes nan f.'), [{kind:'b16', bits:0x7e00n}]);
+  assert.deepEqual(run('b80 stacktypes nan f.'), [{kind:'b80', bits:0x7fffc000000000000000n}]);
+  assert.throws(() => batch.compile('Nan f.'), {code:'syntax'});
+  const encodedNan = batch.compile('f32 stacktypes nan f.');
+  const installedNan = batch.installTemplate(batch.exportTemplate(encodedNan));
+  batch.bind(installedNan);
+  assert.deepEqual(batch.run(), [NaN]);
+  batch.release(encodedNan);
+  batch.release(installedNan);
+
+  const unary = [
+    ['$0 sqrt f.', ['f64']],
+    ['$0 sqrt fdup f. sin fdup f. cos f.', ['f64','f64','f64']],
+    ['f32 stacktypes $0 sqrt fdup ln2 fsub log f. 2.0 fmul 3.0 fdiv f.', ['f32','f32']],
+  ];
+  for (const [program, outputs] of unary) {
+    const interpreted = batch.callable(program, ['auto-float']);
+    const direct = batch.compileDirect(program, ['auto-float'], outputs);
+    for (const value of [2, 0, -0, -1, Number.MIN_VALUE, Infinity, NaN]) {
+      const expected = interpreted(value);
+      assert.deepEqual(direct(value), outputs.length === 1 ? expected[0] : expected, program);
+    }
+    assert.throws(() => direct(), {code:'arity'});
+    assert.throws(() => direct(2n), {code:'arg_type'});
+    interpreted.release();
+  }
+  const mixed = batch.compileDirect('u32 stacktypes $0 dup . drop $1 f. 4294967295 .',
+    ['u32','f64'], ['u32','f64','u32']);
+  assert.deepEqual(mixed(4294967295n, -0), [4294967295n, -0, 4294967295n]);
+  assert.throws(() => mixed(-1n, 0), {code:'arg_type'});
+  assert.equal(batch.compileDirect('-9223372036854775808 .', [], ['i64'])(), -(1n << 63n));
+  assert.equal(batch.compileDirect('0 drop', [], [])(), undefined);
+  assert.throws(() => batch.compileDirect('$0 sqrt f.', ['f64'], ['i64']), {code:'result_shape'});
+  assert.throws(() => batch.compileDirect('$0 sqrt', ['f64'], []), {code:'result_shape'});
+  assert.throws(() => batch.compileDirect('sqrt f.', [], ['f64']), {code:'underflow'});
+  assert.throws(() => batch.compileDirect('42 1 + .', [], ['i64']), {code:'not_lowerable'});
 
   assert.deepEqual(run('"ab" . . .'), [2n,97n,98n]);
   const text = 'A\u00e9🙂\0';
@@ -70,6 +142,13 @@ for (const {Batch, module} of [baseline, safe, simd]) {
   assert.deepEqual(batch.stdoutWrites().map(({beforeResult, bytes}) => [beforeResult, Buffer.from(bytes).toString()]),
     [[0,'a='], [1,'b='], [2,'\n']]);
 }
+
+const payload = new DataView(new ArrayBuffer(8));
+payload.setBigUint64(0, 0xfff8000000000001n);
+assert.equal(canonicalF64Bits(payload.getFloat64(0)), 0x7ff8000000000000n);
+assert.equal(canonicalF32Bits(payload.getFloat64(0)), 0x7fc00000);
+assert.equal(canonicalF64Bits(-0), 0x8000000000000000n);
+assert.equal(canonicalF32Bits(-0), 0x80000000);
 
 const pool = await TemplatePool.create(simd.module, '$0 if "out" echo else fd2 "err" echo then', ['i64'], {workers:2});
 try {

@@ -79,6 +79,7 @@ static Binary80 random_value(uint16_t field) {
 int main(int argc,char **argv) {
   if (argc!=4 || (strcmp(argv[2],"sample") && strcmp(argv[2],"full"))) return 2;
   if (!strcmp(argv[1],"rsqrt")) unary=mpfr_rec_sqrt;
+  else if (!strcmp(argv[1],"sqrt")) unary=mpfr_sqrt;
   else if (!strcmp(argv[1],"cbrt")) unary=mpfr_cbrt;
   else if (!strcmp(argv[1],"exp")) unary=mpfr_exp;
   else if (!strcmp(argv[1],"exp2")) unary=mpfr_exp2;

@@ -24,6 +24,20 @@ what was linked. Names have precision-specific forms such as `cr_sin`
 `cr_sinl` (binary80), and `cr_sinq` (binary128).
 [Scalar signatures and numerical contract](scalar-contract.md#abi-and-numeric-contract)
 
+Use `instance.exports.cm_sqrt64(x)` or `cm_sqrt32(x)` for an isolated
+square root in the matching precision. These expose Wasm's nearest-even
+square root directly, including in selected builds.
+Inside Worth, use `sqrt` to operate at the current float stack precision and
+`sqrt2` to push a precomputed literal for that precision. If you hash floating
+results by their raw bits, normalize NaNs before hashing.
+
+For a small straight-line Worth program with a known result signature, try
+`batch.compileDirect('$0 sqrt sin cos f.', ['f64'], ['f64'])`. This returns
+a callable Wasm function adapter with one scalar result. Compare it with
+direct scalar calls on the target engine. For more general programs, keep
+using the batch ABI and rebind a compiled program for each job.
+[Direct compilation and supported words](batch-runtime.md#compile-small-programs-to-a-direct-wasm-function)
+
 ## Build and run a known case
 
 Pin a repository commit or a consumer flake lock before using this in an

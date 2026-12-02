@@ -287,7 +287,6 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     base.* = result;
                 },
                 .sqrt => {
-                    if (Float == f80) return .arg_type;
                     if (self.nf == 0) return .underflow;
                     const value = &self.floats[self.nf - 1];
                     value.* = if (Float == f128)

@@ -68,6 +68,8 @@ pub const Status = enum(u32) {
     text_mode,
     format_syntax,
     format_limit,
+    not_lowerable,
+    result_shape,
 };
 
 // These ordinals are used by template.zig. Bump its version if they change.
@@ -325,7 +327,8 @@ const Compiler = struct {
         if (self.dictionary.entries.len == 0) self.dictionary = text.Dictionary.index(lexer.*) catch return .syntax;
         const name = (lexer.next() catch return .syntax) orelse return .syntax;
         if (wordFor(name, true) != null or flowWord(name, true) != null or booleanLiteral(name, true) != null or
-            prelude.reserved(name) or stacks.reserved(name) or qualified.lookup(name) != null) return .syntax;
+            prelude.reserved(name) or stacks.reserved(name) or literals.constantName(name, true) != null or literals.isNan(name, true) or
+            qualified.lookup(name) != null) return .syntax;
         const definition = self.dictionary.find(self.input, name) orelse return .syntax;
         var body = text.Lexer.within(self.input, definition.body);
         lexer.cursor = @as(usize, definition.body.end) + 1;
@@ -437,7 +440,7 @@ const Compiler = struct {
             return .{ .word = self.rounding.resolve(word) };
         }
         if (booleanLiteral(token, allow_aliases)) |value| return .{ .int = if (value == 0) 0 else types.trueValue() };
-        return literals.parse(token, types, high);
+        return literals.parse(token, types, high, allow_aliases);
     }
 };
 

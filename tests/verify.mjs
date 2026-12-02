@@ -11,7 +11,7 @@ const batching = mode === 'batch';
 const scalarNames = kernels.map(k => k.symbol);
 const support = batching
   ? JSON.parse(fs.readFileSync(new URL('../batch-exports.json', import.meta.url)))
-  : ['cm_fma32', 'cm_fma64', 'cm_sincos64_buffer', 'cm_sincos32_buffer', 'cm_sincos16_buffer', 'cm_binary128_buffer', 'cm_binary80_buffer'];
+  : ['cm_sqrt32', 'cm_sqrt64', 'cm_fma32', 'cm_fma64', 'cm_sincos64_buffer', 'cm_sincos32_buffer', 'cm_sincos16_buffer', 'cm_binary128_buffer', 'cm_binary80_buffer'];
 const expected = [...scalarNames, ...support, 'memory'];
 // Binary64 kernels are exercised across these same packages in binary64.mjs.
 const unary32 = kernels.filter(k => k.precision === 'binary32' && (k.arity ?? 1) === 1 && (k.results ?? 1) === 1);
@@ -19,6 +19,10 @@ const numeric = [...unary32.map(k => k.symbol), ...(!batching ? ['cm_fma32', 'cm
 assert.deepEqual(exports.map(e => e.name).sort(), expected.sort(), 'exact export coverage');
 assert(!bytes.includes(Buffer.from('/nix/store/')), 'no build-machine store paths');
 const wasm = new WebAssembly.Instance(module).exports;
+for (const input of [0, -0, 2, 4, Number.MIN_VALUE, Number.MAX_VALUE, Infinity, -1, -Infinity, NaN]) {
+  assert.equal(wasm.cm_sqrt64(input), Math.sqrt(input), 'binary64 square-root primitive');
+  assert.equal(wasm.cm_sqrt32(input), Math.fround(Math.sqrt(Math.fround(input))), 'binary32 square-root primitive');
+}
 const vectors = fs.readFileSync(0, 'utf8');
 assert(vectors.length > 1000, 'oracle must emit actual cases');
 const scratch = new DataView(new ArrayBuffer(8));

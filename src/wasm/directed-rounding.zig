@@ -1,6 +1,7 @@
 const std = @import("std");
 
 comptime {
+    _ = @import("ieee.zig");
     _ = @import("directed-binary32-abi.zig");
 }
 

@@ -221,6 +221,19 @@ from `/dev/urandom`. See [the RNG words and curves](docs/batch-runtime.md#seeded
 
 ## WebAssembly library
 
+Call `cm_sqrt64` or `cm_sqrt32` directly for a single square root. In Worth, `sqrt`
+uses the program's current float precision, and `sqrt2` and `pi` push
+constants already rounded to that precision.
+
+```sh
+./bin/linux-amd64/core-math-wasm --scalar cm_sqrt64 2
+./bin/linux-amd64/core-math-wasm 'f32 stacktypes 2.0 sqrt f. sqrt2 f.'
+```
+
+For short Worth programs, `Batch.compileDirect` can compile the complete
+expression to a Wasm function with a fixed result signature.
+[JavaScript direct-call examples](docs/batch-runtime.md#compile-small-programs-to-a-direct-wasm-function)
+
 ```sh
 ./build               # scalar, ReleaseFast
 ./build --safe        # scalar, ReleaseSafe

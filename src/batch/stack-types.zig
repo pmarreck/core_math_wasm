@@ -74,8 +74,10 @@ pub const Types = packed struct(u8) {
     }
 
     pub fn containsFloat(self: Types, value: f64) bool {
-        return std.math.isFinite(value) and
-            (self.precision == .f64 or (self.precision == .f32 and @as(f64, @as(f32, @floatCast(value))) == value));
+        const canonical_nan = @as(u64, @bitCast(value)) == 0x7ff8000000000000;
+        if (self.precision == .f64) return std.math.isFinite(value) or canonical_nan;
+        return self.precision == .f32 and (canonical_nan or
+            (std.math.isFinite(value) and @as(f64, @as(f32, @floatCast(value))) == value));
     }
 
     pub fn valid(self: Types) bool {

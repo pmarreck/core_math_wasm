@@ -42,6 +42,12 @@ function failure(args, status, message, input) {
 
 success(['--help'], /Usage:[\s\S]*\{0\}[\s\S]*--secure-seed/);
 success(['--scalar', 'cr_sincosf', '0'], '0\n1\n');
+success(['--scalar', 'cm_sqrt64', '2'], '1.4142135623730951\n');
+success(['--scalar', 'cm_sqrt32', '2'], '1.4142135381698608\n');
+success(['--scalar', 'cm_sqrt64', 'NaN'], 'NaN\n');
+success(['--json', 'f32 stacktypes NaN f. {} sqrt f.', 'NAN'],
+  {values:[{kind:'f32',value:'NaN'},{kind:'f32',value:'NaN'}], output:[]});
+success(['b80 stacktypes 2.0 sqrt f. sqrt2 f.'], '0x3fffb504f333f9de6484\n0x3fffb504f333f9de6484\n');
 success(['"x=" echo {} . "y="echo {} . >&2 "note\\n" echo', '5', '7'], 'x=5\ny=7\n', undefined, 'note\n');
 success(['"{} $63 {9} (;) \\"hello\\"\\n" echo {} .', '8'], '{} $63 {9} (;) "hello"\n8\n');
 success(['--json', '"\\0x" echo fd2 "note" echo 2 .'],
@@ -145,7 +151,7 @@ for (const [option, expected] of [
   ['--data', /--data expects a JSON file path or - for stdin/],
   ['--secure-seed', /--secure-seed expects a path to a 32-byte seed file or - for stdin/],
 ]) failure(['1 .', option, '--json'], 2, expected);
-failure(['1', '\u03c0'], 2, /argument 0 must be a signed i64 integer or finite f64/);
+failure(['1', '\u03c0'], 2, /argument 0 must be a signed i64 integer or a finite f64 decimal or NaN/);
 failure(['-', '--data', '-'], 2, /stdin can supply only one input/);
 failure(['--data=-', '1'], 2, /requires an array of up to 8192 finite numbers/, '["one"]');
 for (let i = 0; i < checks.length; i += 4) {

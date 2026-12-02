@@ -25,7 +25,10 @@ fn name(comptime precision: stacks.FloatPrecision, comptime op: p.Word) ?[]const
         .log32, .prng_exp, .csprng_exp => "cr_logf",
         .atan2_nan => "cr_atan2" ++ suffix,
         .atan2pi_nan => "cr_atan2pi" ++ suffix,
-        .sqrt => if (precision == .f32 or precision == .f64) null else "cr_sqrt" ++ suffix,
+        .sqrt => switch (precision) {
+            .f32, .f64, .b80 => null,
+            else => "cr_sqrt" ++ suffix,
+        },
         .sin,
         .cos,
         .tan,

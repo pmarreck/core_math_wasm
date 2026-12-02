@@ -12,6 +12,10 @@ const llvm = fs.readFileSync(path.join(share,'root.ll'),'utf8');
 assert(!wat.includes('(import '), 'software FMA must not import a host implementation');
 assert(!wat.includes('relaxed_'), 'relaxed SIMD is not an acceptable FMA implementation');
 assert(wat.includes('f64.nearest'), 'binary64 trig range reduction must lower to Wasm nearest');
+const sqrtFunction = wat.match(/\(export "cm_sqrt64" \(func (\d+)\)\)/u)?.[1];
+assert(sqrtFunction, 'scalar square-root export');
+assert.match(wat, new RegExp(String.raw`\(func \(;${sqrtFunction};\) [^\n]+\n\s+local\.get 0\n\s+f64\.sqrt\)`),
+  'direct square root lowers to a single numeric instruction');
 assert(llvm.includes('@llvm.fma.f32') && llvm.includes('@llvm.fma.f64'), 'inspect actual LLVM FMA lowering');
 assert(!/\b(?:fadd|fmul) fast\b/.test(llvm), 'strict FP lowering');
 const memory = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(modulePath))).exports.memory;
@@ -47,6 +51,7 @@ const cases = [
   ['cr_cos',['1'],'0.5403023058681398'],
   ['cr_hypot',['3','4'],'5'],
   ['cr_rsqrt',['16'],'0.25'],
+  ['cm_sqrt64',['4'],'2'],
   ['cr_pow',['2','10'],'1024'],
   ['cm_fma64',['1.0000000000000002','0.9999999999999998','-1'],'-4.930380657631324e-32'],
 ];

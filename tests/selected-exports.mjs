@@ -15,6 +15,8 @@ assert.deepEqual(provenance.selectedKernels, symbols);
 assert.deepEqual(inventory.filter(row => row.selected).map(row => row.symbol).sort(), symbols);
 assert.deepEqual(WebAssembly.Module.imports(wasm), []);
 const buffers = new Set(provenance.batching ? JSON.parse(readFileSync(batchExports)) : []);
+buffers.add('cm_sqrt64');
+buffers.add('cm_sqrt32');
 if (provenance.cRounding) {
   buffers.add('cm_fesetround');
   buffers.add('cm_fegetround');

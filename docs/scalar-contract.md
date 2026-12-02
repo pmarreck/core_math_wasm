@@ -26,6 +26,8 @@ entry point or initialization call. Exported scalar functions are:
 | `cr_acos`, `cr_asin`, `cr_atan` | f64 | f64 radians | CORE-MATH binary64 inverse trig |
 | `cr_tan` | f64 radians | f64 | CORE-MATH binary64 tangent |
 | `cr_cbrt`, `cr_rsqrt` | f64 | f64 | CORE-MATH binary64 cube root and reciprocal square root |
+| `cm_sqrt64` | f64 | f64 | A single WebAssembly `f64.sqrt` operation |
+| `cm_sqrt32` | f32 | f32 | A single WebAssembly `f32.sqrt` operation |
 | `cr_hypot` | two f64 components | f64 magnitude | CORE-MATH binary64 Euclidean norm |
 | `cr_sincos` | f64 radians, i32 sine address, i32 cosine address | Writes two f64 values | CORE-MATH paired binary64 sine and cosine |
 | `cm_sincos64_buffer` | none | i32 | Address of two aligned f64 result cells |
@@ -65,6 +67,21 @@ no caller-owned buffers and need no deallocation; internal stack/scratch belongs
 to the instance. Use an instance serially. There are no arbitrary-byte APIs yet.
 JavaScript callers pass numbers; Wasm rounds f32 arguments to binary32 on entry.
 JavaScript number return values represent the binary32 output exactly.
+
+`cm_sqrt32` and `cm_sqrt64` use nearest-even rounding in every package, including selected
+builds and the optional directed-rounding module. Positive finite inputs,
+signed zeros, and positive infinity have a fixed result encoding across Wasm
+hosts. Negative inputs other than negative zero, and NaN inputs, produce a NaN.
+Sign and payload can vary for NaN results. If replay digests include raw result
+bits, normalize NaNs to a fixed encoding before hashing.
+[WebAssembly square-root semantics](https://webassembly.github.io/spec/core/exec/numerics.html#op-fsqrt)
+
+The packaged `scalar.mjs` exports `canonicalF64Bits(value)` and
+`canonicalF32Bits(value)` for binary replay. They encode every NaN as
+`0x7ff8000000000000n` or `0x7fc00000`, respectively, and preserve signed
+zeros. Serialize the returned integer in the byte order declared by your
+protocol. With little-endian binary64, use
+`view.setBigUint64(offset, canonicalF64Bits(value), true)`.
 
 Only round-to-nearest, ties-to-even is supported. There is no rounding-mode API,
 C fenv, observable exception flags or errno. Wasm floating arithmetic does not
@@ -954,8 +971,8 @@ navigationMath = core-math-wasm.lib.mkScalar {
 `symbols` accepts a nonempty list in any order. Unknown or repeated symbols
 are evaluation errors. `profile` defaults to `"ReleaseFast"` and also accepts
 `"ReleaseSafe"`. The resulting package puts the module in `lib/core-math.wasm`.
-It validates the exact function exports, linear memory, and the result-buffer
-helpers needed by the selected kernels. Private link dependencies and their
+It validates the exact function exports, linear memory, both `cm_sqrt` helpers, and the
+result-buffer helpers needed by the selected kernels. Private link dependencies and their
 license notices are included automatically. `share/core-math/provenance.json`
 records the public selection, complete link closure, upstream pin, and toolchain.
 

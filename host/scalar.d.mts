@@ -13,3 +13,5 @@ export function bindKernel(instance: WebAssembly.Instance, inventory: readonly K
   readonly arity: number;
   readonly call: (...args: Float[]) => Float | [Float, Float];
 };
+export function canonicalF64Bits(value: number): bigint;
+export function canonicalF32Bits(value: number): number;

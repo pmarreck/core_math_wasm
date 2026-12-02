@@ -6,6 +6,15 @@ function equal(actual: number, expected: number, message: string): void {
 }
 
 export function verify(module: WebAssembly.Module, BatchImpl: typeof Batch, ErrorImpl: typeof BatchError): void {
+  const batch = new BatchImpl(module);
+  const root = batch.compileDirect('$0 sqrt f.', ['f64'], ['f64']);
+  const pair = batch.compileDirect('$0 . 2.0 sqrt f.', ['i64'], ['i64','f64']);
+  const number: number = root(2);
+  const [tag, value]: [bigint, number] = pair(7n);
+  equal(number, Math.SQRT2, 'typed scalar result');
+  equal(value, number, 'typed tuple float');
+  if (tag !== 7n) throw new Error('typed tuple bigint');
+
   const paths = createPaths(module, BatchImpl);
   try {
     // Test rebinding across changing counts, initial values and offsets.

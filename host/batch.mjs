@@ -5,7 +5,7 @@ const names = [
   'missing_seed', 'invalid_template', 'result_limit', 'boolean', 'shift_range', 'exponent_range',
   'expectation_failed', 'unresolved_rounding', 'unsupported_rounding', 'unsupported_kernel', 'type_conflict',
   'invalid_string', 'string_limit', 'echo_length', 'echo_byte', 'echo_limit',
-  'text_mode', 'format_syntax', 'format_limit',
+  'text_mode', 'format_syntax', 'format_limit', 'not_lowerable', 'result_shape',
 ];
 
 export class BatchError extends Error {
@@ -59,6 +59,41 @@ function kindOf(value) {
 function u64(value) {
   if (typeof value === 'bigint' && BigInt.asUintN(64, value) === value) return value;
   throw new TypeError('seed and stream must be unsigned 64-bit bigints');
+}
+
+function directCallable(run, schema, results) {
+  const unsigned = results.includes(cellTags.u32);
+  if (schema.length === 1 && (schema[0] === cellTags.f64 || schema[0] === cellTags.f32) && !unsigned) {
+    return function (value) {
+      if (arguments.length !== 1) throw new BatchError(7);
+      if (typeof value !== 'number') throw new BatchError(8);
+      return run(Number.isNaN(value) ? NaN : value);
+    };
+  }
+  return (...args) => {
+    if (args.length !== schema.length) throw new BatchError(7);
+    for (let i = 0; i < args.length; ++i) {
+      const value = args[i], kind = schema[i];
+      if (kind === cellTags.f64 || kind === cellTags.f32) {
+        if (typeof value !== 'number') throw new BatchError(8);
+        if (Number.isNaN(value)) args[i] = NaN;
+      } else if (typeof value !== 'bigint') {
+        throw new BatchError(8);
+      } else if (kind === cellTags.u32) {
+        if (BigInt.asUintN(32, value) !== value) throw new BatchError(8);
+        args[i] = Number(value);
+      } else if (BigInt.asIntN(64, value) !== value) {
+        throw new BatchError(8);
+      }
+    }
+    const out = run(...args);
+    if (!unsigned) return out;
+    if (results.length === 1) return BigInt(out >>> 0);
+    for (let i = 0; i < results.length; ++i) {
+      if (results[i] === cellTags.u32) out[i] = BigInt(out[i] >>> 0);
+    }
+    return out;
+  };
 }
 
 /** One client owns one fresh, serial Wasm instance and its opaque handles. */
@@ -163,6 +198,30 @@ export class Batch {
     };
     call.release = () => this.release(program);
     return call;
+  }
+
+  compileDirect(source, schema, results) {
+    if (!Array.isArray(results)) throw new TypeError('expected a result type array');
+    if (results.length > 64) throw new BatchError(20);
+    const resultTags = Uint8Array.from(results, kind => {
+      const tag = Object.hasOwn(cellTags, kind) && cellTags[kind];
+      if (!tag || tag > cellTags.f32) throw new BatchError(8);
+      return tag;
+    });
+    if (typeof this.#wasm.batch_lower !== 'function') throw new BatchError(37);
+    const program = this.compile(source, schema);
+    try {
+      const entry = this.#entry(program);
+      this.#bytes.set(resultTags, this.#offsets[1]);
+      const size = this.#wasm.batch_lower(entry.handle, resultTags.length);
+      if (!size) check(this.#wasm.batch_status());
+      const offset = this.#offsets[0];
+      const module = new WebAssembly.Module(this.#bytes.subarray(offset, offset + size));
+      const instance = new WebAssembly.Instance(module, {math:this.#wasm});
+      return directCallable(instance.exports.run, entry.schema, resultTags);
+    } finally {
+      this.release(program);
+    }
   }
 
   exportTemplate(program) {

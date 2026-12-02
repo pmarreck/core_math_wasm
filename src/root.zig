@@ -2,6 +2,7 @@ const options = @import("options");
 const std = @import("std");
 
 comptime {
+    _ = @import("wasm/ieee.zig");
     @setEvalBranchQuota(1000 + 32 * options.kernel_symbols.len);
     for (options.kernel_symbols) |symbol| {
         if (std.mem.eql(u8, symbol, "cr_atan2")) _ = @import("atan2-fallback.zig");

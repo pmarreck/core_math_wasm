@@ -151,6 +151,7 @@ fn scalarSupportExports(b: *std.Build, kernels: []const Kernel, selective: bool)
         .{ "binary80", "", "cm_binary80_buffer" },
     };
     var names: std.ArrayList([]const u8) = .empty;
+    names.appendSlice(b.allocator, &.{ "cm_sqrt32", "cm_sqrt64" }) catch @panic("out of memory");
     if (!selective) names.appendSlice(b.allocator, &.{ "cm_fma32", "cm_fma64" }) catch @panic("out of memory");
     inline for (buffers) |entry| {
         for (kernels) |kernel| {
