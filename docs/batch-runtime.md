@@ -50,6 +50,39 @@ mode. A compiled template can move between batch modules that support its
 rounding mode and every kernel it calls. Each module validates the template
 before installing it. [Scalar C rounding and oracle coverage](scalar-contract.md#standalone-c-rounding-for-binary32).
 
+### Module size and program timing
+
+A build that selects eight kernels across six float formats produced a 381 kB
+Wasm file with SIMD and C rounding. The full C-rounding module was 1.98 MB.
+The smaller build includes the selected kernel sources and their link
+dependencies, along with the bounded program runtime. Both reserve the same
+linear memory.
+
+For a program that returns a heading and distance, the time from compiling
+in-memory Wasm bytes to the first result fell from 13.69 ms to 7.53 ms on
+Linux and from 3.72 ms to 2.66 ms on M4 Max. These are medians of eleven fresh
+Node processes per module, excluding file I/O and Node startup. The Linux
+processes were pinned to one logical CPU. Node used default CPU affinity on
+macOS.
+
+In a warmed single-thread comparison, each job computed 128 steps of a
+binary32 noise-envelope recurrence, `state = log1p(hypot(state, noise))`.
+The program version uses `$0 $1 repeat $2 hypot log1p end f.` with the same
+arguments and result bits as the two scalar calls per step. The medians below
+are per job, after eight warmup samples in each of three Node processes.
+
+| Host and rounding mode | Direct Wasm calls | Prebound program | Bind and run |
+| --- | ---: | ---: | ---: |
+| Linux, nearest-even | 3.93 µs | 3.41 µs | 3.47 µs |
+| M4 Max, nearest-even | 2.91 µs | 2.88 µs | 2.90 µs |
+| Linux, upward | 44.75 µs | 44.98 µs | 44.83 µs |
+| M4 Max, upward | 16.91 µs | 17.03 µs | 17.01 µs |
+
+Linux used a Threadripper 3990X and Node 24.22.3. M4 Max used Node 24.21.0.
+For one recurrence step, direct calls won on both hosts. For a workload
+that benefits from SIMD inside the program, see the [covariance forecast
+benchmark](boundary-benchmark.md#multi-step-covariance-forecast).
+
 ## JavaScript use
 
 ```js
