@@ -858,8 +858,11 @@ Region 9 contains seven u32s of compile metadata. The first holds the
 template stack-type byte after a successful source compile. The other six
 hold two records of source byte offset, byte length, and cell kind on a
 `type_conflict`. A second length of zero describes the explicit stack type.
-Kind 1 is i64, 2 is f64, 3 is u32, 4 is f32, 5 is b16, 6 is bf16, 7 is b80,
+Cell kind 1 is i64, 2 is f64, 3 is u32, 4 is f32, 5 is b16, 6 is bf16, 7 is b80,
 and 8 is b128.
+On `syntax`, the first record kind is 1 for an unrecognized token or 2 for
+an invalid or missing `textmode` directive. Kind 2 uses the second record
+for the encoding name and a first length of zero for a missing directive.
 Regions 10 and 11 hold the stdout and stderr bytes. Read `batch_byte_counts()`
 as a packed u32 with stdout length in bits 0–15 and stderr length in bits
 16–31. Region 12 holds one little-endian u32 for every emitted stdout byte.

@@ -1,4 +1,5 @@
 const std = @import("std");
+const compile_info = @import("compile-info.zig");
 const options = @import("options");
 const stacks = @import("stack-types.zig");
 const text = @import("source.zig");
@@ -30,18 +31,6 @@ pub fn lookup(name: []const u8) ?Kernel {
     return catalog.get(name);
 }
 
-pub const Reference = extern struct {
-    start: u32 = 0,
-    length: u32 = 0,
-    kind: u32 = 0,
-};
-
-pub const Info = extern struct {
-    types: u32 = 0,
-    first: Reference = .{},
-    second: Reference = .{},
-};
-
 fn tokenAt(source: []const u8, location: u16) []const u8 {
     var lexer: text.Lexer = .{ .input = source, .cursor = @as(usize, location) - 1 };
     return (lexer.next() catch unreachable).?;
@@ -51,13 +40,9 @@ pub fn precisionAt(source: []const u8, location: u16) Precision {
     return lookup(tokenAt(source, location)).?.precision;
 }
 
-fn reference(source: []const u8, location: u16) Reference {
+fn reference(source: []const u8, location: u16) compile_info.Reference {
     const token = tokenAt(source, location);
-    return .{
-        .start = @as(u32, location) - 1,
-        .length = @intCast(token.len),
-        .kind = kind(lookup(token).?.precision),
-    };
+    return compile_info.Reference.fromToken(source, token, kind(lookup(token).?.precision));
 }
 
 fn kind(precision: Precision) u32 {
@@ -89,7 +74,7 @@ pub const Selection = struct {
 
 /// Summarize each definition at its declaration without expanding it. Only
 /// top-level uses contribute to the program's precision requirements.
-pub noinline fn select(body: text.Lexer, explicit: ?Precision, info: *Info) error{ Syntax, TypeConflict }!Selection {
+pub noinline fn select(body: text.Lexer, explicit: ?Precision, info: *compile_info.Info) error{ Syntax, TypeConflict }!Selection {
     var lexer = body;
     var selection: Selection = .{};
     var uses: text.KernelUses = .{};

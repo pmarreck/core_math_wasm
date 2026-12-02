@@ -8,6 +8,7 @@ const literals = @import("literals.zig");
 const qualified = @import("qualified.zig");
 const prelude = @import("prelude.zig");
 const text_literal = @import("text-literal.zig");
+const CompileInfo = @import("compile-info.zig").Info;
 const text_stack = @import("text-stack.zig");
 
 pub const packing = @import("options").packing;
@@ -231,12 +232,12 @@ pub const Program = struct {
     types: StackTypes = .{},
     limits: [2]u16 = text_stack.default_limits,
 
-    pub fn compile(self: *Program, source: []const u8, schema: []const u8, info: *qualified.Info) Status {
+    pub fn compile(self: *Program, source: []const u8, schema: []const u8, info: *CompileInfo) Status {
         self.count = 0;
         self.arity = @intCast(schema.len);
         const bom_len: usize = if (std.mem.startsWith(u8, source, "\xef\xbb\xbf")) 3 else 0;
         var lexer: text.Lexer = .{ .input = source, .cursor = bom_len };
-        const config = prelude.read(&lexer) catch return .syntax;
+        const config = prelude.read(&lexer, info) catch return .syntax;
         const body = source[lexer.cursor..];
         self.types = config.selection.types;
         self.types.text_mode = config.text_mode;
@@ -266,6 +267,7 @@ pub const Program = struct {
         var compiler: Compiler = .{
             .program = self,
             .input = source,
+            .info = info,
             .rounding = config.rounding,
             .atan2_failure = config.atan2_failure,
             .auto_bom = config.auto_bom,
@@ -276,6 +278,7 @@ pub const Program = struct {
         // Keep simple lowercase programs on the tokenizer path. Retry for
         // aliases, comments, strings or definitions only when source can use them.
         if (std.mem.indexOfAny(u8, body, "\"():;ABCDEFGHIJKLMNOPQRSTUVWXYZ") == null) return plain;
+        info.first = .{};
         return compiler.compileExtended(&lexer);
     }
 };
@@ -287,6 +290,7 @@ var expansion_scopes: [max_instructions]u8 = undefined;
 const Compiler = struct {
     program: *Program,
     input: []const u8,
+    info: *CompileInfo,
     rounding: prelude.IntegerRounding,
     atan2_failure: prelude.Atan2Failure,
     auto_bom: bool,
@@ -347,7 +351,7 @@ const Compiler = struct {
             } else blk: {
                 _ = self.decodeValue(token, local_types, &high, true) catch |err| {
                     if (err == error.Arity) return .arity;
-                    const word = flowWord(token, true) orelse return .syntax;
+                    const word = flowWord(token, true) orelse return self.unrecognized(token);
                     _ = structure.link(null, 0, structure.sourceWord(word, 0)) catch |problem| return compileStatus(problem);
                 };
                 break :blk 1;
@@ -403,7 +407,7 @@ const Compiler = struct {
         if (count == max_instructions) return .instruction_limit;
         var instruction = self.decodeValue(token, self.program.types, &self.program.literal_high[count], allow_aliases) catch |err| blk: {
             if (err == error.Arity) return .arity;
-            const word = flowWord(token, allow_aliases) orelse return .syntax;
+            const word = flowWord(token, allow_aliases) orelse return self.unrecognized(token);
             const operation = self.linker.link(&self.program.instructions, count, self.linker.sourceWord(word, scope)) catch |problem| return compileStatus(problem);
             break :blk Instruction{ .control = operation };
         };
@@ -411,6 +415,11 @@ const Compiler = struct {
         self.program.instructions[count] = instruction;
         self.program.count += 1;
         return .ok;
+    }
+
+    noinline fn unrecognized(self: *const Compiler, token: []const u8) Status {
+        self.info.syntax(self.input, .token, token, null);
+        return .syntax;
     }
 
     inline fn decodeValue(self: *const Compiler, token: []const u8, types: StackTypes, high: *u64, comptime allow_aliases: bool) error{ Syntax, Arity }!Instruction {

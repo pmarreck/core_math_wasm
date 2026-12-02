@@ -346,7 +346,7 @@ async function main(regular, directed, version, argv) {
 try {
   await main(process.argv[2], process.argv[3], process.argv[4], process.argv.slice(5));
 } catch (error) {
-  const hint = guestHints[error.code];
+  const hint = error.message === error.code ? guestHints[error.code] : undefined;
   console.error(`core-math-wasm: ${error.message}${hint === undefined ? '' : `: ${hint}`}`);
   process.exitCode = error instanceof UsageError ? 2 : 1;
 }

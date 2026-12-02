@@ -3,6 +3,7 @@ const stacks = @import("stack-types.zig");
 const text = @import("source.zig");
 const tokens = @import("tokens.zig");
 const text_stack = @import("text-stack.zig");
+const CompileInfo = @import("compile-info.zig").Info;
 const Word = @import("program.zig").Word;
 
 pub const IntegerRounding = enum {
@@ -46,7 +47,7 @@ const Configuration = struct {
     limits: ?[2]u16 = null,
 };
 
-pub fn read(lexer: *text.Lexer) error{Syntax}!Configuration {
+pub fn read(lexer: *text.Lexer, info: *CompileInfo) error{Syntax}!Configuration {
     var selection: ?stacks.Selection = null;
     var rounding: ?IntegerRounding = null;
     var atan2_failure: ?Atan2Failure = null;
@@ -67,7 +68,7 @@ pub fn read(lexer: *text.Lexer) error{Syntax}!Configuration {
         } else if (try readAtan2Failure(lexer)) |mode| {
             if (atan2_failure != null) return error.Syntax;
             atan2_failure = mode;
-        } else if (try readTextMode(lexer)) |mode| {
+        } else if (try readTextMode(lexer, info)) |mode| {
             if (text_mode != null) return error.Syntax;
             text_mode = mode;
         } else if (try readLimits(lexer)) |configured| {
@@ -131,14 +132,19 @@ fn readRounding(lexer: *text.Lexer) error{Syntax}!?IntegerRounding {
     return mode;
 }
 
-fn readTextMode(lexer: *text.Lexer) error{Syntax}!?text_stack.Mode {
+fn readTextMode(lexer: *text.Lexer, info: *CompileInfo) error{Syntax}!?text_stack.Mode {
     var lookahead = lexer.*;
     const first = try lookahead.next() orelse return null;
     const mode = tokens.named(text_stack.Mode, first) orelse return null;
-    const next = try lookahead.next() orelse return null;
-    if (!tokens.matches(next, "textmode")) return null;
-    lexer.* = lookahead;
-    return mode;
+    const next = try lookahead.next();
+    if (next) |directive| {
+        if (tokens.matches(directive, "textmode")) {
+            lexer.* = lookahead;
+            return mode;
+        }
+    }
+    info.syntax(lexer.input, .textmode, next, first);
+    return error.Syntax;
 }
 
 fn readLimits(lexer: *text.Lexer) error{Syntax}!?[2]u16 {

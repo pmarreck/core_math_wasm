@@ -102,6 +102,26 @@ export class Batch {
     return {kind, name:length === 0 ? null : decoder.decode(this.#bytes.subarray(start, start + length))};
   }
 
+  #compileDetail(status, info) {
+    if (status === 28) {
+      const first = this.#readReference(info + 4), second = this.#readReference(info + 16);
+      const constraint = second.name ? `${second.name} requires ${second.kind}` : `stacktypes selects ${second.kind}`;
+      return `${first.name} requires ${first.kind}, but ${constraint}. A program has one float stack type.`;
+    }
+    if (status === 2) {
+      const kind = this.#view.getUint32(info + 12, true);
+      if (kind === 1) {
+        return `unrecognized token ${JSON.stringify(this.#readReference(info + 4).name)}.`;
+      }
+      if (kind === 2) {
+        const directive = this.#readReference(info + 4).name;
+        const after = JSON.stringify(this.#readReference(info + 16).name);
+        return directive === null ? `expected "textmode" after ${after}.` :
+          `unrecognized directive ${JSON.stringify(directive)} after ${after}. Expected "textmode".`;
+      }
+    }
+  }
+
   compile(source, schema = []) {
     if (typeof source !== 'string') throw new TypeError('expected a source string');
     if (source.length > 65536 || schema.length > 64) throw new BatchError(1);
@@ -117,10 +137,9 @@ export class Batch {
     this.#bytes.set(tags, this.#offsets[1]);
     const handle = this.#wasm.batch_compile(written, tags.length);
     const info = this.#offsets[9];
-    if (!handle && this.#wasm.batch_status() === 28) {
-      const first = this.#readReference(info + 4), second = this.#readReference(info + 16);
-      const constraint = second.name ? `${second.name} requires ${second.kind}` : `stacktypes selects ${second.kind}`;
-      throw new BatchError(28, `${first.name} requires ${first.kind}, but ${constraint}. A program has one float stack type.`);
+    if (!handle) {
+      const status = this.#wasm.batch_status();
+      throw new BatchError(status, info ? this.#compileDetail(status, info) : undefined);
     }
     if (handle && tags.some(tag => tag >= 254)) tags.set(this.#bytes.subarray(this.#offsets[1], this.#offsets[1] + tags.length));
     return this.#register(handle, tags, info ? this.#view.getUint32(info, true) : undefined);

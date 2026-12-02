@@ -7,7 +7,7 @@ const wide_float = @import("batch/wide-float.zig");
 const options = @import("options");
 const directed = @import("wasm/directed-rounding.zig");
 const kernels = @import("batch/kernels.zig");
-const qualified = @import("batch/qualified.zig");
+const CompileInfo = @import("batch/compile-info.zig").Info;
 
 comptime {
     _ = @import("atan2-fallback.zig");
@@ -37,7 +37,7 @@ var output: [p.max_output]f64 = undefined;
 var output_count: usize = 0;
 var results: vm.Results = .{};
 var status: p.Status = .ok;
-var compile_info: qualified.Info = .{};
+var compile_info: CompileInfo = .{};
 
 fn setStatus(new: p.Status) u32 {
     status = new;
