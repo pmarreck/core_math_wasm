@@ -32,6 +32,7 @@ const checks = [
   ['structure-and-wasmtime','structure.mjs',[fast]],
   ['source-selected-scalar','selected-package.mjs',[fast,selectedPatrol,selectedPrecision]],
   ['batch-providers','batch-providers.mjs',[langSimd,languageCRounding,languageSelected,cRounding]],
+  ['batch-simd-loader','batch-loader.mjs',[lang,langSimd]],
   ['standalone-c-rounding','c-rounding.mjs',[cRounding,nativeReference,oracle,upstream,'sample']],
   ['c-rounding-binary32-kernels','c-rounding-kernels.mjs',[cRounding,nativeReference,oracle,upstream,'sample']],
   ['bounded-batch-fixture','batch.mjs',[`${fast}/lib/core-math.wasm`,batch]],

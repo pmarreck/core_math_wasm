@@ -13,6 +13,13 @@ export interface RunOptions {
   secureSeed?: Uint8Array;
 }
 
+type BatchModuleSource = BufferSource | Response;
+type BatchModuleLoader = () => BatchModuleSource | Promise<BatchModuleSource>;
+export function loadBatchModule(loaders: {
+  baseline: BatchModuleLoader;
+  simd?: BatchModuleLoader;
+}): Promise<WebAssembly.Module>;
+
 export class BatchError extends Error {
   constructor(status: number);
   readonly code: string | undefined;

@@ -6,6 +6,28 @@ The baseline is useful when a host lacks SIMD support. A host can validate or
 compile the SIMD module first and load the baseline if the SIMD module is
 unsupported. `./build --batch-safe` provides a safety-checked baseline.
 
+## Automatic SIMD selection
+
+`loadBatchModule` probes fixed-width SIMD with a 32-byte Wasm module. It calls
+only the loader for the compatible artifact and returns a compiled module for
+`Batch` or `TemplatePool`. Keep the same kernel selection and rounding options
+in both artifacts so the application can run the same programs on either one.
+
+```js
+import {Batch, loadBatchModule} from './batch.mjs';
+
+const module = await loadBatchModule({
+  simd: () => fetch('./batch-simd.wasm'),
+  baseline: () => fetch('./batch.wasm'),
+});
+const batch = new Batch(module);
+```
+
+Serve both Wasm files as `application/wasm` for streaming compilation. For Node
+or for a host with the bytes already available, return an `ArrayBuffer` or
+typed array from the callbacks. You can omit `simd` if you ship a single
+baseline file. Errors loading or compiling the chosen file reach the caller.
+
 ## Choosing kernels and rounding
 
 One program can use any linked kernel supported by its stack precision. For

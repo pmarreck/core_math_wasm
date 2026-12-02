@@ -216,6 +216,8 @@ rounding directions for its arithmetic and CORE-MATH calls. Compiled
 templates can be reused across compatible builds and Node workers.
 [Choose a batch build and rounding mode](docs/batch-runtime.md#choosing-kernels-and-rounding).
 [Scalar C rounding and oracle coverage](docs/scalar-contract.md#standalone-c-rounding-for-binary32).
+JavaScript hosts can use `loadBatchModule` to detect SIMD support and load
+only the matching artifact. [Automatic SIMD selection](docs/batch-runtime.md#automatic-simd-selection).
 
 ```sh
 # The same program returns a heading and distance from an east/north offset.

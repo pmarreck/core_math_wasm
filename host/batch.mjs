@@ -21,6 +21,24 @@ const floatBitWidths = Object.freeze({b16:16, bf16:16, b80:80, b128:128});
 const encodedTypes = ['b16', 'bf16', 'b80', 'b128'];
 const maxTemplateBytes = 8 + 64 + 4096 * 17;
 
+// (module (func (result i32) i32.const 0 i8x16.splat i8x16.extract_lane_u 0))
+const simdProbe = Uint8Array.of(
+  0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+  0x01, 0x05, 0x01, 0x60, 0x00, 0x01, 0x7f,
+  0x03, 0x02, 0x01, 0x00,
+  0x0a, 0x0b, 0x01, 0x09, 0x00, 0x41, 0x00, 0xfd, 0x0f, 0xfd, 0x16, 0x00, 0x0b,
+);
+
+/** Call only the loader for the build supported by this Wasm engine. */
+export async function loadBatchModule({baseline, simd}) {
+  const load = simd && WebAssembly.validate(simdProbe) ? simd : baseline;
+  const source = await load();
+  if (typeof Response !== 'undefined' && source instanceof Response) {
+    return WebAssembly.compileStreaming(source);
+  }
+  return WebAssembly.compile(source);
+}
+
 function check(status) {
   if (status !== 0) throw new BatchError(status);
 }
