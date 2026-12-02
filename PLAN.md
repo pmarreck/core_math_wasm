@@ -3,6 +3,10 @@
 Intent: INTENT.md. Design and evidence: docs/scalar-contract.md, docs/batch-runtime.md, docs/verification.md, docs/boundary-benchmark.md.
 Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
+## Integer stack types
+
+- [ ] Add a signed `i32` integer stack with checked arithmetic, signed comparisons, and support across the CLI, JavaScript, ABI, and compiled templates (context: docs/batch-runtime.md#program-stack-types).
+
 ## Batching runtime
 
 - [x] Integrate the eight-column matrix kernel, preserve the small-matrix path, and verify covariance and point-cloud performance (context: docs/boundary-benchmark.md#eight-column-matrix-kernel; done 2026-12-01 21:18 EST).
@@ -28,7 +32,3 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 - [x] Ship and replay standalone C rounding for binary32 sine, cosine, exponential, and logarithm in all four modes (context: docs/scalar-contract.md#standalone-c-rounding-for-binary32; done 2026-12-01 19:13 EST).
 - [x] Extend standalone C rounding to all 42 binary32 kernels and verify raw-bit parity across four modes on the pinned shaped corpora and generated cases (context: docs/scalar-contract.md#standalone-c-rounding-for-binary32; done 2026-12-01 19:30 EST).
-
-## Later stack types
-
-- [ ] Add a signed `i32` integer stack with checked arithmetic, signed comparisons, and support across the CLI, JavaScript, ABI, and compiled templates (context: docs/batch-runtime.md#program-stack-types).

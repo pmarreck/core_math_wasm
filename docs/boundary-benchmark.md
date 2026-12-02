@@ -236,6 +236,13 @@ process. Linux used Node 24.22.3 pinned to one logical CPU on a Threadripper
 JavaScript oracle agreed on 4,608 matrix cases on each host, including
 rectangular dimensions, odd tails and cancellation.
 
+The four-path `./bm --case covariance_1 --seed 42` run on commit `1f282dc`
+measured 66.85 ms for native JavaScript, 67.00 ms for direct Wasm calls with
+matrices in JavaScript, 26.02 ms for the precompiled Wasm baseline and 8.50 ms
+for precompiled Wasm SIMD at order 32. All four paths matched exactly. The
+runner used one logical CPU, 16 warmups, eight timed rounds and three Node
+processes. The timing passed policy as an `UNBASELINED` observation.
+
 ### Stack type specialization
 
 We reran the same forecast with the default i64 and f64 stacks before and

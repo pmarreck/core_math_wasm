@@ -6,19 +6,19 @@ A Zig-built WebAssembly library and command-line tool for
 [CORE-MATH](https://core-math.gitlabpages.inria.fr/). Call individual math
 kernels or compile a bounded Forth-like program and reuse it across jobs.
 
-## Covariance forecasts 4.8× as fast as native JavaScript on one CPU
+## Covariance forecasts 7.9× as fast as native JavaScript on one CPU
 
 One application thread ran **128 six-step, order-32 covariance forecasts in
-13.5 ms** using precompiled Wasm SIMD. Native JavaScript took 65.4 ms. Each
+8.5 ms** using precompiled Wasm SIMD. Native JavaScript took 66.9 ms. Each
 forecast returns the full covariance matrix, observation variance, and
 likelihood. The benchmark checks every result for exact equality.
 
 | Serial execution path | Warmed median wall time |
 | --- | ---: |
-| Native JavaScript | 65.4 ms |
-| Direct Wasm `cr_logf` and `cr_expf`, matrices in JavaScript | 65.4 ms |
-| Precompiled Wasm, scalar matrix kernels | 25.0 ms |
-| Precompiled Wasm, SIMD matrix kernels | **13.5 ms** |
+| Native JavaScript | 66.9 ms |
+| Direct Wasm `cr_logf` and `cr_expf`, matrices in JavaScript | 67.0 ms |
+| Precompiled Wasm, scalar matrix kernels | 26.0 ms |
+| Precompiled Wasm, SIMD matrix kernels | **8.5 ms** |
 
 Measured with one logical CPU available on an AMD Ryzen Threadripper 3990X,
 Linux amd64, and Node 24.22.3. The timed runs include input staging and
@@ -28,7 +28,7 @@ output collection. The program is compiled once before timing.
 ./bm --case covariance_1 --seed 42
 ```
 
-[Single-thread benchmark details and matrix-size sweep](docs/boundary-benchmark.md#multi-step-covariance-forecast)
+[Single-thread benchmark details and matrix-size sweep](docs/boundary-benchmark.md#eight-column-matrix-kernel)
 
 The binary32 `sincos` export returned both values in 16.8 ns per angle on
 this Linux host and 5.7 ns on Apple M4 Max. Separate Wasm sine and cosine
