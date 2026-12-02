@@ -9,6 +9,12 @@ pub fn dot(a: []const f64, b: []const f64) f64 {
 }
 
 pub fn multiply(a: []const f64, b: []const f64, out: []f64, m: usize, k: usize, n: usize) void {
+    // Keeping the wider kernel separate preserves code generation for short rows.
+    if (simd and n >= 16) return multiplyWide(a, b, out, m, k, n);
+    multiplyDefault(a, b, out, m, k, n);
+}
+
+noinline fn multiplyDefault(a: []const f64, b: []const f64, out: []f64, m: usize, k: usize, n: usize) void {
     @setFloatMode(.strict);
     if (m == k and k == n) switch (n) {
         2 => return small(2, a, b, out),
@@ -54,6 +60,46 @@ fn multiplyRow(a: []const f64, b: []const f64, out: []f64) void {
     // Both lanes retain the scalar order of the products in their own column.
     if (simd) {
         var col: usize = 0;
+        while (col + 1 < n) : (col += 2) {
+            var sum: Pair = @splat(0);
+            for (a, 0..) |x, idx| sum += @as(Pair, @splat(x)) * loadPair(b, idx * n + col);
+            out[col] = sum[0];
+            out[col + 1] = sum[1];
+        }
+    }
+    for (if (simd) n / 2 * 2 else 0..n) |col| {
+        var sum: f64 = 0;
+        for (a, 0..) |x, idx| sum += x * b[idx * n + col];
+        out[col] = sum;
+    }
+}
+
+noinline fn multiplyWide(a: []const f64, b: []const f64, out: []f64, m: usize, k: usize, n: usize) void {
+    for (0..m) |row| multiplyWideRow(a[row * k ..][0..k], b, out[row * n ..][0..n]);
+}
+
+fn multiplyWideRow(a: []const f64, b: []const f64, out: []f64) void {
+    @setFloatMode(.strict);
+    const n = out.len;
+    // Each accumulator follows the original product order for its own column.
+    if (simd) {
+        var col: usize = 0;
+        const pairs_per_block = 4;
+        const columns_per_block = pairs_per_block * 2;
+        while (col + columns_per_block <= n) : (col += columns_per_block) {
+            var sums: [pairs_per_block]Pair = @splat(@as(Pair, @splat(0)));
+            for (a, 0..) |x, idx| {
+                const left: Pair = @splat(x);
+                const start = idx * n + col;
+                inline for (0..pairs_per_block) |pair| {
+                    sums[pair] += left * loadPair(b, start + pair * 2);
+                }
+            }
+            inline for (0..pairs_per_block) |pair| {
+                out[col + pair * 2] = sums[pair][0];
+                out[col + pair * 2 + 1] = sums[pair][1];
+            }
+        }
         while (col + 1 < n) : (col += 2) {
             var sum: Pair = @splat(0);
             for (a, 0..) |x, idx| sum += @as(Pair, @splat(x)) * loadPair(b, idx * n + col);

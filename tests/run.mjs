@@ -46,7 +46,7 @@ const checks = [
   ['widened-integer-division','scaled.mjs',[langSafe]],
   ['template-workers','template-pool.mjs',[lang,langSafe,langSimd]],
   ['rotation-3d','rotation.mjs',[lang,langSimd]],
-  ['expression-packing','packing.mjs',[lang,langSimd]],
+  ['expression-packing','packing.mjs',[lang,langSimd,languageCRounding]],
   ['cli-contract','cli.mjs',[cli]],
 ];
 

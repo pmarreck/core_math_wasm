@@ -212,6 +212,30 @@ checks on its first sweep, and the twelve-CPU case used the runner's one timing
 retry. JSON and Markdown reports contain the full size sweep, CPU times, and
 per-process samples.
 
+### Eight-column matrix kernel
+
+The SIMD module uses four independent `f64x2` accumulators when a matrix
+product has at least 16 output columns. Each accumulator uses separate
+multiply and add in the same order as the two-column kernel. The short-row
+kernel stays in its own function. In experiments, a combined function
+slowed small matrices on M4 Max.
+
+These warmed single-thread medians compare the prior two-column module with
+the new full SIMD module. Both paths stage inputs and collect all outputs.
+Every covariance element, likelihood, centroid and point-cloud distance
+matched the JavaScript reference.
+
+| Workload | Linux, two → eight columns | M4 Max, two → eight columns |
+| --- | ---: | ---: |
+| 128 order-32 covariance forecasts | 15.11 → 9.11 ms | 7.23 → 3.94 ms |
+| 256 point-cloud registrations | 4.12 → 2.89 ms | 1.26 → 0.89 ms |
+
+Each result is the median of three processes after 12 warmup rounds per
+process. Linux used Node 24.22.3 pinned to one logical CPU on a Threadripper
+3990X. M4 Max used Node 24.21.0 with default affinity. A separate ordered
+JavaScript oracle agreed on 4,608 matrix cases on each host, including
+rectangular dimensions, odd tails and cancellation.
+
 ### Stack type specialization
 
 We reran the same forecast with the default i64 and f64 stacks before and
@@ -546,3 +570,31 @@ As a control, the covariance program has no eligible pair. Three one-CPU
 runs with the same SIMD matrix kernels produced 13.66–13.86 ms medians with
 packing disabled and 13.81–13.89 ms medians with the selected build. Each
 sample ran 128 order-32 forecasts.
+
+### Four-lane binary32 packing
+
+The same workload uses `f32x4` for nearest-even binary32. Fixtures use
+non-dyadic inputs and the JavaScript oracle calls `Math.fround` after every
+arithmetic operation. The Wasm builds use the same matrix kernels. The
+control runs the scalar interpreter, and the other builds pack four
+expressions with and without a short-expression specialization.
+
+```sh
+./bm --case packing_f32_pipeline_1 --seed 42
+./bm --case packing_f32_simple_12 --seed 42
+./bm --case packing_f32_compile_12 --seed 42
+```
+
+| Host and workload, 32 channels | Scalar interpreter | SIMD packing |
+| --- | ---: | ---: |
+| Linux, squared-residual pipeline, 4,096 runs | 5.102 ms | 1.936 ms |
+| M4 Max, squared-residual pipeline, 4,096 runs | 3.043 ms | 0.808 ms |
+| Linux, squared-residual pipeline, 512 compiles | 7.861 ms | 9.220 ms |
+| M4 Max, squared-residual pipeline, 512 compiles | 3.276 ms | 3.734 ms |
+
+Each benchmark warms the paths for four rounds and times nine rounds with
+rotating path order. The Linux pipeline result used one-CPU affinity on
+Node 24.22.3. Linux compilation used twelve-CPU affinity on the same host.
+The single-CPU Linux compile and simple cases exceeded the timing variation
+policy. The matching twelve-CPU cases passed. M4 Max used Node 24.21.0 with
+default affinity. The execution timings include reading all outputs.

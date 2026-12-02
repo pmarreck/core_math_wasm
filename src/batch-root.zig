@@ -93,7 +93,11 @@ fn publish(index: usize) u32 {
     }
     if (comptime p.pack_expressions) {
         slot.program.has_pairings = false;
-        if (slot.program.types.precision == .f64) packing.analyze(&slot.program);
+        switch (slot.program.types.precision) {
+            .f64 => packing.analyze(f64, &slot.program),
+            .f32 => if (slot.program.types.c_rounding == .nearest_even) packing.analyze(f32, &slot.program),
+            else => {},
+        }
     }
     slot.generation += 1;
     slot.live = true;

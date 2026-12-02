@@ -56,7 +56,7 @@ fn evaluateTyped(
         .short_format = if (Float == u16) program.types.precision.short().? else {},
     };
     defer if (vm.secure_initialized) std.crypto.secureZero(u8, std.mem.asBytes(&vm.secure));
-    if (comptime p.pack_expressions and Float == f64) {
+    if (comptime p.pack_expressions and (Float == f64 or Float == f32)) {
         if (program.has_pairings) return execute(Int, Float, true, program, args, &vm);
     }
     return execute(Int, Float, false, program, args, &vm);
@@ -70,16 +70,18 @@ fn execute(comptime Int: type, comptime Float: type, comptime use_packing: bool,
         if (comptime use_packing) {
             const pair = program.pairings[ip];
             const length: usize = pair.length;
-            const cost: u32 = 2 * @as(u32, pair.length);
+            const width = packing.laneCount(Float);
+            const cost: u32 = width * @as(u32, pair.length);
             // The scalar path reports the original first error if any bound
             // would be crossed partway through these instructions.
             if (length != 0 and vm.nf + pair.peak <= p.max_stack and
-                vm.results.cells.len - vm.results.count >= 2 and vm.charge(cost))
+                vm.results.cells.len - vm.results.count >= width and vm.charge(cost))
             {
-                const lanes = packing.evaluate(program.instructions[ip..][0 .. length - 1], program.instructions[ip + length ..][0 .. length - 1], &args.values);
-                _ = vm.results.emit(.float, @bitCast(lanes[0]));
-                _ = vm.results.emit(.float, @bitCast(lanes[1]));
-                ip += 2 * length;
+                const lanes = packing.evaluate(Float, program.instructions[ip..][0 .. width * length], length, &args.values);
+                const Bits = @Int(.unsigned, @bitSizeOf(Float));
+                const kind: p.Kind = if (Float == f32) .f32 else .float;
+                inline for (0..width) |lane| _ = vm.results.emit(kind, @as(Bits, @bitCast(lanes[lane])));
+                ip += width * length;
                 continue;
             }
         }
@@ -123,7 +125,7 @@ fn execute(comptime Int: type, comptime Float: type, comptime use_packing: bool,
                         ip = op.target;
                         continue :forLoop;
                     }
-                    if (comptime use_packing) {
+                    if (comptime use_packing and Float == f64) {
                         if (packing.isRecurrence(program.pairings[ip - 1]) and
                             vm.nf >= 2 and vm.nf < p.max_stack and
                             vm.charge(@as(u32, @intCast(n)) * packing.recurrence_cost))

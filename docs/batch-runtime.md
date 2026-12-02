@@ -376,7 +376,7 @@ directly from decimal. Positional values arrive as JS numbers and round on
 binding. The CLI parses positional decimal arguments as JS numbers before
 binding. Uniform draws use the top 24 bits in `f32` programs and the top 53
 in `f64` programs. `u32` draws from `prng_bits` and `csprng_bits` keep the
-low 32 bits. The current automatic SIMD pairing pass applies to `f64`.
+low 32 bits. Automatic SIMD packing applies to `f64` and nearest-even `f32`.
 
 `sincos` leaves cosine below sine, so `f. f.` emits sine first. It uses the
 paired upstream kernel for `b16`, `bf16`, `f32`, and `f64`. The
@@ -464,11 +464,12 @@ and [Forth `*/MOD`](https://forth-standard.org/standard/core/TimesDivMOD).
 
 The SIMD build recognizes adjacent, independent floating-point expressions
 with the same sequence of operations. Each expression must produce one
-`f.` result from its own literals or f64 parameters. The compiler pairs
-compatible loads, `fadd`, `fsub`, `fmul`, `fdiv`, and `fdup`. The interpreter
-keeps the intermediate results in two SIMD lanes and emits the original
-scalar values in order. The planner examines blocks up to 31 instructions
-per expression, with up to seven temporary cells.
+`f.` result from its own literals or float parameters. The compiler groups
+compatible loads, `fadd`, `fsub`, `fmul`, `fdiv`, and `fdup` into two `f64`
+lanes or four `f32` lanes. The interpreter keeps the intermediate results
+in those lanes and emits the original scalar values in order. The planner
+examines blocks up to 31 instructions per expression, with up to seven
+temporary cells. Directed `f32` rounding uses the scalar interpreter.
 
 ```forth
 $0 1.25 fmul 0.25 fadd $1 fsub fdup fmul f.
@@ -477,13 +478,22 @@ $2 1.10 fmul 0.25 fadd $3 fsub fdup fmul f.
 
 This produces two calibrated squared residuals. The two gains and all four
 arguments can differ between lanes. Short expressions with one arithmetic
-operation use a specialized path. The general pairing path handles longer
+operation use a specialized path. The general SIMD path handles longer
 expressions. Loop instructions, changes to externally live stack values, and
-incompatible operations separate groups. An odd expression runs through the
-scalar interpreter. Pairing preserves each lane's operation order, leaves the
+incompatible operations separate groups. Leftover expressions run through the
+scalar interpreter. Packing preserves each lane's operation order, leaves the
 scalar work charges intact, and uses scalar execution when a group would
 cross a stack, result, or work limit. The runtime rebuilds its private pairing
 plan when it installs a template. [Benchmark results](boundary-benchmark.md#automatic-simd-pairing).
+
+This binary32 program applies a gain to four independent channels. Bind each
+parameter as `f32`.
+
+```forth
+f32 stacktypes
+$0 1.25 fmul f. $1 1.25 fmul f.
+$2 1.25 fmul f. $3 1.25 fmul f.
+```
 
 In a counted `repeat … end`, the SIMD build also recognizes two independent
 updates to the top two f64 cells. The body loads a literal or f64 parameter,
@@ -635,7 +645,9 @@ Both kernels start each sum at +0 and add products in ascending input order
 with separate multiplication and addition. Dot charges one unit per product.
 Matrix multiplication charges one unit per product and one per output element.
 Square 2×2, 3×3 and 4×4 cases have unrolled kernels. The SIMD variant handles
-independent columns in f64 pairs, with scalar tails for odd column counts.
+independent columns in f64 pairs and uses four pairs at a time for matrices
+with at least 16 output columns. Remaining columns use pairs followed by a
+scalar tail for an odd column count.
 This keeps the order of each sum, including cases where reassociation would
 change the answer.
 

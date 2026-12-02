@@ -41,6 +41,11 @@ for (const [m,k,n] of [[1,1,1],[2,2,2],[3,3,3],[4,4,4],[3,7,5],[5,3,8],[7,5,1],[
 }
 checkMatrix(2,3,2,[1e25,1,-1e25,1e25,-1e25,1],Array(6).fill(1));
 checkMatrix(2,2,2,[-0,0,Infinity,1],[1,-0,0,2]);
+for (const n of [15,16,17,23,24]) {
+  const a = [1e25,1,-1e25,-0, Number.MIN_VALUE, -5, 0, Infinity];
+  const b = Array.from({length:4*n}, (_, i) => [1,-0,0,1,5,-8,1e-20][i % 7]);
+  checkMatrix(2,4,n,a,b);
+}
 
 const inputs = [1,2,3,4,5,6,7,8];
 let dataLength = batch.setData(inputs);

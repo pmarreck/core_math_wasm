@@ -366,6 +366,14 @@ ran **1.92× as fast on Linux amd64** and **2.16× on Apple M4 Max** as the
 scalar interpreter using the same matrix SIMD settings. These measurements
 use warm, pre-bound programs. [Benchmarks and compile costs](docs/boundary-benchmark.md#automatic-simd-pairing)
 
+Nearest-even `f32` programs can pack four expressions at once. A 32-channel
+calibration pipeline ran **2.64× as fast on Linux** and **3.77× on M4 Max**.
+Each path read all 32 results. [Binary32 comparison](docs/boundary-benchmark.md#four-lane-binary32-packing)
+
+```sh
+./bm --case packing_f32_pipeline_1 --seed 42
+```
+
 The scalar pins, ABI, coverage, licenses and numerical limits are in
 [the scalar contract](docs/scalar-contract.md). Benchmarks use the shared
 profiling engine and preserve raw JSON alongside Markdown tables. See

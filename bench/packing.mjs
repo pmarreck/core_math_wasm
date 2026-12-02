@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import {loadProduct} from '../integration/product.mjs';
 
 const [unpackedProduct, genericProduct, shortProduct, name, sizes] = process.argv.slice(2);
-const [, kind] = /^packing_(simple|pipeline|compile)_(1|12)$/.exec(name);
+const [, single, kind] = /^packing_(f32_)?(simple|pipeline|compile)_(1|12)$/.exec(name);
+const precision = single ? 'f32' : 'f64';
+const round = single ? Math.fround : value => value;
 const products = await Promise.all([unpackedProduct, genericProduct, shortProduct].map(loadProduct));
 const clients = products.map(({module, Batch}) => new Batch(module));
 const names = ['scalar interpreter', 'generic SIMD pairing', 'SIMD pairing with short fast path'];
@@ -12,22 +14,22 @@ const sweepsPerSample = 8;
 const repetitions = kind === 'compile' ? 512 : 4096;
 
 function input(size) {
-  const args = Array.from({length:2 * size}, (_, i) => (i % 11 - 7) * (i + 1) / 16);
+  const args = Array.from({length:2 * size}, (_, i) => round((i % 11 - 7) * (i + 1) / (single ? 13 : 16)));
   const source = [];
   const expected = [];
   for (let i = 0; i < size; ++i) {
     const [raw, reference] = args.slice(2 * i, 2 * i + 2);
     if (kind === 'simple') {
       source.push(`$${2 * i} $${2 * i + 1} fsub f.`);
-      expected.push(raw - reference);
+      expected.push(round(raw - reference));
     } else {
       const gain = 1.125 + (i % 5) / 64;
-      const residual = raw * gain + 0.25 - reference;
+      const residual = round(round(round(raw * gain) + 0.25) - reference);
       source.push(`$${2 * i} ${gain} fmul 0.25 fadd $${2 * i + 1} fsub fdup fmul f.`);
-      expected.push(residual * residual);
+      expected.push(round(residual * residual));
     }
   }
-  return {source:source.join('\n'), schema:args.map(() => 'f64'), args, expected};
+  return {source:(single ? 'f32 stacktypes\n' : '') + source.join('\n'), schema:args.map(() => precision), args, expected};
 }
 
 function measure(size) {
@@ -74,7 +76,7 @@ function measure(size) {
 }
 
 console.log(JSON.stringify({schema:'performance-measurement/v1', correct:true, build_mode:'ReleaseFast',
-  allocator_coverage:'timing only', warmups, samples, repetitions, sweeps_per_sample:sweepsPerSample, runtime:process.version,
+  allocator_coverage:'timing only', warmups, samples, repetitions, sweeps_per_sample:sweepsPerSample, runtime:process.version, precision,
   platform:process.platform, arch:process.arch, phase:kind === 'compile' ? 'compile and release' : 'execute and read all results',
   workload:kind === 'simple' ? 'independent per-channel differences' : 'calibration and squared residual per channel',
   rows:sizes.split(',').map(text => measure(Number(text)))}));
