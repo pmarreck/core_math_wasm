@@ -15,6 +15,12 @@ export function verify(module: WebAssembly.Module, BatchImpl: typeof Batch, Erro
   equal(value, number, 'typed tuple float');
   if (tag !== 7n) throw new Error('typed tuple bigint');
 
+  const scaleRows = batch.compileRows('f32 stacktypes $0 $1 fmul f.',
+    ['f32','f32'], ['f32'], {uniform:[1]});
+  const scaled: readonly Float32Array[] = scaleRows(3,[Float32Array.of(-0,2,3),2]);
+  equal(scaled[0][0],-0,'typed row negative zero');
+  equal(scaled[0][2],6,'typed row scalar tail');
+
   const paths = createPaths(module, BatchImpl);
   try {
     // Test rebinding across changing counts, initial values and offsets.

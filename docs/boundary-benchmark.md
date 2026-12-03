@@ -677,3 +677,34 @@ Packing arguments into vectors costs too much in the single-row degree
 projection. The compiled path stays scalar. A bulk direct-call design can
 use vector loads and stores on contiguous rows, where the prototype shows
 a gain on both hosts.
+
+### Batched Worth rotations
+
+`compileRows` applies one Worth program to multiple points. The 2D case
+rotates around a pivot. The 3D case translates each point about a common
+pivot, applies a three-axis matrix, and translates back. The angle
+coefficients are prepared once before timing, and both batched paths
+include input staging and copying results into reusable typed arrays.
+The harness checks every output against the same ordered arithmetic.
+
+```sh
+nix build .#batch --out-link .nix-out/row-bench
+node bench/row-rotation.mjs .nix-out/row-bench
+```
+
+Pass an older package path as the optional second argument to reproduce a
+comparison against its one-call-per-point `compileDirect`. The program
+prints JSON lines, including all samples at 32, 256, 1,024, and 8,192 points.
+
+| Workload | Host | JavaScript | Direct Worth per point | Scalar rows | SIMD rows |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 2D rotation, 256 points | Linux | 1.89 ns | 33.69 ns | 3.17 ns | 2.64 ns |
+| 2D rotation, 256 points | M4 Max | 0.82 ns | 15.86 ns | 1.62 ns | 1.24 ns |
+| 3D rotation, 8,192 points | Linux | 3.55 ns | 92.64 ns | 4.21 ns | 3.11 ns |
+| 3D rotation, 8,192 points | M4 Max | 1.37 ns | 45.01 ns | 2.45 ns | 1.84 ns |
+
+Times are per point. The comparison uses `9ca169c` for direct Worth per
+point. The medians come from three fresh Node processes with six warmup
+samples and nine retained samples per path in rotating order. Linux used
+one-CPU affinity on Node 24.22.1. M4 Max used default affinity on Node
+24.21.0. The two hosts built byte-identical Wasm.

@@ -69,3 +69,7 @@ Completed PLAN.md items retired by plan-retire, oldest retirement first.
 - [x] [CORE-MATH coverage in priority order] Port binary80 power and replay its full pinned corpus (context: docs/scalar-contract.md#binary80-power; done 2026-12-01 18:46 EST).
 - [x] [CORE-MATH coverage in priority order] Finish kernels that require replacing architecture-specific assembly or floating-point status machinery, then verify complete coverage of the pinned inventory and its applicable numerical test assertions (context: docs/scalar-contract.md#full-library-coverage; done 2026-12-01 18:46 EST).
 - [x] [Rounding and replay] Ship and replay standalone C rounding for binary32 sine, cosine, exponential, and logarithm in all four modes (context: docs/scalar-contract.md#standalone-c-rounding-for-binary32; done 2026-12-01 19:13 EST).
+
+## Retired 2026-12-03
+
+- [x] [Game workload performance] Provide a supported source-selected scalar Nix package with exact kernel selection and provenance, and qualify the 11-kernel Quiet Depths profile for Linux x86-64, Linux Arm64 under emulation, and macOS Arm64 (context: docs/scalar-contract.md#selective-scalar-packaging; done 2026-12-01 19:20 EST).

@@ -139,6 +139,58 @@ function directCallable({run, status}, schema, results, readResult) {
   };
 }
 
+function rowCallable({run, memory, capacity, output, lanes}, ArrayType, uniform, resultCount) {
+  const stride = capacity.value;
+  const width = ArrayType.BYTES_PER_ELEMENT;
+  const view = new DataView(memory.buffer);
+  const column = (offset, i) => new ArrayType(memory.buffer, offset + i * stride * width, stride);
+  const args = uniform.map((_,i) => column(0,i));
+  const results = Array.from({length:resultCount}, (_,i) => column(output.value,i));
+  const read = width === 8 ? at => view.getFloat64(at,true) : at => view.getFloat32(at,true);
+  const write = width === 8 ? (at,value) => view.setFloat64(at,value,true) : (at,value) => view.setFloat32(at,value,true);
+  const overlaps = (a,b,count) => a.buffer === b.buffer &&
+    Math.abs(a.byteOffset - b.byteOffset) < count * width;
+  const call = (count, inputs, into) => {
+    if (!Number.isSafeInteger(count) || count < 0) throw new BatchError(1);
+    if (!Array.isArray(inputs) || inputs.length !== args.length) throw new BatchError(7);
+    for (let i=0;i<inputs.length;++i) {
+      const value = inputs[i];
+      if (uniform[i] ? typeof value !== 'number' : !(value instanceof ArrayType) || value.length < count)
+        throw new BatchError(8);
+    }
+    if (into !== undefined) {
+      if (!Array.isArray(into) || into.length !== resultCount) throw new BatchError(7);
+      for (let i=0;i<into.length;++i) {
+        const target = into[i];
+        if (!(target instanceof ArrayType) || target.length < count) throw new BatchError(8);
+        for (let j=0;j<i;++j) if (overlaps(target,into[j],count)) throw new BatchError(8);
+        for (let j=0;j<inputs.length;++j) if (!uniform[j] && overlaps(target,inputs[j],count))
+          throw new BatchError(8);
+      }
+    }
+    const targets = into ?? results.map(() => new ArrayType(count));
+    for (let i=0;i<inputs.length;++i) if (uniform[i]) write(args[i].byteOffset,directFloat(inputs[i]));
+    for (let start=0;start<count;start+=stride) {
+      const n = Math.min(stride,count-start);
+      for (let i=0;i<inputs.length;++i) {
+        if (uniform[i]) continue;
+        const input = inputs[i], arg = args[i];
+        if (littleEndian) arg.set(start === 0 && n === input.length ? input : input.subarray(start,start+n));
+        else for (let j=0;j<n;++j) write(arg.byteOffset+j*width,input[start+j]);
+      }
+      check(run(n));
+      for (let i=0;i<results.length;++i) {
+        const result = results[i], target = targets[i];
+        if (littleEndian) target.set(n === stride ? result : result.subarray(0,n),start);
+        else for (let j=0;j<n;++j) target[start+j] = read(result.byteOffset+j*width);
+      }
+    }
+    return targets;
+  };
+  Object.defineProperty(call,'lanes',{value:lanes.value});
+  return call;
+}
+
 /** One client owns one fresh, serial Wasm instance and its opaque handles. */
 export class Batch {
   #handles = new WeakMap();
@@ -266,6 +318,38 @@ export class Batch {
       const instance = new WebAssembly.Instance(module, {math:this.#wasm});
       const readResult = buffered ? readPair(this.#view.buffer, this.#wasm.batch_buffer(13), resultTags[0]) : undefined;
       return directCallable(instance.exports, entry.schema, resultTags, readResult);
+    } finally {
+      this.release(program);
+    }
+  }
+
+  compileRows(source, schema, results, {uniform = [], simd = true} = {}) {
+    if (typeof this.#wasm.batch_lower_rows !== 'function') throw new BatchError(37);
+    if (!Array.isArray(results) || results.length === 0) throw new BatchError(38);
+    if (results.length > 64) throw new BatchError(20);
+    const kind = results[0];
+    if ((kind !== 'f32' && kind !== 'f64') || !results.every(value => value === kind))
+      throw new BatchError(38);
+    if (!Array.isArray(uniform) || typeof simd !== 'boolean') throw new BatchError(8);
+    const program = this.compile(source,schema);
+    try {
+      const entry = this.#entry(program);
+      const shared = Array(entry.schema.length).fill(false);
+      let mask = 0n;
+      for (const index of uniform) {
+        if (!Number.isInteger(index) || index < 0 || index >= shared.length || shared[index])
+          throw new BatchError(8);
+        shared[index] = true;
+        mask |= 1n << BigInt(index);
+      }
+      this.#bytes.fill(cellTags[kind],this.#offsets[1],this.#offsets[1]+results.length);
+      const vector = simd && WebAssembly.validate(simdProbe);
+      const size = this.#wasm.batch_lower_rows(entry.handle,results.length,mask,Number(vector));
+      if (!size) check(this.#wasm.batch_status());
+      const offset = this.#offsets[0];
+      const module = new WebAssembly.Module(this.#bytes.subarray(offset,offset+size));
+      const {exports} = new WebAssembly.Instance(module);
+      return rowCallable(exports,kind === 'f64' ? Float64Array : Float32Array,shared,results.length);
     } finally {
       this.release(program);
     }

@@ -10,6 +10,13 @@ type DirectResult<K extends readonly DirectResultKind[]> =
   K extends readonly [] ? undefined : K extends readonly [infer One] ? DirectValue<One> :
   number extends K['length'] ? number | bigint | (number | bigint)[] | undefined : DirectValues<K>;
 
+type RowKind = 'f64' | 'f32';
+type RowColumn<K extends RowKind> = K extends 'f64' ? Float64Array : Float32Array;
+export interface RowProgram<K extends RowKind> {
+  (count: number, inputs: readonly (number | RowColumn<K>)[], into?: readonly RowColumn<K>[]): readonly RowColumn<K>[];
+  readonly lanes: 1 | 2 | 4;
+}
+
 declare const handle: unique symbol;
 export type CompiledProgram = { readonly [handle]: true };
 
@@ -45,6 +52,8 @@ export class Batch {
   callable(source: string, schema?: readonly ArgumentKind[]): ((...args: Cell[]) => Cell[]) & {release(): void};
   compileDirect<const K extends readonly DirectResultKind[]>(source: string, schema: readonly ArgumentKind[],
     results: K): (...args: (number | bigint)[]) => DirectResult<K>;
+  compileRows<K extends RowKind>(source: string, schema: readonly (K | 'auto-float')[],
+    results: readonly K[], options?: {uniform?: readonly number[]; simd?: boolean}): RowProgram<K>;
   /** Internal, runtime-only transport between instances of the same build. */
   exportTemplate(program: CompiledProgram): Uint8Array;
   installTemplate(bytes: Uint8Array): CompiledProgram;

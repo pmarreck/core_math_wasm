@@ -131,6 +131,52 @@ paired CORE-MATH kernel inside Wasm.
 The `nan atan2_failure` prelude keeps NaN as a value for the angle words.
 An ordinary domain NaN, such as `-2.0 0.5 pow`, still returns NaN.
 
+### Apply one Worth program to many rows
+
+`Batch.compileRows(source, inputTypes, resultTypes, options)` compiles a
+straight-line float expression to apply across independent rows. Pass one
+typed array per varying argument and one number per argument listed in
+`options.uniform`. Each output is a typed array in input-row order. Use a
+single precision per program, `Float64Array` for f64 or `Float32Array` for f32.
+
+For example, rotate a cloud of points around one pivot. The angle is in
+radians and Worth computes its sine and cosine once.
+
+```js
+const xy = ['f64', 'f64'];
+const sincos = batch.compileDirect('$0 sincos f. f.', ['f64'], xy);
+const rotate = batch.compileRows(`
+  ( x y center_x center_y cosine sine )
+  $0 $2 fsub $4 fmul $1 $3 fsub $5 fmul fsub $2 fadd f.
+  $0 $2 fsub $5 fmul $1 $3 fsub $4 fmul fadd $3 fadd f.
+`, Array(6).fill('f64'), xy, {uniform: [2, 3, 4, 5]});
+
+const [sine, cosine] = sincos(0.4);
+const x = Float64Array.of(11, 10, 9);
+const y = Float64Array.of(20, 21, 20);
+const [rotatedX, rotatedY] = rotate(x.length, [x, y, 10, 20, cosine, sine]);
+```
+
+Use `rotate(count, inputs, outputColumns)` to reuse caller-owned output
+arrays. Each array must cover at least `count` rows. The used output ranges
+must be disjoint from each other and from the used input ranges. A negative
+or noninteger row count fails. Zero rows produce empty columns or leave
+provided output columns untouched.
+
+Standard Wasm SIMD is selected when the engine supports it. Check
+`rotate.lanes` for the selected width, or pass `simd: false` to compile a
+scalar control. SIMD runs two f64 or four f32 rows in lockstep on one thread.
+Each lane keeps the program's original operation order and the scalar path
+handles the final partial vector. Programs support `fadd fsub fmul fdiv sqrt`,
+float parameters and literals, `fdup fswap fdrop`, and `f.`. Each program
+must declare at least one float result. Bound data, control flow, C rounding,
+and imported kernels belong in the other Worth execution modes.
+
+The JavaScript adapter stages columns and collects results in bounded chunks.
+Each compiled function owns a fixed 64 KiB linear memory and can be called
+serially for as long as the caller holds it. For digesting raw floats, use
+the same NaN canonicalization as for other Wasm results.
+
 ## Choosing kernels and rounding
 
 One program can use any linked kernel supported by its stack precision. For
@@ -1011,6 +1057,18 @@ entry and stores `unresolved_rounding` if a certification fails. On a
 nonzero status, discard the native results or the prior pair-buffer
 contents. Managed JavaScript calls check the status and throw a
 `BatchError` with its code.
+
+`batch_lower_rows(handle, resultCount, uniformMask, simd)` writes an
+import-free module to region 0. The result tags must all match the f32 or
+f64 stack. In the i64 mask, bit 0 marks argument 0 as uniform, and so on.
+Choose `simd = 1` for standard WebAssembly SIMD or `0` for scalar code.
+The generated module exports its fixed `memory`, a `run(count)` function,
+and immutable i32 globals `capacity`, `output`, and `lanes`. Argument
+columns start at byte offset zero, and result columns start at `output`.
+Each column occupies `capacity × sizeof(float)` bytes. Values use
+little-endian order. Store one value at the start of each uniform column.
+`run` returns `ok` on success or `input_limit` if the unsigned count
+exceeds capacity. Read the first `count` values of each result column.
 
 Status numbers in order from zero are `ok`, `input_limit`, `syntax`,
 `nesting`, `instruction_limit`, `storage_full`, `invalid_handle`, `arity`,

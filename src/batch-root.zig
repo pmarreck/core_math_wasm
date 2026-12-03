@@ -2,6 +2,7 @@ const std = @import("std");
 const p = @import("batch/program.zig");
 const template = @import("batch/template.zig");
 const lower = @import("batch/lower.zig");
+const lower_rows = @import("batch/lower-rows.zig");
 const vm = @import("batch/vm.zig");
 const packing = @import("batch/packing.zig");
 const wide_float = @import("batch/wide-float.zig");
@@ -139,6 +140,21 @@ export fn batch_lower_pair(handle: u32, result_count: u32) usize {
     return lowerProgram(handle, result_count, @intFromPtr(&direct_pair));
 }
 
+export fn batch_lower_rows(handle: u32, result_count: u32, uniform: u64, simd: u32) usize {
+    const slot = resolve(handle) orelse {
+        _ = setStatus(.invalid_handle);
+        return 0;
+    };
+    if (result_count > kinds.len or simd > 1) {
+        _ = setStatus(if (result_count > kinds.len) .result_limit else .arg_type);
+        return 0;
+    }
+    const length = lower_rows.encode(&slot.program, kinds[0..result_count], uniform, simd != 0, &source) catch |err|
+        return lowerFailure(err);
+    _ = setStatus(.ok);
+    return length;
+}
+
 fn lowerProgram(handle: u32, result_count: u32, pair_address: ?usize) usize {
     const slot = resolve(handle) orelse {
         _ = setStatus(.invalid_handle);
@@ -148,16 +164,19 @@ fn lowerProgram(handle: u32, result_count: u32, pair_address: ?usize) usize {
         _ = setStatus(.result_limit);
         return 0;
     }
-    const length = lower.encode(&slot.program, kinds[0..result_count], pair_address, &source) catch |err| {
-        _ = setStatus(switch (err) {
-            error.NotLowerable => .not_lowerable,
-            error.ResultShape => .result_shape,
-            error.Underflow => .underflow,
-        });
-        return 0;
-    };
+    const length = lower.encode(&slot.program, kinds[0..result_count], pair_address, &source) catch |err|
+        return lowerFailure(err);
     _ = setStatus(.ok);
     return length;
+}
+
+fn lowerFailure(err: error{ NotLowerable, ResultShape, Underflow }) usize {
+    _ = setStatus(switch (err) {
+        error.NotLowerable => .not_lowerable,
+        error.ResultShape => .result_shape,
+        error.Underflow => .underflow,
+    });
+    return 0;
 }
 
 export fn batch_install_template(len: u32) u32 {

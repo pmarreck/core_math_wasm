@@ -24,6 +24,37 @@ const constantBits = {
 
 for (const {Batch, module} of [baseline, safe, simd]) {
   const batch = new Batch(module);
+  for (const [kind,ArrayType,lanes] of [['f64',Float64Array,2],['f32',Float32Array,4]]) {
+    const source = `${kind} stacktypes $0 $2 fsub $1 fmul f. $0 f. $1 sqrt f.`;
+    const schema = [kind,kind,kind], outputs = [kind,kind,kind];
+    const options = {uniform:[2]};
+    const packed = batch.compileRows(source,schema,outputs,options);
+    const scalar = batch.compileRows(source,schema,outputs,{...options,simd:false});
+    const direct = batch.compileDirect(source,schema,outputs);
+    assert.equal(packed.lanes,lanes);
+    assert.equal(scalar.lanes,1);
+    const count = 1501;
+    const x = ArrayType.from({length:count}, (_,i) => i === 0 ? -0 : (i - 750) / 71);
+    const y = ArrayType.from({length:count}, (_,i) => i % 5 ? i / 53 : -0.125);
+    const args = [x,y,3 / 7];
+    const target = outputs.map(() => new ArrayType(count));
+    const actual = packed(count,args,target);
+    assert.deepEqual(actual,scalar(count,args));
+    assert.equal(actual[0],target[0]);
+    for(let i=0;i<count;++i) assert.deepEqual(actual.map(column=>column[i]),direct(x[i],y[i],args[2]));
+    assert.deepEqual(packed(0,args),outputs.map(()=>new ArrayType(0)));
+    assert.throws(()=>packed(1,args,[x,target[1],target[2]]),{code:'arg_type'});
+    assert.throws(()=>packed(count+1,args),{code:'arg_type'});
+    assert.throws(()=>batch.compileRows(`${kind} stacktypes $0 sin f.`,[kind],[kind]),{code:'not_lowerable'});
+    assert.throws(()=>batch.compileRows(`${kind} stacktypes fadd f.`,[],[kind]),{code:'underflow'});
+    const rotate = batch.compileRows(
+      `${kind} stacktypes $0 $2 fsub $4 fmul $1 $3 fsub $5 fmul fsub $2 fadd f.
+       $0 $2 fsub $5 fmul $1 $3 fsub $4 fmul fadd $3 fadd f.`,
+      Array(6).fill(kind),[kind,kind],{uniform:[2,3,4,5]},
+    );
+    const rotated = rotate(3,[new ArrayType([11,10,9]),new ArrayType([20,21,20]),10,20,0,1]);
+    assert.deepEqual(rotated,[new ArrayType([10,9,10]),new ArrayType([21,20,19])]);
+  }
   const handle = batch.installTemplate(template);
   batch.bind(handle);
   assert.deepEqual(batch.run(), [37n]);
@@ -135,6 +166,17 @@ for (const {Batch, module} of [baseline, safe, simd]) {
   }
   assert(Object.is(output.getFloat64(0,true), -0));
   assert(Object.is(output.getFloat64(8,true), -0));
+  const bulkSize = raw.batch_lower_rows(rawPair,2,0n,1);
+  assert.notEqual(bulkSize,0);
+  const bulk = new WebAssembly.Instance(new WebAssembly.Module(memory.subarray(sourceAt,sourceAt+bulkSize))).exports;
+  const bulkMemory = new DataView(bulk.memory.buffer);
+  bulkMemory.setFloat64(0,-0,true);
+  bulkMemory.setFloat64(8,3,true);
+  assert.equal(bulk.run(2),0);
+  assert.equal(bulk.run(-1),1);
+  assert.equal(bulk.run(bulk.capacity.value+1),1);
+  assert.equal(bulkMemory.getFloat64(bulk.output.value,true),-0);
+  assert.equal(bulkMemory.getFloat64(bulk.output.value+8,true),3);
   assert.equal(raw.batch_release(rawPair), 0);
   for (const [word, input, expected] of [
     ['atan2',[-0,-1],-Math.PI], ['hypot',[3,4],5], ['cr_pow',[2,3],8],

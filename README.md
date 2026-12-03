@@ -234,6 +234,15 @@ For short Worth programs, `Batch.compileDirect` can compile the complete
 expression to a Wasm function with a fixed result signature.
 [JavaScript direct-call examples](docs/batch-runtime.md#compile-small-programs-to-a-direct-wasm-function)
 
+`Batch.compileRows` applies a Worth expression to many independent points
+with SIMD lanes and shared parameters such as a rotation's pivot and angle.
+[Rotate a point cloud in Worth](docs/batch-runtime.md#apply-one-worth-program-to-many-rows)
+
+For 8,192-point 3D rotations on one Linux CPU, SIMD rows took 3.11 ns per
+point, compared with 4.21 ns for scalar rows and 92.64 ns for a direct call
+per point. Timings include staging the inputs and copying the results.
+[Run the rotation benchmark](docs/boundary-benchmark.md#batched-worth-rotations)
+
 `nix build .#batch-3d` builds 3D Essentials for simulations and presentation.
 `nix build .#batch-3d-world` builds the smaller binary64 simulation profile.
 `nix build .#batch-deluxe` includes every kernel and stack type.
