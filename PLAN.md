@@ -22,7 +22,8 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 ## Game workload performance
 
 - [x] Give Quiet Depths direct Worth `atan2`, `hypot`, and `pow` with recoverable certification failures and buffered paired results (context: docs/batch-runtime.md#compile-small-programs-to-a-direct-wasm-function; done 2026-12-02 22:18 EST; commit 4216c22).
-- [ ] Add the planned Worth float negation, comparison, signed remainder, and rounding words for the patrol cutover, including the distinction between nearest-even ties and Elm's ties toward positive infinity.
+- [ ] Add direct f64 float predicates and in-program selection, signed `fmod`, negate, absolute value, floor, ceil, truncation, and nearest with ties toward +∞ and signed zero for the patrol cutover.
+- [ ] Reduce Worth row staging overhead for small contact batches, and measure the crossover for reused columns (context: docs/boundary-benchmark.md#small-contact-batches).
 - [x] Use the Quiet Depths inventory to add 3D Essentials, 3D World, and Deluxe profiles, enable the remaining inventoried direct kernels, and measure scalar versus SIMD projections (context: docs/boundary-benchmark.md#simd-for-patrol-projections; done 2026-12-02 22:57 EST).
 - [x] Add a bulk direct-call path for contiguous rows with WebAssembly SIMD detection and a scalar override, with bit-for-bit rotation benchmarks on Linux and M4 Max (context: docs/boundary-benchmark.md#batched-worth-rotations; done 2026-12-03 01:33 EST).
 - [ ] Compare WebGPU for large already-resident workloads and measure transfers, dispatch, and whether it can satisfy the binary64 replay contract.

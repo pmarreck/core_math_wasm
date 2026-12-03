@@ -200,10 +200,10 @@ Quiet Depths. Use 3D World once the worker's loader requests only its
 simulation kernels. Profiles report their exact kernel inventory and
 `worthFloatStacks` in the package metadata.
 
-The ReleaseFast 3D Essentials artifacts are 531 kB baseline and 547 kB SIMD.
-The 3D World artifacts are 373 kB baseline and 382 kB SIMD. With gzip at
-level 9, the corresponding sizes are 214, 218, 157, and 160 kB. These sizes
-count only the Wasm binary and use decimal units.
+With the row compiler, the ReleaseFast 3D Essentials artifacts are 537 kB
+baseline and 553 kB SIMD. The 3D World artifacts are 380 kB baseline and
+389 kB SIMD. With gzip at level 9, the corresponding sizes are 216, 221,
+159, and 162 kB. These sizes count only the Wasm binary and use decimal units.
 
 Use `lib.mkBatch` with `preset = "3d-essentials"`, `"3d-world"`, or
 `"deluxe"` to select a named profile for another Nix host. For a custom

@@ -708,3 +708,27 @@ point. The medians come from three fresh Node processes with six warmup
 samples and nine retained samples per path in rotating order. Linux used
 one-CPU affinity on Node 24.22.1. M4 Max used default affinity on Node
 24.21.0. The two hosts built byte-identical Wasm.
+
+#### Small contact batches
+
+The Quiet Depths contact program takes five varying columns for position,
+velocity and age. Its two outputs use separate multiply and add rounding.
+The comparison reuses caller-owned arrays and times copying inputs and
+outputs. Scalar and SIMD results agreed with one direct call per row at
+0, 1, 2, 3, 4, 8, 12, 32 and 256 rows, including odd tails and special
+float values.
+
+| Rows | Host | Repeated direct calls | Scalar rows | SIMD rows |
+| ---: | --- | ---: | ---: | ---: |
+| 4 | Linux | 0.141 µs | 0.649 µs | 0.647 µs |
+| 4 | M4 Max | 0.058 µs | 0.265 µs | 0.263 µs |
+| 12 | Linux | 0.390 µs | 0.682 µs | 0.686 µs |
+| 12 | M4 Max | 0.158 µs | 0.264 µs | 0.260 µs |
+| 32 | Linux | 1.002 µs | 0.728 µs | 0.716 µs |
+| 32 | M4 Max | 0.419 µs | 0.287 µs | 0.281 µs |
+| 256 | Linux | 8.405 µs | 1.160 µs | 0.969 µs |
+| 256 | M4 Max | 3.314 µs | 0.512 µs | 0.444 µs |
+
+Times are per batch and use the same hosts and revisions as the rotation
+measurement, with six warmup and eleven timing samples. Small batches spend
+more time validating and staging the columns than computing the projection.
