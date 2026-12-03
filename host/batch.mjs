@@ -66,31 +66,50 @@ function directFloat(value) {
   return Number.isNaN(value) ? NaN : value;
 }
 
-function directFloatCallable(run, arity) {
+function directFloatCallable(run, arity, finish) {
   switch (arity) {
     case 1: return function (a) {
       if (arguments.length !== 1) throw new BatchError(7);
-      return run(directFloat(a));
+      const output = run(directFloat(a));
+      return finish ? finish(output) : output;
     };
     case 3: return function (a,b,c) {
       if (arguments.length !== 3) throw new BatchError(7);
-      return run(directFloat(a),directFloat(b),directFloat(c));
+      const output = run(directFloat(a),directFloat(b),directFloat(c));
+      return finish ? finish(output) : output;
     };
     case 4: return function (a,b,c,d) {
       if (arguments.length !== 4) throw new BatchError(7);
-      return run(directFloat(a),directFloat(b),directFloat(c),directFloat(d));
+      const output = run(directFloat(a),directFloat(b),directFloat(c),directFloat(d));
+      return finish ? finish(output) : output;
     };
     case 5: return function (a,b,c,d,e) {
       if (arguments.length !== 5) throw new BatchError(7);
-      return run(directFloat(a),directFloat(b),directFloat(c),directFloat(d),directFloat(e));
+      const output = run(directFloat(a),directFloat(b),directFloat(c),directFloat(d),directFloat(e));
+      return finish ? finish(output) : output;
     };
   }
 }
 
-function directCallable(run, schema, results) {
+function readPair(buffer, offset, tag) {
+  if (littleEndian) {
+    const ArrayType = tag === cellTags.f64 ? Float64Array : Float32Array;
+    const pair = new ArrayType(buffer, offset, 2);
+    return () => [pair[0],pair[1]];
+  }
+  const view = new DataView(buffer, offset);
+  return tag === cellTags.f64 ? () => [view.getFloat64(0,true),view.getFloat64(8,true)] :
+    () => [view.getFloat32(0,true),view.getFloat32(4,true)];
+}
+
+function directCallable({run, status}, schema, results, readResult) {
   const unsigned = results.includes(cellTags.u32);
+  const finish = status ? output => {
+    check(status.value);
+    return readResult ? readResult() : output;
+  } : readResult;
   if (!unsigned && schema.every(kind => kind === cellTags.f64 || kind === cellTags.f32)) {
-    const fixed = directFloatCallable(run, schema.length);
+    const fixed = directFloatCallable(run, schema.length, finish);
     if (fixed) return fixed;
   }
   return (...args) => {
@@ -109,7 +128,8 @@ function directCallable(run, schema, results) {
         throw new BatchError(8);
       }
     }
-    const out = run(...args);
+    const raw = run(...args);
+    const out = finish ? finish(raw) : raw;
     if (!unsigned) return out;
     if (results.length === 1) return BigInt(out >>> 0);
     for (let i = 0; i < results.length; ++i) {
@@ -236,12 +256,16 @@ export class Batch {
     try {
       const entry = this.#entry(program);
       this.#bytes.set(resultTags, this.#offsets[1]);
-      const size = this.#wasm.batch_lower(entry.handle, resultTags.length);
+      const buffered = typeof this.#wasm.batch_lower_pair === 'function' && resultTags.length === 2 &&
+        resultTags[0] === resultTags[1] && (resultTags[0] === cellTags.f64 || resultTags[0] === cellTags.f32);
+      const lower = buffered ? this.#wasm.batch_lower_pair : this.#wasm.batch_lower;
+      const size = lower(entry.handle, resultTags.length);
       if (!size) check(this.#wasm.batch_status());
       const offset = this.#offsets[0];
       const module = new WebAssembly.Module(this.#bytes.subarray(offset, offset + size));
       const instance = new WebAssembly.Instance(module, {math:this.#wasm});
-      return directCallable(instance.exports.run, entry.schema, resultTags);
+      const readResult = buffered ? readPair(this.#view.buffer, this.#wasm.batch_buffer(13), resultTags[0]) : undefined;
+      return directCallable(instance.exports, entry.schema, resultTags, readResult);
     } finally {
       this.release(program);
     }

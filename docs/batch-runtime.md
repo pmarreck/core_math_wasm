@@ -87,8 +87,10 @@ the resolved stack type. `Batch.programTypes(handle)` reports those types.
 `Batch.compileDirect(source, inputTypes, resultTypes)` compiles a
 straight-line Worth program to a typed Wasm function. It links used scalar
 kernels from the same math instance. Each invocation crosses into Wasm
-once and returns values directly, without staging arguments or decoding
-tagged result cells.
+once and passes typed arguments without staging or decoding tagged cells.
+For two results of the same floating-point type, the Wasm function writes to
+a dedicated pair buffer. The JavaScript adapter copies that pair into a
+fresh array. The entire numeric expression executes in Wasm.
 
 ```js
 const squareRoot = batch.compileDirect('$0 sqrt f.', ['f64'], ['f64']);
@@ -109,7 +111,8 @@ handle after compilation.
 
 The direct compiler accepts up to 128 compiled instructions and 64 results.
 It supports `f32` and `f64` literals and parameters, float arithmetic
-(`fadd fsub fmul fdiv`), `sqrt sin cos sincos exp log cbrt`, integer literals and
+(`fadd fsub fmul fdiv`), `sqrt sin cos sincos exp log cbrt atan2 atan2pi hypot pow`,
+integer literals and
 parameters, stack duplication, swapping and dropping, and result emission.
 Use the baseline or SIMD build. Programs that need loops, checked integer
 arithmetic, wide floats, C rounding, I/O, or other words can use
@@ -120,6 +123,12 @@ To compute sine and cosine together, use
 `batch.compileDirect('$0 sincos f. f.', ['f64'], ['f64', 'f64'])`.
 The function returns sine first and cosine second, with one call to the
 paired CORE-MATH kernel inside Wasm.
+
+`atan2` and `atan2pi` take `y x` in that order. `pow` takes
+`base exponent`. A finite-input certification failure normally raises
+`BatchError` with code `unresolved_rounding`, including for `pow`.
+The `nan atan2_failure` prelude keeps NaN as a value for the angle words.
+An ordinary domain NaN, such as `-2.0 0.5 pow`, still returns NaN.
 
 ## Choosing kernels and rounding
 
@@ -963,6 +972,20 @@ declared output order. The original handle can then be released.
 If a program uses `sincos`, the generated module also imports the original
 instance's memory in the `math` namespace. It uses that instance's paired
 result buffer as scratch and copies each pair before the next call.
+
+`batch_lower_pair(handle, 2)` accepts two result tags of the same float
+type. The generated `run` has the same parameters and stores its results
+in region 13 of the original instance's memory. Read two consecutive
+little-endian f32 or f64 values in emission order. The region is
+instance-owned, and every successful buffered direct call can overwrite
+it. The JavaScript API returns a separate array per call.
+
+A generated module with a checked binary64 angle or power operation also
+exports a mutable i32 global named `status`. The function resets it at
+entry and stores `unresolved_rounding` if a certification fails. On a
+nonzero status, discard the native results or the prior pair-buffer
+contents. Managed JavaScript calls check the status and throw a
+`BatchError` with its code.
 
 Status numbers in order from zero are `ok`, `input_limit`, `syntax`,
 `nesting`, `instruction_limit`, `storage_full`, `invalid_handle`, `arity`,

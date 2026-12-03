@@ -38,6 +38,7 @@ var matrices: vm.Matrices = .{};
 var output: [p.max_output]f64 = undefined;
 var output_count: usize = 0;
 var results: vm.Results = .{};
+var direct_pair: [2]f64 = undefined;
 var status: p.Status = .ok;
 var compile_info: CompileInfo = .{};
 
@@ -72,6 +73,7 @@ export fn batch_buffer(region: u32) usize {
         10 => @intFromPtr(&results.text.bytes[0]),
         11 => @intFromPtr(&results.text.bytes[1]),
         12 => @intFromPtr(&results.text.stdout_positions),
+        13 => @intFromPtr(&direct_pair),
         else => 0,
     };
 }
@@ -130,6 +132,14 @@ export fn batch_export_template(handle: u32) usize {
 }
 
 export fn batch_lower(handle: u32, result_count: u32) usize {
+    return lowerProgram(handle, result_count, null);
+}
+
+export fn batch_lower_pair(handle: u32, result_count: u32) usize {
+    return lowerProgram(handle, result_count, @intFromPtr(&direct_pair));
+}
+
+fn lowerProgram(handle: u32, result_count: u32, pair_address: ?usize) usize {
     const slot = resolve(handle) orelse {
         _ = setStatus(.invalid_handle);
         return 0;
@@ -138,7 +148,7 @@ export fn batch_lower(handle: u32, result_count: u32) usize {
         _ = setStatus(.result_limit);
         return 0;
     }
-    const length = lower.encode(&slot.program, kinds[0..result_count], &source) catch |err| {
+    const length = lower.encode(&slot.program, kinds[0..result_count], pair_address, &source) catch |err| {
         _ = setStatus(switch (err) {
             error.NotLowerable => .not_lowerable,
             error.ResultShape => .result_shape,

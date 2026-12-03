@@ -10,6 +10,10 @@ const Kernel = enum {
     exp,
     log,
     cbrt,
+    atan2,
+    atan2pi,
+    hypot,
+    pow,
     sincos,
     sincos_buffer,
 
@@ -24,6 +28,7 @@ const Kernel = enum {
         return switch (self) {
             .sincos_buffer => 1,
             .sincos => 2,
+            .atan2, .atan2pi, .hypot, .pow => 4,
             else => 0,
         };
     }
@@ -92,6 +97,25 @@ const Writer = struct {
     fn kind(self: *Writer, value: p.Kind) void {
         self.byte(@backingInt(valueType(value)));
     }
+
+    fn i32Constant(self: *Writer, value: i32) void {
+        var encoded: [5]u8 = undefined;
+        std.leb.writeSignedFixed(5, &encoded, value);
+        self.op(.i32_const);
+        self.put(&encoded);
+    }
+
+    fn f64Constant(self: *Writer, value: f64) void {
+        var encoded: [8]u8 = undefined;
+        std.mem.writeInt(u64, &encoded, @bitCast(value), .little);
+        self.op(.f64_const);
+        self.put(&encoded);
+    }
+
+    fn emptyBlock(self: *Writer, opcode: wasm.Opcode) void {
+        self.op(opcode);
+        self.byte(0x40);
+    }
 };
 
 const Stack = struct {
@@ -114,6 +138,7 @@ const Lowering = struct {
     code: Writer,
     params: []const p.Kind,
     outputs: []const u8,
+    pair_address: ?usize,
     int_kind: p.Kind,
     float_kind: p.Kind,
     locals: [2 * max_instructions]p.Kind = undefined,
@@ -123,6 +148,7 @@ const Lowering = struct {
     imports: [std.meta.tags(Kernel).len]Kernel = undefined,
     import_count: usize = 0,
     sincos_buffer: ?usize = null,
+    guarded: bool = false,
     ints: Stack = .{},
     floats: Stack = .{},
 
@@ -181,6 +207,58 @@ const Lowering = struct {
         }
     }
 
+    fn guardBinary(self: *Lowering, kernel: Kernel, left: u16, right: u16, result: u16) void {
+        self.guarded = true;
+        const w = &self.code;
+        w.reference(.local_get, result);
+        w.reference(.local_get, result);
+        w.op(.f64_ne);
+        w.emptyBlock(.@"if");
+        for ([_]u16{ left, right }) |input| {
+            w.reference(.local_get, input);
+            w.op(.f64_abs);
+            w.f64Constant(std.math.inf(f64));
+            w.op(.f64_lt);
+        }
+        w.op(.i32_and);
+        if (kernel == .pow) {
+            // A negative base with a non-integral exponent is a domain NaN.
+            w.reference(.local_get, left);
+            w.f64Constant(0);
+            w.op(.f64_ge);
+            w.reference(.local_get, right);
+            w.op(.f64_trunc);
+            w.reference(.local_get, right);
+            w.op(.f64_eq);
+            w.op(.i32_or);
+            w.op(.i32_and);
+        }
+        w.emptyBlock(.@"if");
+        w.i32Constant(@intCast(@backingInt(p.Status.unresolved_rounding)));
+        w.reference(.global_set, 1);
+        w.reference(.br, 2);
+        w.op(.end);
+        w.op(.end);
+    }
+
+    fn binaryKernel(self: *Lowering, op: p.Word) Error!void {
+        const kernel: Kernel = switch (op) {
+            .atan2, .atan2_nan => .atan2,
+            .atan2pi, .atan2pi_nan => .atan2pi,
+            .hypot => .hypot,
+            .pow => .pow,
+            else => unreachable,
+        };
+        const right = try self.floats.pop();
+        const left = try self.floats.pop();
+        self.code.reference(.local_get, left);
+        self.code.reference(.local_get, right);
+        self.code.reference(.call, self.importKernel(kernel));
+        self.store(self.float_kind);
+        if (self.float_kind == .float and (op == .atan2 or op == .atan2pi or op == .pow))
+            self.guardBinary(kernel, left, right, self.floats.cells[self.floats.len - 1]);
+    }
+
     fn word(self: *Lowering, op: p.Word) Error!void {
         switch (op) {
             .@".", .@"f." => return self.emit(if (op == .@".") self.int_kind else self.float_kind),
@@ -227,6 +305,7 @@ const Lowering = struct {
                 self.store(self.float_kind);
             },
             .sincos => try self.pairedTrig(),
+            .atan2, .atan2_nan, .atan2pi, .atan2pi_nan, .hypot, .pow => try self.binaryKernel(op),
             else => return error.NotLowerable,
         }
     }
@@ -237,10 +316,7 @@ const Lowering = struct {
             .word => |op| try self.word(op),
             .int => |number| {
                 if (self.int_kind == .u32) {
-                    var encoded: [5]u8 = undefined;
-                    std.leb.writeSignedFixed(5, &encoded, @as(i32, @bitCast(@as(u32, @intCast(number)))));
-                    self.code.op(.i32_const);
-                    self.code.put(&encoded);
+                    self.code.i32Constant(@bitCast(@as(u32, @intCast(number))));
                 } else {
                     var encoded: [10]u8 = undefined;
                     std.leb.writeSignedFixed(10, &encoded, number);
@@ -259,15 +335,27 @@ const Lowering = struct {
                     self.code.op(.f32_const);
                     self.code.put(&encoded);
                 } else {
-                    var encoded: [8]u8 = undefined;
-                    std.mem.writeInt(u64, &encoded, @bitCast(number), .little);
-                    self.code.op(.f64_const);
-                    self.code.put(&encoded);
+                    self.code.f64Constant(number);
                 }
                 self.store(self.float_kind);
             },
             else => return error.NotLowerable,
         }
+    }
+
+    fn emitResults(self: *const Lowering, w: *Writer) void {
+        const returns = self.returns[0..self.return_count];
+        if (self.pair_address) |address| {
+            const narrow = self.float_kind == .f32;
+            const alignment: u8 = if (narrow) 2 else 3;
+            const width: u8 = if (narrow) 4 else 8;
+            for (returns, [_]u8{ 0, width }) |index, offset| {
+                w.i32Constant(@intCast(address));
+                w.reference(.local_get, index);
+                w.op(if (narrow) .f32_store else .f64_store);
+                w.put(&.{ alignment, offset });
+            }
+        } else for (returns) |index| w.reference(.local_get, index);
     }
 
     fn module(self: *const Lowering, output: []u8) usize {
@@ -276,7 +364,12 @@ const Lowering = struct {
         const types = w.section(.type);
         const has_imports = self.import_count > 0;
         const paired = self.sincos_buffer != null;
-        const entry_type: u8 = if (paired) 4 else @intFromBool(has_imports);
+        const binary = for (self.imports[0..self.import_count]) |kernel| {
+            if (kernel.signature() == 4) break true;
+        } else false;
+        const memory = paired or self.pair_address != null;
+        const kernel_types: u8 = if (binary) 5 else if (paired) 4 else @intFromBool(has_imports);
+        const entry_type = kernel_types;
         w.uint(1 + @as(usize, entry_type));
         if (has_imports) {
             w.put(&.{ 0x60, 1 });
@@ -284,22 +377,29 @@ const Lowering = struct {
             w.byte(1);
             w.kind(self.float_kind);
         }
-        if (paired) {
+        if (paired or binary) {
             w.put(&.{ 0x60, 0, 1, @backingInt(wasm.Valtype.i32) });
             w.put(&.{ 0x60, 3 });
             w.kind(self.float_kind);
             w.put(&.{ @backingInt(wasm.Valtype.i32), @backingInt(wasm.Valtype.i32), 0 });
             w.put(&.{ 0x60, 0, 0 });
         }
+        if (binary) {
+            w.put(&.{ 0x60, 2 });
+            w.kind(self.float_kind);
+            w.kind(self.float_kind);
+            w.byte(1);
+            w.kind(self.float_kind);
+        }
         w.byte(0x60);
         w.uint(self.params.len);
         for (self.params) |kind| w.kind(kind);
-        w.uint(self.outputs.len);
-        for (self.outputs) |kind| w.kind(@fromBackingInt(@intCast(kind)));
+        w.uint(if (self.pair_address == null) self.outputs.len else 0);
+        if (self.pair_address == null) for (self.outputs) |kind| w.kind(@fromBackingInt(@intCast(kind)));
         w.finish(types);
-        if (has_imports) {
+        if (has_imports or memory) {
             const imports = w.section(.import);
-            w.uint(self.import_count + @intFromBool(paired));
+            w.uint(self.import_count + @intFromBool(memory));
             for (self.imports[0..self.import_count]) |kind| {
                 w.name("math");
                 w.name(switch (kind) {
@@ -307,7 +407,7 @@ const Lowering = struct {
                 });
                 w.put(&.{ @backingInt(wasm.ExternalKind.function), kind.signature() });
             }
-            if (paired) {
+            if (memory) {
                 w.name("math");
                 w.name("memory");
                 w.put(&.{ @backingInt(wasm.ExternalKind.memory), 0, 1 });
@@ -318,17 +418,25 @@ const Lowering = struct {
         w.put(&.{ if (paired) 2 else 1, entry_type });
         if (paired) w.byte(3);
         w.finish(functions);
-        if (paired) {
+        if (paired or self.guarded) {
             const globals = w.section(.global);
-            w.put(&.{ 1, @backingInt(wasm.Valtype.i32), 1, @backingInt(wasm.Opcode.i32_const), 0 });
-            w.op(.end);
+            const global_count: u8 = if (self.guarded) 2 else 1;
+            w.byte(global_count);
+            for (0..global_count) |_| {
+                w.put(&.{ @backingInt(wasm.Valtype.i32), 1, @backingInt(wasm.Opcode.i32_const), 0 });
+                w.op(.end);
+            }
             w.finish(globals);
         }
         const exports = w.section(.@"export");
-        w.byte(1);
+        w.byte(if (self.guarded) 2 else 1);
         w.name("run");
         w.byte(@backingInt(wasm.ExternalKind.function));
         w.uint(self.import_count);
+        if (self.guarded) {
+            w.name("status");
+            w.put(&.{ @backingInt(wasm.ExternalKind.global), 1 });
+        }
         w.finish(exports);
         if (paired) {
             const start = w.section(.start);
@@ -343,8 +451,26 @@ const Lowering = struct {
             w.byte(1);
             w.kind(kind);
         }
+        if (self.guarded) {
+            w.i32Constant(0);
+            w.reference(.global_set, 1);
+            w.emptyBlock(.block);
+        }
         w.put(self.code.buffer[0..self.code.len]);
-        for (self.returns[0..self.return_count]) |index| w.reference(.local_get, index);
+        self.emitResults(&w);
+        if (self.guarded) {
+            w.op(.@"return");
+            w.op(.end);
+            if (self.pair_address == null) for (self.outputs) |tag| {
+                switch (valueType(@fromBackingInt(@intCast(tag)))) {
+                    .i32 => w.i32Constant(0),
+                    .i64 => w.put(&.{ @backingInt(wasm.Opcode.i64_const), 0 }),
+                    .f32 => w.put(&.{ @backingInt(wasm.Opcode.f32_const), 0, 0, 0, 0 }),
+                    .f64 => w.f64Constant(0),
+                    else => unreachable,
+                }
+            };
+        }
         w.op(.end);
         w.finish(body);
         if (self.sincos_buffer) |getter| {
@@ -360,18 +486,23 @@ const Lowering = struct {
     }
 };
 
-pub fn encode(program: *const p.Program, outputs: []const u8, buffer: []u8) Error!usize {
+pub fn encode(program: *const p.Program, outputs: []const u8, pair_address: ?usize, buffer: []u8) Error!usize {
     if (@import("options").c_rounding or program.count > max_instructions or
         (program.types.precision != .f32 and program.types.precision != .f64))
         return error.NotLowerable;
-    // Paired sincos emits at most 32 bytes and two local declarations.
-    var code: [max_instructions * 32]u8 = undefined;
+    const float_kind = program.types.floatKind();
+    if (pair_address != null and (outputs.len != 2 or outputs[0] != @backingInt(float_kind) or
+        outputs[1] != @backingInt(float_kind))) return error.ResultShape;
+    // A guarded binary kernel emits fewer than 96 bytes and paired sincos
+    // is the only operation with two local declarations.
+    var code: [max_instructions * 96]u8 = undefined;
     var lowering: Lowering = .{
         .code = .{ .buffer = &code },
         .params = program.kinds[0..program.arity],
         .outputs = outputs,
+        .pair_address = pair_address,
         .int_kind = program.types.intKind(),
-        .float_kind = program.types.floatKind(),
+        .float_kind = float_kind,
     };
     for (program.instructions[0..program.count]) |instruction| try lowering.instruction(instruction);
     if (lowering.return_count != outputs.len or lowering.ints.len != 0 or lowering.floats.len != 0) return error.ResultShape;

@@ -94,6 +94,15 @@ for (const {Batch, module} of [baseline, safe, simd]) {
     interpreted.release();
   }
   for (const kind of ['f32','f64']) {
+    const results = [kind,kind];
+    const pair = batch.compileDirect(`${kind} stacktypes $0 sincos f. f.`, [kind], results);
+    const retained = pair(-0);
+    assert.deepEqual(retained, [-0,1]);
+    assert.deepEqual(pair(Infinity), [NaN,NaN]);
+    assert.deepEqual(retained, [-0,1]);
+    assert.throws(() => pair(), {code:'arity'});
+    assert.throws(() => pair(1n), {code:'arg_type'});
+
     // A second paired call overwrites its scratch buffer. Both earlier results
     // must already live in locals, in Worth's original stack order.
     const program = `${kind} stacktypes $0 sincos $1 sincos f. f. f. f. $0 cos f.`;
@@ -104,6 +113,36 @@ for (const {Batch, module} of [baseline, safe, simd]) {
       assert.deepEqual(direct(...inputs), interpreted(...inputs), kind);
     }
     interpreted.release();
+  }
+  const raw = new WebAssembly.Instance(module).exports;
+  const sourceAt = raw.batch_buffer(0);
+  const kindsAt = raw.batch_buffer(1);
+  const pairAt = raw.batch_buffer(13);
+  const memory = new Uint8Array(raw.memory.buffer);
+  const output = new DataView(memory.buffer, pairAt, 16);
+  const pairSource = new TextEncoder().encode('$0 fdup f. f.');
+  memory.set(pairSource, sourceAt);
+  memory[kindsAt] = 2;
+  const rawPair = raw.batch_compile(pairSource.length, 1);
+  assert.notEqual(rawPair, 0);
+  memory.set([2,2], kindsAt);
+  assert.equal(raw.batch_lower_pair(rawPair, 1), 0);
+  for (const [lower, expected] of [[raw.batch_lower_pair,undefined],[raw.batch_lower,[-0,-0]]]) {
+    const size = lower(rawPair, 2);
+    assert.notEqual(size, 0);
+    const fn = new WebAssembly.Instance(new WebAssembly.Module(memory.subarray(sourceAt,sourceAt+size)), {math:raw}).exports.run;
+    assert.deepEqual(fn(-0), expected);
+  }
+  assert(Object.is(output.getFloat64(0,true), -0));
+  assert(Object.is(output.getFloat64(8,true), -0));
+  assert.equal(raw.batch_release(rawPair), 0);
+  for (const [word, input, expected] of [
+    ['atan2',[-0,-1],-Math.PI], ['hypot',[3,4],5], ['cr_pow',[2,3],8],
+    ['cr_atan2f',[1,1],Math.fround(Math.PI / 4)], ['cr_hypotf',[3,4],5], ['cr_powf',[2,3],8],
+  ]) {
+    const kind = word.endsWith('f') ? 'f32' : 'f64';
+    const direct = batch.compileDirect(`$0 $1 ${word} f.`, ['auto-float','auto-float'], [kind]);
+    assert.equal(direct(...input), expected, word);
   }
   for (const arity of [3,4,5]) {
     const inputs = Array.from({length:arity}, (_, i) => i + 1);

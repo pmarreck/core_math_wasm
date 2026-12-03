@@ -80,12 +80,14 @@ for (const root of [batch, batchSafe, simd]) {
   const {Batch, module} = await loadProduct(root);
   const client = new Batch(module);
   const handle = client.compile('$0 $1 atan2 f.', ['f64', 'f64']);
+  const direct = client.compileDirect('$0 $1 atan2 f.', ['f64','f64'], ['f64']);
   // Include axes, NaNs, subnormals, and independently selected ordinary pairs.
   for (const [y, x, expected] of [...cases.slice(0, 324), ...guardCases.values(), recordedBearing, ...cases.filter((_, i) => i % 257 === 0)]) {
     client.bind(handle, [asNumber(y), asNumber(x)]);
     const actual = client.run();
     assert.equal(actual.length, 1);
     same(asBits(actual[0]), expected, () => `${root} Forth atan2(${y.toString(16)}, ${x.toString(16)})`);
+    same(asBits(direct(asNumber(y),asNumber(x))), expected, () => `${root} direct atan2(${pairKey([y,x])})`);
   }
   client.release(handle);
   const short = client.compile('1.0 atan2 f.');
@@ -106,6 +108,15 @@ assert.equal(guardExports.cr_atan2(1, 1), Math.PI / 4);
 const guardBatch = new GuardBatch(guardModule);
 const guardProgram = '1 . $0 $1 atan2 f. 2 .';
 const guardSchema = ['f64','f64'];
+const directAngle = guardBatch.compileDirect(guardProgram, guardSchema, ['i64','f64','i64']);
+const bufferedAngle = guardBatch.compileDirect('$0 $1 atan2 sincos f. f.', guardSchema, guardSchema);
+const directNaNAngle = guardBatch.compileDirect('nan atan2_failure $0 $1 atan2 f.', guardSchema, ['f64']);
+assert.throws(() => directAngle(...difficult[0]), {code:'unresolved_rounding'});
+assert.throws(() => bufferedAngle(...difficult[0]), {code:'unresolved_rounding'});
+assert.deepEqual(directAngle(1, 1), [1n, Math.PI / 4, 2n]);
+assert.deepEqual(bufferedAngle(-0, 1), [-0, 1]);
+assert.deepEqual(bufferedAngle(NaN, 1), [NaN, NaN]);
+assert.equal(directNaNAngle(...difficult[0]), NaN);
 assert.throws(() => guardBatch.compile('nan atan2_failure error atan2_failure 1 .'), {code:'syntax'});
 const explicitError = guardBatch.compile(`error atan2_failure ${guardProgram}`, guardSchema);
 guardBatch.bind(explicitError, difficult[0]);
@@ -128,6 +139,10 @@ console.log('Uncertified atan2 refinement leaves scalar and Node workers alive w
 
 assert(Number.isNaN(guardExports.cr_pow(2, 10)), 'forced power guard returns NaN');
 assert.equal(guardExports.cr_pow(3, 2), 9);
+const directPower = guardBatch.compileDirect('$0 $1 cr_pow f.', guardSchema, ['f64']);
+assert.throws(() => directPower(2, 10), {code:'unresolved_rounding'});
+assert.equal(directPower(3, 2), 9);
+assert.equal(directPower(-2, 0.5), NaN);
 const powerPool = await TemplatePool.create(guardModule, '1 . $0 $1 pow f.', ['f64','f64'], {workers:1});
 try {
   await assert.rejects(powerPool.run([{args:[2,10]}]), {jobIndex:0, code:'unresolved_rounding'});
@@ -181,6 +196,7 @@ async function verifyBinary(word,vectors,expectedCount,edgeCount) {
     const client = new Batch(module);
     const source = `$0 $1 ${word} f.`;
     const handle = client.compile(source, ['f64','f64']);
+    const direct = client.compileDirect(source, ['f64','f64'], ['f64']);
     const {exports:raw} = new WebAssembly.Instance(module);
     const staging = new DataView(raw.memory.buffer);
     const program = new TextEncoder().encode(source);
@@ -207,6 +223,7 @@ async function verifyBinary(word,vectors,expectedCount,edgeCount) {
       assert.equal(values.length,1);
       const jsExpected = call(quietNumber(x),quietNumber(y));
       same(asBits(values[0]),jsExpected,() => `${root} JavaScript Forth ${word}(${pairKey([x,y])})`);
+      same(asBits(direct(asNumber(x),asNumber(y))),jsExpected,() => `${root} direct ${word}(${pairKey([x,y])})`);
     }
     client.release(handle);
     assert.equal(raw.batch_release(rawHandle),0);

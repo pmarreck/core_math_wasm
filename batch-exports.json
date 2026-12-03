@@ -3,6 +3,7 @@
   "batch_compile",
   "batch_export_template",
   "batch_lower",
+  "batch_lower_pair",
   "batch_install_template",
   "batch_release",
   "batch_bind",
