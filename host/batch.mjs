@@ -61,14 +61,37 @@ function u64(value) {
   throw new TypeError('seed and stream must be unsigned 64-bit bigints');
 }
 
+function directFloat(value) {
+  if (typeof value !== 'number') throw new BatchError(8);
+  return Number.isNaN(value) ? NaN : value;
+}
+
+function directFloatCallable(run, arity) {
+  switch (arity) {
+    case 1: return function (a) {
+      if (arguments.length !== 1) throw new BatchError(7);
+      return run(directFloat(a));
+    };
+    case 3: return function (a,b,c) {
+      if (arguments.length !== 3) throw new BatchError(7);
+      return run(directFloat(a),directFloat(b),directFloat(c));
+    };
+    case 4: return function (a,b,c,d) {
+      if (arguments.length !== 4) throw new BatchError(7);
+      return run(directFloat(a),directFloat(b),directFloat(c),directFloat(d));
+    };
+    case 5: return function (a,b,c,d,e) {
+      if (arguments.length !== 5) throw new BatchError(7);
+      return run(directFloat(a),directFloat(b),directFloat(c),directFloat(d),directFloat(e));
+    };
+  }
+}
+
 function directCallable(run, schema, results) {
   const unsigned = results.includes(cellTags.u32);
-  if (schema.length === 1 && (schema[0] === cellTags.f64 || schema[0] === cellTags.f32) && !unsigned) {
-    return function (value) {
-      if (arguments.length !== 1) throw new BatchError(7);
-      if (typeof value !== 'number') throw new BatchError(8);
-      return run(Number.isNaN(value) ? NaN : value);
-    };
+  if (!unsigned && schema.every(kind => kind === cellTags.f64 || kind === cellTags.f32)) {
+    const fixed = directFloatCallable(run, schema.length);
+    if (fixed) return fixed;
   }
   return (...args) => {
     if (args.length !== schema.length) throw new BatchError(7);

@@ -93,6 +93,28 @@ for (const {Batch, module} of [baseline, safe, simd]) {
     assert.throws(() => direct(2n), {code:'arg_type'});
     interpreted.release();
   }
+  for (const kind of ['f32','f64']) {
+    // A second paired call overwrites its scratch buffer. Both earlier results
+    // must already live in locals, in Worth's original stack order.
+    const program = `${kind} stacktypes $0 sincos $1 sincos f. f. f. f. $0 cos f.`;
+    const interpreted = batch.callable(program, [kind,kind]);
+    const direct = batch.compileDirect(program, [kind,kind], Array(5).fill(kind));
+    assert.deepEqual(direct(0,-0), [-0,1,0,1,1]);
+    for (const inputs of [[0.375,1.25], [Infinity,-1], [NaN,-Infinity], [1e30,-1e-30]]) {
+      assert.deepEqual(direct(...inputs), interpreted(...inputs), kind);
+    }
+    interpreted.release();
+  }
+  for (const arity of [3,4,5]) {
+    const inputs = Array.from({length:arity}, (_, i) => i + 1);
+    const terms = inputs.slice(1).map((_, i) => '$' + (i + 1) + ' fadd').join(' ');
+    const sum = batch.compileDirect('$0 ' + terms + ' f.', Array(arity).fill('f64'), ['f64']);
+    assert.equal(sum(...inputs), inputs.reduce((a,b) => a+b));
+    assert.equal(sum(NaN,...inputs.slice(1)), NaN);
+    assert.throws(() => sum(...inputs,0), {code:'arity'});
+    assert.throws(() => sum(...inputs.slice(1)), {code:'arity'});
+    assert.throws(() => sum(1n,...inputs.slice(1)), {code:'arg_type'});
+  }
   const mixed = batch.compileDirect('u32 stacktypes $0 dup . drop $1 f. 4294967295 .',
     ['u32','f64'], ['u32','f64','u32']);
   assert.deepEqual(mixed(4294967295n, -0), [4294967295n, -0, 4294967295n]);

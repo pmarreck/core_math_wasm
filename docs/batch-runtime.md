@@ -109,12 +109,17 @@ handle after compilation.
 
 The direct compiler accepts up to 128 compiled instructions and 64 results.
 It supports `f32` and `f64` literals and parameters, float arithmetic
-(`fadd fsub fmul fdiv`), `sqrt sin cos exp log cbrt`, integer literals and
+(`fadd fsub fmul fdiv`), `sqrt sin cos sincos exp log cbrt`, integer literals and
 parameters, stack duplication, swapping and dropping, and result emission.
 Use the baseline or SIMD build. Programs that need loops, checked integer
 arithmetic, wide floats, C rounding, I/O, or other words can use
 `Batch.callable`. Unsupported direct programs report `not_lowerable`.
 An incorrect declared result signature reports `result_shape`.
+
+To compute sine and cosine together, use
+`batch.compileDirect('$0 sincos f. f.', ['f64'], ['f64', 'f64'])`.
+The function returns sine first and cosine second, with one call to the
+paired CORE-MATH kernel inside Wasm.
 
 ## Choosing kernels and rounding
 
@@ -955,6 +960,9 @@ Instantiate it with the original instance's scalar exports in the `math`
 import namespace. The new module exports one function named `run`. Its
 parameters follow the resolved input schema and its results follow the
 declared output order. The original handle can then be released.
+If a program uses `sincos`, the generated module also imports the original
+instance's memory in the `math` namespace. It uses that instance's paired
+result buffer as scratch and copies each pair before the next call.
 
 Status numbers in order from zero are `ok`, `input_limit`, `syntax`,
 `nesting`, `instruction_limit`, `storage_full`, `invalid_handle`, `arity`,

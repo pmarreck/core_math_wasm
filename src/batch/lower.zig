@@ -4,7 +4,30 @@ const wasm = std.wasm;
 
 const max_instructions = 128;
 const max_results = p.max_params;
-const Kernel = enum { sin, cos, exp, log, cbrt };
+const Kernel = enum {
+    sin,
+    cos,
+    exp,
+    log,
+    cbrt,
+    sincos,
+    sincos_buffer,
+
+    fn importName(comptime self: Kernel, narrow: bool) []const u8 {
+        return switch (self) {
+            .sincos_buffer => if (narrow) "cm_sincos32_buffer" else "cm_sincos64_buffer",
+            else => if (narrow) "cr_" ++ @tagName(self) ++ "f" else "cr_" ++ @tagName(self),
+        };
+    }
+
+    fn signature(self: Kernel) u8 {
+        return switch (self) {
+            .sincos_buffer => 1,
+            .sincos => 2,
+            else => 0,
+        };
+    }
+};
 const Error = error{ NotLowerable, ResultShape, Underflow };
 
 fn valueType(kind: p.Kind) wasm.Valtype {
@@ -72,15 +95,15 @@ const Writer = struct {
 };
 
 const Stack = struct {
-    cells: [max_instructions]u8 = undefined,
+    cells: [max_instructions]u16 = undefined,
     len: usize = 0,
 
-    fn push(self: *Stack, local: u8) void {
+    fn push(self: *Stack, local: u16) void {
         self.cells[self.len] = local;
         self.len += 1;
     }
 
-    fn pop(self: *Stack) Error!u8 {
+    fn pop(self: *Stack) Error!u16 {
         if (self.len == 0) return error.Underflow;
         self.len -= 1;
         return self.cells[self.len];
@@ -93,17 +116,18 @@ const Lowering = struct {
     outputs: []const u8,
     int_kind: p.Kind,
     float_kind: p.Kind,
-    locals: [max_instructions]p.Kind = undefined,
+    locals: [2 * max_instructions]p.Kind = undefined,
     local_count: usize = 0,
-    returns: [max_results]u8 = undefined,
+    returns: [max_results]u16 = undefined,
     return_count: usize = 0,
     imports: [std.meta.tags(Kernel).len]Kernel = undefined,
     import_count: usize = 0,
+    sincos_buffer: ?usize = null,
     ints: Stack = .{},
     floats: Stack = .{},
 
     fn store(self: *Lowering, kind: p.Kind) void {
-        const index: u8 = @intCast(self.params.len + self.local_count);
+        const index: u16 = @intCast(self.params.len + self.local_count);
         self.locals[self.local_count] = kind;
         self.local_count += 1;
         self.code.reference(.local_set, index);
@@ -126,14 +150,35 @@ const Lowering = struct {
         return if (self.float_kind == .f32) narrow else wide;
     }
 
-    fn kernel(self: *Lowering, kind: Kernel) void {
-        const existing = std.mem.indexOfScalar(Kernel, self.imports[0..self.import_count], kind);
-        const index = existing orelse self.import_count;
-        if (existing == null) {
-            self.imports[index] = kind;
-            self.import_count += 1;
+    fn importKernel(self: *Lowering, kind: Kernel) usize {
+        if (std.mem.indexOfScalar(Kernel, self.imports[0..self.import_count], kind)) |index| return index;
+        const index = self.import_count;
+        self.imports[index] = kind;
+        self.import_count += 1;
+        return index;
+    }
+
+    fn pairedTrig(self: *Lowering) Error!void {
+        const angle = try self.floats.pop();
+        const width: u8 = if (self.float_kind == .f32) 4 else 8;
+        const load = self.floatOpcode(.f32_load, .f64_load);
+        const alignment: u8 = if (self.float_kind == .f32) 2 else 3;
+        self.sincos_buffer = self.sincos_buffer orelse self.importKernel(.sincos_buffer);
+        self.code.reference(.local_get, angle);
+        self.code.reference(.global_get, 0);
+        self.code.reference(.global_get, 0);
+        self.code.op(.i32_const);
+        self.code.byte(width);
+        self.code.op(.i32_add);
+        self.code.reference(.call, self.importKernel(.sincos));
+        // Copy both results into locals before another call can overwrite
+        // the buffer. Worth leaves cosine below sine on its float stack.
+        for ([_]u8{ width, 0 }) |offset| {
+            self.code.reference(.global_get, 0);
+            self.code.op(load);
+            self.code.put(&.{ alignment, offset });
+            self.store(self.float_kind);
         }
-        self.code.reference(.call, index);
     }
 
     fn word(self: *Lowering, op: p.Word) Error!void {
@@ -178,9 +223,10 @@ const Lowering = struct {
             },
             inline .sin, .cos, .exp, .log, .cbrt => |kernel_word| {
                 self.code.reference(.local_get, try self.floats.pop());
-                self.kernel(@field(Kernel, @tagName(kernel_word)));
+                self.code.reference(.call, self.importKernel(@field(Kernel, @tagName(kernel_word))));
                 self.store(self.float_kind);
             },
+            .sincos => try self.pairedTrig(),
             else => return error.NotLowerable,
         }
     }
@@ -229,13 +275,21 @@ const Lowering = struct {
         w.put("\x00asm\x01\x00\x00\x00");
         const types = w.section(.type);
         const has_imports = self.import_count > 0;
-        const entry_type: u8 = @intFromBool(has_imports);
+        const paired = self.sincos_buffer != null;
+        const entry_type: u8 = if (paired) 4 else @intFromBool(has_imports);
         w.uint(1 + @as(usize, entry_type));
         if (has_imports) {
             w.put(&.{ 0x60, 1 });
             w.kind(self.float_kind);
             w.byte(1);
             w.kind(self.float_kind);
+        }
+        if (paired) {
+            w.put(&.{ 0x60, 0, 1, @backingInt(wasm.Valtype.i32) });
+            w.put(&.{ 0x60, 3 });
+            w.kind(self.float_kind);
+            w.put(&.{ @backingInt(wasm.Valtype.i32), @backingInt(wasm.Valtype.i32), 0 });
+            w.put(&.{ 0x60, 0, 0 });
         }
         w.byte(0x60);
         w.uint(self.params.len);
@@ -245,27 +299,44 @@ const Lowering = struct {
         w.finish(types);
         if (has_imports) {
             const imports = w.section(.import);
-            w.uint(self.import_count);
+            w.uint(self.import_count + @intFromBool(paired));
             for (self.imports[0..self.import_count]) |kind| {
                 w.name("math");
                 w.name(switch (kind) {
-                    inline else => |k| if (self.float_kind == .f32) "cr_" ++ @tagName(k) ++ "f" else "cr_" ++ @tagName(k),
+                    inline else => |k| k.importName(self.float_kind == .f32),
                 });
-                w.put(&.{ @backingInt(wasm.ExternalKind.function), 0 });
+                w.put(&.{ @backingInt(wasm.ExternalKind.function), kind.signature() });
+            }
+            if (paired) {
+                w.name("math");
+                w.name("memory");
+                w.put(&.{ @backingInt(wasm.ExternalKind.memory), 0, 1 });
             }
             w.finish(imports);
         }
         const functions = w.section(.function);
-        w.put(&.{ 1, entry_type });
+        w.put(&.{ if (paired) 2 else 1, entry_type });
+        if (paired) w.byte(3);
         w.finish(functions);
+        if (paired) {
+            const globals = w.section(.global);
+            w.put(&.{ 1, @backingInt(wasm.Valtype.i32), 1, @backingInt(wasm.Opcode.i32_const), 0 });
+            w.op(.end);
+            w.finish(globals);
+        }
         const exports = w.section(.@"export");
         w.byte(1);
         w.name("run");
         w.byte(@backingInt(wasm.ExternalKind.function));
         w.uint(self.import_count);
         w.finish(exports);
+        if (paired) {
+            const start = w.section(.start);
+            w.uint(self.import_count + 1);
+            w.finish(start);
+        }
         const code = w.section(.code);
-        w.byte(1);
+        w.byte(if (paired) 2 else 1);
         const body = w.sized();
         w.uint(self.local_count);
         for (self.locals[0..self.local_count]) |kind| {
@@ -276,6 +347,14 @@ const Lowering = struct {
         for (self.returns[0..self.return_count]) |index| w.reference(.local_get, index);
         w.op(.end);
         w.finish(body);
+        if (self.sincos_buffer) |getter| {
+            const initializer = w.sized();
+            w.byte(0);
+            w.reference(.call, getter);
+            w.reference(.global_set, 0);
+            w.op(.end);
+            w.finish(initializer);
+        }
         w.finish(code);
         return w.len;
     }
@@ -285,8 +364,8 @@ pub fn encode(program: *const p.Program, outputs: []const u8, buffer: []u8) Erro
     if (@import("options").c_rounding or program.count > max_instructions or
         (program.types.precision != .f32 and program.types.precision != .f64))
         return error.NotLowerable;
-    // One instruction emits at most 14 bytes and one local declaration.
-    var code: [max_instructions * 14]u8 = undefined;
+    // Paired sincos emits at most 32 bytes and two local declarations.
+    var code: [max_instructions * 32]u8 = undefined;
     var lowering: Lowering = .{
         .code = .{ .buffer = &code },
         .params = program.kinds[0..program.arity],
