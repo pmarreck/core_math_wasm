@@ -80,3 +80,9 @@ still run after numerical and runtime correctness.
 Completing the short-format gamma families raised one local fresh run
 to 7.82 s. Three independent groups per short format passed the same
 numerical coverage in 5.46 s in a subsequent run.
+
+The checked-conversion and guarded register-frame suite passed in 6.195 s
+with Node 24.22.3 on Linux amd64. The prior register-frame baseline took
+6.194 s on the same host. Both exceed the runner's five-second execution
+budget. In the new run, the binary64 suite had the longest correctness
+span at 3.21 s, and the separate benchmark checks took 1.26 s.
