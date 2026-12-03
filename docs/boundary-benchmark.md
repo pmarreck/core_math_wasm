@@ -15,6 +15,9 @@ noise handling and baseline approval; implementing those controls again would
 create a competing measurement system. Its LuaJIT/runtime dependencies do not
 become imports of the math module.
 
+The [standalone WebGPU experiment](webgpu-experiment.md) measures GPU-resident
+binary32 projection, dispatch and transfer costs, and binary64 replay limits.
+
 ## Work and controls
 
 The operand sequence is `(index % 16) / 16`, repeated from index zero for each
@@ -882,6 +885,23 @@ The frame arithmetic showed little additional speedup from SIMD on five
 lanes. The paired kernel accounts for the large gain here. These timings
 cover the wave aggregate within a hull calculation.
 
+Quiet Depths then timed the full five-wave hull calculation with heading
+conversion, phases, lag and scale, forward and starboard lever factors,
+register refills, and the ordered three-output fold. Each option reproduced
+the scalar sums and previous packaged renderer pose for all 384 cases. The
+table shows warmed microseconds per hull sample from three fresh Node 24
+processes with one Linux CPU available.
+
+| Scalar loop | Direct pairs | Separate-trig frame | Paired wave phase | Paired wave phase and forward lever |
+| ---: | ---: | ---: | ---: | ---: |
+| 1.907 µs | 1.044 µs | 1.828 µs | 1.369 µs | 0.851 µs |
+
+With twelve CPUs available, the scalar loop took 1.947 µs and pairing both
+angles took 0.866 µs. The candidate shares those programs between patrol
+and rendering. Its packaged pose check also passed five cutoff and
+signed-zero cases. The game's broader release checks were in progress
+when these timings were reported.
+
 #### Complete sonar lines with resident chart programs
 
 Quiet Depths later tested the complete chart stages against its packaged
@@ -937,6 +957,32 @@ Worth uses scalar groups so each lane evaluates only its chosen branch.
 | Linux, twelve CPUs available | 512 | 81.3 µs | 216.5 µs | 169.8 µs |
 | Apple M4 Max | 384 | 25.1 µs | 79.7 µs | 65.0 µs |
 | Apple M4 Max | 512 | 34.4 µs | 106.3 µs | 85.8 µs |
+
+#### Guarded SIMD experiment on complete sonar lines
+
+In a Node 24.22.3 profile of 2,880 complete 512-pixel sonar lines, the
+guarded offset shelf accounted for 18% of the samples. In the 48-pose
+corpus, 12,110 of 12,288 offset pairs had both lanes active, 124 had
+neither active, and 54 had one active. Every strip contained some
+inactive lanes.
+
+The prototype ran a vector body for all-active pairs, skipped all-inactive
+pairs, and ran just the selected scalar lane for mixed pairs. A raw import
+that rejects inactive inputs verified skipped kernel calls and the odd
+scalar tail. The scalar and prototype profiles produced the same full
+pixel digest across all 48 poses.
+
+| Complete line, warmed | Scalar guards | Prototype |
+| --- | ---: | ---: |
+| Linux, one CPU available | 0.449 ms | 0.454 ms |
+| Linux, twelve CPUs available | 0.456 ms | 0.449 ms |
+
+These are three-process medians with six warmup and nine measured samples
+of 288 complete lines. The one-CPU isolated offset stage improved from
+81.1 to 78.6 µs with a dense mask. A cheap affine stage with one active lane
+in every pair regressed from 0.55 to 1.15 µs. The released compiler keeps
+scalar guards because the complete-line gain fell within measurement
+variation and the mixed-mask arithmetic regression was repeatable.
 
 ### Binary-angle heading updates
 

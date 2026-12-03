@@ -27,6 +27,9 @@ Serve both Wasm files as `application/wasm` for streaming compilation. For Node
 or for a host with the bytes already available, return an `ArrayBuffer` or
 typed array from the callbacks. You can omit `simd` if you ship a single
 baseline file. Errors loading or compiling the chosen file reach the caller.
+For a manual browser deployment, copy the package's `batch.mjs`,
+`batch-abi.mjs`, `batch-direct.mjs`, and `batch-results.mjs` together and
+serve them as JavaScript. Bundlers can follow the relative imports.
 
 ## Qualified kernel names
 

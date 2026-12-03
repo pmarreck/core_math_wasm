@@ -99,6 +99,11 @@ Use `batch-3d` for runtimes without SIMD. The same frame program can run
 one point at a time while keeping its direct access to memory.
 [Runnable example](examples/register-frame-pose.mjs) · [Register API](docs/batch-runtime.md#run-worth-in-a-register-frame) · [Benchmark conditions and the Quiet Depths pilot](docs/boundary-benchmark.md#resident-register-frame-transforms)
 
+For five-wave hull motion in Quiet Depths, paired `sincos` in a Worth
+register frame cut a complete heave, pitch, and roll sample from **1.907 µs
+to 0.851 µs** on one Linux CPU. All 384 poses matched the game's scalar
+calculation bit for bit. [Benchmark and runnable wave example](docs/boundary-benchmark.md#five-wave-hull-response-with-paired-sine-and-cosine)
+
 Register frames also support a lazy `if … else … then` per lane and use
 the same CORE-MATH kernels as direct scalar calls. A chart-depth example
 combines ordered trig, exponential attenuation, and a conditional shelf
