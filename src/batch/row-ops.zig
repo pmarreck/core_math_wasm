@@ -33,6 +33,14 @@ pub fn floatArithmetic(w: *Writer, op: Word, wide: bool, vector: bool) void {
             .fmul => if (wide) .f64x2_mul else .f32x4_mul,
             .fdiv => if (wide) .f64x2_div else .f32x4_div,
             .sqrt => if (wide) .f64x2_sqrt else .f32x4_sqrt,
+            .fneg => if (wide) .f64x2_neg else .f32x4_neg,
+            .fabs => if (wide) .f64x2_abs else .f32x4_abs,
+            .fmin => if (wide) .f64x2_min else .f32x4_min,
+            .fmax => if (wide) .f64x2_max else .f32x4_max,
+            .floor => if (wide) .f64x2_floor else .f32x4_floor,
+            .ceil => if (wide) .f64x2_ceil else .f32x4_ceil,
+            .ftrunc => if (wide) .f64x2_trunc else .f32x4_trunc,
+            .fnearest => if (wide) .f64x2_nearest else .f32x4_nearest,
             else => unreachable,
         });
     } else w.op(switch (op) {
@@ -41,6 +49,47 @@ pub fn floatArithmetic(w: *Writer, op: Word, wide: bool, vector: bool) void {
         .fmul => if (wide) .f64_mul else .f32_mul,
         .fdiv => if (wide) .f64_div else .f32_div,
         .sqrt => if (wide) .f64_sqrt else .f32_sqrt,
+        .fneg => if (wide) .f64_neg else .f32_neg,
+        .fabs => if (wide) .f64_abs else .f32_abs,
+        .fmin => if (wide) .f64_min else .f32_min,
+        .fmax => if (wide) .f64_max else .f32_max,
+        .floor => if (wide) .f64_floor else .f32_floor,
+        .ceil => if (wide) .f64_ceil else .f32_ceil,
+        .ftrunc => if (wide) .f64_trunc else .f32_trunc,
+        .fnearest => if (wide) .f64_nearest else .f32_nearest,
         else => unreachable,
     });
+}
+
+pub fn compare(w: *Writer, op: Word, wide: bool, vector: bool) void {
+    if (vector) {
+        simd(w, switch (op) {
+            .@"f<" => if (wide) .f64x2_lt else .f32x4_lt,
+            .@"f<=" => if (wide) .f64x2_le else .f32x4_le,
+            .@"f>" => if (wide) .f64x2_gt else .f32x4_gt,
+            .@"f>=" => if (wide) .f64x2_ge else .f32x4_ge,
+            .@"f=" => if (wide) .f64x2_eq else .f32x4_eq,
+            .@"f<>" => if (wide) .f64x2_ne else .f32x4_ne,
+            else => unreachable,
+        });
+    } else w.op(switch (op) {
+        .@"f<" => if (wide) .f64_lt else .f32_lt,
+        .@"f<=" => if (wide) .f64_le else .f32_le,
+        .@"f>" => if (wide) .f64_gt else .f32_gt,
+        .@"f>=" => if (wide) .f64_ge else .f32_ge,
+        .@"f=" => if (wide) .f64_eq else .f32_eq,
+        .@"f<>" => if (wide) .f64_ne else .f32_ne,
+        else => unreachable,
+    });
+}
+
+pub fn truth(w: *Writer, vector: bool) void {
+    if (vector) {
+        w.put(&.{ @backingInt(wasm.Opcode.i64_const), 0 });
+        simd(w, .i64x2_splat);
+        simd(w, .i64x2_ne);
+    } else {
+        w.op(.i64_eqz);
+        w.op(.i32_eqz);
+    }
 }

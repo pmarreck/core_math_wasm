@@ -158,6 +158,10 @@ export fn batch_lower_rows(handle: u32, result_count: u32, uniform: u64, simd: u
 }
 
 export fn batch_lower_registers(handle: u32, lanes: u32, uniform: u32, simd: u32) usize {
+    return batch_lower_registers_banked(handle, lanes, uniform, simd, registers.all_banks);
+}
+
+export fn batch_lower_registers_banked(handle: u32, lanes: u32, uniform: u32, simd: u32, banks: u32) usize {
     const slot = resolve(handle) orelse {
         _ = setStatus(.invalid_handle);
         return 0;
@@ -167,11 +171,12 @@ export fn batch_lower_registers(handle: u32, lanes: u32, uniform: u32, simd: u32
         return 0;
     }
     const mask = std.math.cast(registers.Mask, uniform);
-    if (mask == null or simd > 1) {
+    const bank_mask = std.math.cast(registers.Banks, banks);
+    if (mask == null or bank_mask == null or banks == 0 or simd > 1) {
         _ = setStatus(.arg_type);
         return 0;
     }
-    const length = lower_registers.encode(&slot.program, lanes, mask.?, simd != 0, &source) catch |err|
+    const length = lower_registers.encode(&slot.program, lanes, mask.?, simd != 0, bank_mask.?, &source) catch |err|
         return lowerFailure(err);
     _ = setStatus(.ok);
     return length;

@@ -355,37 +355,54 @@ export class Batch {
     }
   }
 
-  registerFrame({lanes = 1} = {}) {
+  registerFrame({lanes = 1, banks = ['f32','f64','i64']} = {}) {
     if (typeof this.#wasm.batch_lower_registers !== 'function' || !littleEndian) throw new BatchError(37);
     if (!Number.isInteger(lanes) || lanes < 1 || lanes > 4096) throw new BatchError(1);
+    const bankTypes = [['f32',Float32Array], ['f64',Float64Array], ['i64',BigInt64Array]];
+    let bankMask = 0;
+    if (!Array.isArray(banks) || banks.length === 0) throw new BatchError(8);
+    for (const kind of banks) {
+      const index = bankTypes.findIndex(([name]) => name === kind);
+      if (index < 0 || bankMask & (1 << index)) throw new BatchError(8);
+      bankMask |= 1 << index;
+    }
+    const banked = bankMask !== 7;
+    if (banked && typeof this.#wasm.batch_lower_registers_banked !== 'function') throw new BatchError(37);
     const stride = Math.ceil(lanes / 4) * 4;
-    const pages = Math.ceil(stride * 160 / 65536);
+    const selected = bankTypes.filter((_, i) => bankMask & (1 << i));
+    const bytesPerLane = selected.reduce((sum, [, ArrayType]) => sum + 8 * ArrayType.BYTES_PER_ELEMENT, 0);
+    const pages = Math.ceil(stride * bytesPerLane / 65536);
     const memory = new WebAssembly.Memory({initial:pages, maximum:pages});
     const registers = {};
+    const slots = new Map();
     let offset = 0;
-    for (const [kind, ArrayType] of [['f32',Float32Array], ['f64',Float64Array], ['i64',BigInt64Array]]) {
+    for (const [kind, ArrayType] of selected) {
+      const first = bankTypes.findIndex(([name]) => name === kind) * 8;
       for (let i = 0; i < 8; ++i) {
-        registers[`r${kind}_${i}`] = new ArrayType(memory.buffer, offset, lanes);
+        const name = `r${kind}_${i}`;
+        registers[name] = new ArrayType(memory.buffer, offset, lanes);
+        slots.set(name, first + i);
         offset += stride * ArrayType.BYTES_PER_ELEMENT;
       }
     }
-    const names = Object.keys(registers);
     const compile = (source, {uniform = [], simd = true} = {}) => {
       if (!Array.isArray(uniform) || typeof simd !== 'boolean') throw new BatchError(8);
       let mask = 0;
       for (const name of uniform) {
-        const index = names.indexOf(name);
-        if (index < 0 || (mask & (1 << index))) throw new BatchError(8);
+        const index = slots.get(name);
+        if (index === undefined || (mask & (1 << index))) throw new BatchError(8);
         mask |= 1 << index;
       }
       const program = this.compile(source);
       try {
         const vector = simd && WebAssembly.validate(simdProbe);
-        const size = this.#wasm.batch_lower_registers(this.#entry(program).handle, lanes, mask, Number(vector));
+        const {handle} = this.#entry(program);
+        const size = banked ? this.#wasm.batch_lower_registers_banked(handle, lanes, mask, Number(vector), bankMask) :
+          this.#wasm.batch_lower_registers(handle, lanes, mask, Number(vector));
         if (!size) check(this.#wasm.batch_status());
         const offset = this.#offsets[0];
         const module = new WebAssembly.Module(this.#bytes.subarray(offset, offset + size));
-        const {run, lanes: group} = new WebAssembly.Instance(module, {frame:{memory}}).exports;
+        const {run, lanes: group} = new WebAssembly.Instance(module, {frame:{memory}, math:this.#wasm}).exports;
         return Object.defineProperty(run, 'lanes', {value:group.value});
       } finally {
         this.release(program);

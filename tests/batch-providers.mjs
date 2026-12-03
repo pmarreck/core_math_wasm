@@ -135,6 +135,42 @@ for (const [root, simd, world] of [[geometryProduct,false,false],[geometrySimd,t
   const clock = geometry.compileDirect('$0 $1 fmod fdup fround f. 0.0 f< .', schema, ['f64','i64']);
   assert.deepEqual(clock(-360.5, 360), [-0, -1n]);
   assert.deepEqual(clock(-360, 360), [-0, 0n]);
+  for (const float of world ? ['f64'] : ['f64', 'f32']) {
+    for (const int of ['i64', 'u32']) {
+      const prefix = `${int} ${float} stacktypes `;
+      const toFloat = geometry.compileDirect(prefix + '$0 >f f.', [int], [float]);
+      for (const input of [0n, 4294967295n, ...(int === 'i64' ? [-(2n ** 63n), 2n ** 63n - 1n] : [])]) {
+        assert.equal(toFloat(input), evaluate(geometry, prefix + '$0 to_float f.', [int], [input])[0]);
+      }
+      for (const mode of ['', 'floor', 'ceil', 'nearest_even']) {
+        const policy = mode ? `${mode} integer_rounding ` : '';
+        const source = policy + prefix + '$0 ' + (int === 'i64' ? '>i' : '>u') + ' .';
+        const toInt = geometry.compileDirect(source, [float], [int]);
+        for (const input of [NaN, Infinity, -Infinity, -(2 ** 63), 2 ** 63, 4294967295.5, 4294967296,
+          -2.5, -1.5, -0.6, -0.5, -0, 0, 1.5, 2.5, 42.75, 2 ** 63 - 1024]) {
+          let expected;
+          try {
+            expected = evaluate(geometry, policy + prefix + '$0 to_int .', [float], [input])[0];
+          } catch (error) {
+            assert.equal(error.code, 'conversion');
+            assert.throws(() => toInt(input), {code:'conversion'});
+            continue;
+          }
+          assert.equal(toInt(input), expected);
+        }
+        assert.equal(toInt(1), 1n);
+      }
+    }
+  }
+  assert.equal(geometry.compileDirect('u32 stacktypes $0 to_unsigned .', ['f64'], ['u32'])(42.75), 42n);
+  assert.equal(geometry.compileDirect('$0 to_i .', ['f64'], ['i64'])(42.75), 42n);
+  assert.equal(geometry.compileDirect('$0 to_f f.', ['i64'], ['f64'])(42n), 42);
+  assert.deepEqual(geometry.compileDirect('floor integer_rounding $0 F>S . $0 >i .',
+    ['f64'], ['i64','i64'])(-2.75), [-2n, -3n]);
+  assert.equal(geometry.compileDirect('$0 S>F f.', ['i64'], ['f64'])(-42n), -42);
+  assert.equal(geometry.compileDirect('ceil integer_rounding $0 f>s .', ['f64'], ['i64'])(2.75), 2n);
+  for (const source of ['0.0 >u .', '0.0 to_u .', '0.0 to_unsigned .', 'u32 stacktypes 0.0 >i .',
+    'u32 stacktypes 0.0 to_i .']) assert.throws(() => geometry.compile(source), {code:'arg_type'});
   if (world) {
     assert.throws(() => geometry.compile('u32 f32 stacktypes 1.0 f.'), {code:'unsupported_stack_type'});
     assert.throws(() => geometry.compile('1.0 cr_log10 f.'), {code:'unsupported_kernel'});

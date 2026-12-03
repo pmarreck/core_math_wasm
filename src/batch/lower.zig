@@ -4,50 +4,12 @@ const wasm = std.wasm;
 
 const max_instructions = 128;
 const max_results = p.max_params;
-const Kernel = enum {
-    sin,
-    cos,
-    tan,
-    asin,
-    acos,
-    atan,
-    exp,
-    expm1,
-    log,
-    log2,
-    log10,
-    cbrt,
-    tanh,
-    atan2,
-    atan2pi,
-    hypot,
-    pow,
-    sincos,
-    sincos_buffer,
-    fround,
-    fmod,
-
-    fn importName(comptime self: Kernel, narrow: bool) []const u8 {
-        return switch (self) {
-            .sincos_buffer => if (narrow) "cm_sincos32_buffer" else "cm_sincos64_buffer",
-            .fround, .fmod => if (narrow) "cm_" ++ @tagName(self) ++ "32" else "cm_" ++ @tagName(self) ++ "64",
-            else => if (narrow) "cr_" ++ @tagName(self) ++ "f" else "cr_" ++ @tagName(self),
-        };
-    }
-
-    fn signature(self: Kernel) u8 {
-        return switch (self) {
-            .sincos_buffer => 1,
-            .sincos => 2,
-            .atan2, .atan2pi, .hypot, .pow, .fmod => 4,
-            else => 0,
-        };
-    }
-};
+const Kernel = @import("lower-kernels.zig").Kernel;
 const Error = error{ NotLowerable, ResultShape, Underflow };
 
 const Writer = @import("wasm-writer.zig").Writer;
 const valueType = @import("wasm-writer.zig").valueType;
+const row_ops = @import("row-ops.zig");
 
 const Stack = struct {
     cells: [max_instructions]u16 = undefined,
@@ -231,6 +193,39 @@ const Lowering = struct {
         self.store(self.int_kind);
     }
 
+    fn toInt(self: *Lowering, op: p.Word) Error!void {
+        const wide = self.float_kind == .float;
+        const unsigned = self.int_kind == .u32;
+        const w = &self.code;
+        w.reference(.local_get, try self.floats.pop());
+        w.op(switch (op) {
+            .to_int => self.floatOpcode(.f32_trunc, .f64_trunc),
+            .to_int_floor => self.floatOpcode(.f32_floor, .f64_floor),
+            .to_int_ceil => self.floatOpcode(.f32_ceil, .f64_ceil),
+            .to_int_nearest_even => self.floatOpcode(.f32_nearest, .f64_nearest),
+            else => unreachable,
+        });
+        self.store(self.float_kind);
+        const rounded = try self.floats.pop();
+        w.reference(.local_get, rounded);
+        row_ops.constant(w, if (unsigned) 0 else -0x1p63, wide, false);
+        w.op(self.floatOpcode(.f32_ge, .f64_ge));
+        w.reference(.local_get, rounded);
+        row_ops.constant(w, if (unsigned) 0x1p32 else 0x1p63, wide, false);
+        w.op(self.floatOpcode(.f32_lt, .f64_lt));
+        w.op(.i32_and);
+        w.op(.i32_eqz);
+        w.emptyBlock(.@"if");
+        w.i32Constant(@backingInt(p.Status.conversion));
+        w.reference(.global_set, 1);
+        w.reference(.br, 1);
+        w.op(.end);
+        self.guarded = true;
+        w.reference(.local_get, rounded);
+        w.op(if (unsigned) self.floatOpcode(.i32_trunc_f32_u, .i32_trunc_f64_u) else self.floatOpcode(.i64_trunc_f32_s, .i64_trunc_f64_s));
+        self.store(self.int_kind);
+    }
+
     fn word(self: *Lowering, op: p.Word) Error!void {
         switch (op) {
             .@".", .@"f." => return self.emit(if (op == .@".") self.int_kind else self.float_kind),
@@ -269,6 +264,15 @@ const Lowering = struct {
                 self.store(kind);
             },
             .@"f<", .@"f<=", .@"f>", .@"f>=", .@"f=", .@"f<>", .fisnan, .fisfinite => try self.predicate(op),
+            .to_float => {
+                self.code.reference(.local_get, try self.ints.pop());
+                self.code.op(if (self.int_kind == .u32)
+                    self.floatOpcode(.f32_convert_i32_u, .f64_convert_i32_u)
+                else
+                    self.floatOpcode(.f32_convert_i64_s, .f64_convert_i64_s));
+                self.store(self.float_kind);
+            },
+            .to_int, .to_int_floor, .to_int_ceil, .to_int_nearest_even => try self.toInt(op),
             .fadd, .fsub, .fmul, .fdiv, .fmin, .fmax => {
                 const right = try self.floats.pop();
                 self.code.reference(.local_get, try self.floats.pop());
@@ -492,8 +496,7 @@ pub fn encode(program: *const p.Program, outputs: []const u8, pair_address: ?usi
     const float_kind = program.types.floatKind();
     if (pair_address != null and (outputs.len != 2 or outputs[0] != @backingInt(float_kind) or
         outputs[1] != @backingInt(float_kind))) return error.ResultShape;
-    // A guarded binary kernel emits fewer than 96 bytes and paired sincos
-    // is the only operation with two local declarations.
+    // Guarded kernels and conversions use fewer than 96 bytes per word.
     var code: [max_instructions * 96]u8 = undefined;
     var lowering: Lowering = .{
         .code = .{ .buffer = &code },

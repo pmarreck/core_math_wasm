@@ -203,7 +203,7 @@ const Compiler = struct {
         const name = (lexer.next() catch return .syntax) orelse return .syntax;
         if (wordFor(name, true) != null or flowWord(name, true) != null or booleanLiteral(name, true) != null or
             prelude.reserved(name) or stacks.reserved(name) or literals.constantName(name, true) != null or literals.isNan(name, true) or
-            qualified.lookup(name) != null or registers.Access.parse(name) != null) return .syntax;
+            qualified.lookup(name) != null or registers.Access.parse(name) != null or conversionAlias(name, true) != null) return .syntax;
         const definition = self.dictionary.find(self.input, name) orelse return .syntax;
         var body = text.Lexer.within(self.input, definition.body);
         lexer.cursor = @as(usize, definition.body.end) + 1;
@@ -229,6 +229,7 @@ const Compiler = struct {
             } else blk: {
                 _ = self.decodeValue(token, local_types, &high, true) catch |err| {
                     if (err == error.Arity) return .arity;
+                    if (err == error.ArgumentType) return .arg_type;
                     const word = flowWord(token, true) orelse return self.unrecognized(token);
                     _ = structure.link(null, 0, structure.sourceWord(word, 0)) catch |problem| return compileStatus(problem);
                 };
@@ -285,6 +286,7 @@ const Compiler = struct {
         if (count == max_instructions) return .instruction_limit;
         var instruction = self.decodeValue(token, self.program.types, &self.program.literal_high[count], allow_aliases) catch |err| blk: {
             if (err == error.Arity) return .arity;
+            if (err == error.ArgumentType) return .arg_type;
             const word = flowWord(token, allow_aliases) orelse return self.unrecognized(token);
             const operation = self.linker.link(&self.program.instructions, count, self.linker.sourceWord(word, scope)) catch |problem| return compileStatus(problem);
             break :blk Instruction{ .control = operation };
@@ -300,13 +302,23 @@ const Compiler = struct {
         return .syntax;
     }
 
-    inline fn decodeValue(self: *const Compiler, token: []const u8, types: StackTypes, high: *u64, comptime allow_aliases: bool) error{ Syntax, Arity }!Instruction {
+    inline fn decodeValue(self: *const Compiler, token: []const u8, types: StackTypes, high: *u64, comptime allow_aliases: bool) error{ Syntax, Arity, ArgumentType }!Instruction {
         if (token[0] == '$') {
             const index = literals.decimal(u8, token[1..]) orelse return error.Syntax;
             if (index >= self.program.arity) return error.Arity;
             return .{ .param = index };
         }
         if (registers.Access.parse(token)) |access| return .{ .register = access };
+        if (conversionAlias(token, allow_aliases)) |alias| {
+            const word: Word = switch (alias) {
+                .@">f", .to_f => .to_float,
+                .@">i", .to_i => if (types.intKind() == .int) .to_int else return error.ArgumentType,
+                .@">u", .to_u, .to_unsigned => if (types.intKind() == .u32) .to_int else return error.ArgumentType,
+                .@"s>f" => if (types.intKind() == .int) .to_float else return error.ArgumentType,
+                .@"f>s" => return if (types.intKind() == .int) .{ .word = .to_int } else error.ArgumentType,
+            };
+            return .{ .word = self.rounding.resolve(word) };
+        }
         if (wordFor(token, allow_aliases) orelse qualifiedWord(token)) |word| {
             if (self.atan2_failure == .nan) switch (word) {
                 .atan2 => return .{ .word = .atan2_nan },
@@ -319,6 +331,16 @@ const Compiler = struct {
         return literals.parse(token, types, high, allow_aliases);
     }
 };
+
+const ConversionAlias = enum { @">f", to_f, @">i", to_i, @">u", to_u, to_unsigned, @"s>f", @"f>s" };
+
+fn conversionAlias(token: []const u8, comptime allow_aliases: bool) ?ConversionAlias {
+    switch (token[0]) {
+        '>', 't', 'T', 's', 'S', 'f', 'F' => {},
+        else => return null,
+    }
+    return if (allow_aliases) tokens.named(ConversionAlias, token) else std.meta.stringToEnum(ConversionAlias, token);
+}
 
 fn qualifiedWord(token: []const u8) ?Word {
     const kernel = qualified.lookup(token) orelse return null;

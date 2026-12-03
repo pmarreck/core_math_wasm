@@ -792,3 +792,40 @@ scalar frame, and 2.152 ms with a SIMD frame. The SIMD projection saves
 about 0.43 µs within a roughly 2.1 ms scan. Chart-depth evaluation accounted
 for 84.8% of in-scan samples in the baseline CPU profile. The pilot kept the
 existing production renderer and pin.
+
+#### Guarded binary64 terrain strips
+
+The [terrain benchmark](../bench/register-terrain.mjs) computes terrain
+depth for 384- and 512-sample strips. It combines two exponential shoals,
+ordered sine and cosine, and a lazy offshore shelf blend. The frame keeps
+the coordinates in Wasm, updates two broadcast phase values each run, and
+writes the depth column in place. The two host loops reuse their output
+arrays. One calls CORE-MATH for each trig and exponential operation and
+uses the same arithmetic order. The other uses JavaScript `Math`.
+
+```sh
+product=$(nix build .#batch-3d-simd --no-link --print-out-paths)
+node bench/register-terrain.mjs "$product"
+```
+
+Before timing, the frame matched every scalar CORE-MATH reference output
+bit for bit across 16 phase pairs at each width, on Linux and macOS.
+At width 512, JavaScript `Math` differed in 84 of 8,192 outputs on Linux,
+and in 83 on Apple Silicon. The largest absolute difference on either
+host was `5.684341886080802e-14`.
+
+Times are wall-clock microseconds per strip, including phase updates and
+one result read. Each number is the median of three fresh process medians,
+each with six warmup and nine measured samples of 512 runs. Linux used
+Node 24.22.1 on an AMD Ryzen Threadripper 3990X. Apple M4 Max used
+Node 24.21.0 and default affinity. All paths use one application thread.
+Worth uses scalar groups so each lane evaluates only its chosen branch.
+
+| Host | Samples per strip | Native JS | Scalar kernel calls from JS | Worth register frame |
+| --- | ---: | ---: | ---: | ---: |
+| Linux, one CPU available | 384 | 59.1 µs | 156.1 µs | 127.8 µs |
+| Linux, one CPU available | 512 | 80.0 µs | 205.6 µs | 169.2 µs |
+| Linux, twelve CPUs available | 384 | 60.2 µs | 157.7 µs | 128.1 µs |
+| Linux, twelve CPUs available | 512 | 81.3 µs | 216.5 µs | 169.8 µs |
+| Apple M4 Max | 384 | 25.1 µs | 79.7 µs | 65.0 µs |
+| Apple M4 Max | 512 | 34.4 µs | 106.3 µs | 85.8 µs |

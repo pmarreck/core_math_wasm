@@ -18,19 +18,20 @@ export interface RowProgram<K extends RowKind> {
 }
 
 type Slot = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
-export type RegisterColumns = Readonly<
-  Record<`rf32_${Slot}`, Float32Array> &
-  Record<`rf64_${Slot}`, Float64Array> &
-  Record<`ri64_${Slot}`, BigInt64Array>
+export type RegisterBank = 'f32' | 'f64' | 'i64';
+export type RegisterColumns<K extends RegisterBank = RegisterBank> = Readonly<
+  ('f32' extends K ? Record<`rf32_${Slot}`, Float32Array> : {}) &
+  ('f64' extends K ? Record<`rf64_${Slot}`, Float64Array> : {}) &
+  ('i64' extends K ? Record<`ri64_${Slot}`, BigInt64Array> : {})
 >;
 export interface RegisterProgram {
   (): void;
   readonly lanes: 1 | 2 | 4;
 }
-export interface RegisterFrame {
+export interface RegisterFrame<K extends RegisterBank = RegisterBank> {
   readonly lanes: number;
-  readonly registers: RegisterColumns;
-  compile(source: string, options?: {uniform?: readonly (keyof RegisterColumns)[]; simd?: boolean}): RegisterProgram;
+  readonly registers: RegisterColumns<K>;
+  compile(source: string, options?: {uniform?: readonly (keyof RegisterColumns<K>)[]; simd?: boolean}): RegisterProgram;
 }
 
 declare const handle: unique symbol;
@@ -71,6 +72,7 @@ export class Batch {
   compileRows<K extends RowKind>(source: string, schema: readonly (K | 'auto-float')[],
     results: readonly K[], options?: {uniform?: readonly number[]; simd?: boolean}): RowProgram<K>;
   registerFrame(options?: {lanes?: number}): RegisterFrame;
+  registerFrame<const K extends RegisterBank>(options: {lanes?: number; banks: readonly K[]}): RegisterFrame<K>;
   /** Internal, runtime-only transport between instances of the same build. */
   exportTemplate(program: CompiledProgram): Uint8Array;
   installTemplate(bytes: Uint8Array): CompiledProgram;

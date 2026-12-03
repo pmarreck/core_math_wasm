@@ -74,10 +74,51 @@ for (const {Batch, module} of [baseline, safe, simd]) {
     assert.throws(() => frame.compile('u32 stacktypes ri64_0 wi64_1'), {code:'arg_type'});
     assert.throws(() => frame.compile('wf64_0'), {code:'underflow'});
     assert.throws(() => frame.compile('rf64_0'), {code:'result_shape'});
-    assert.throws(() => frame.compile('rf64_0 sin wf64_1'), {code:'not_lowerable'});
+    assert.throws(() => frame.compile('1 repeat rf64_0 wf64_1 end'), {code:'not_lowerable'});
     assert.throws(() => frame.compile('rf64_8 wf64_0'), {code:'syntax'});
     assert.throws(() => batch.registerFrame({lanes: 0}), {code:'input_limit'});
+
+    const terrain = batch.registerFrame({lanes: 7, banks: ['f64']});
+    const {rf64_0: coords, rf64_1: temporary, rf64_2: depth, rf64_3: copied, rf64_4: untouched} = terrain.registers;
+    const values = [-3, -0.1, -0, 0, 0.625, 2, NaN];
+    coords.set(values);
+    temporary.fill(7);
+    untouched.fill(42);
+    const guard = terrain.compile(`
+      rf64_1 rf64_0 0.0 f<
+      if rf64_0 fneg exp wf64_1 rf64_1
+      else rf64_0 sin wf64_1 rf64_1 9.0 wf64_4
+      then fadd wf64_2 rf64_1 wf64_3
+    `, {simd});
+    guard();
+    const kernel = batch.callable('$0 fdup sin f. fneg exp f.', ['f64']);
+    try {
+      const expected = values.map(value => {
+        const [sin, exp] = kernel(value);
+        return value < 0 ? exp : sin;
+      });
+      assert.equal(guard.lanes, 1);
+      assert.deepEqual([...copied], expected);
+      assert.deepEqual([...depth], expected.map(value => 7 + value));
+      assert.deepEqual([...untouched], [42, 42, 9, 9, 9, 9, 9]);
+
+      const select = terrain.compile('rf64_0 fneg exp rf64_0 sin rf64_0 0.0 f< fselect wf64_2', {simd});
+      select();
+      assert.equal(select.lanes, simd ? 2 : 1);
+      assert.deepEqual([...depth], expected);
+    } finally {
+      kernel.release();
+    }
+    assert.throws(() => terrain.compile('ri64_0 wi64_1'), {code:'arg_type'});
+    assert.throws(() => terrain.compile('rf64_0 0.0 f< if 3.0 else then wf64_1'), {code:'result_shape'});
   }
+  const betweenPages = batch.registerFrame({lanes: 512, banks: ['f64']});
+  assert.deepEqual(Object.keys(betweenPages.registers),
+    Array.from({length: 8}, (_, i) => 'rf64_' + i));
+  assert.equal(betweenPages.registers.rf64_0.buffer.byteLength, 65536);
+  assert.equal(betweenPages.registers.rf64_0.byteOffset, 0);
+  assert.equal(batch.registerFrame({lanes: 512}).registers.rf64_0.buffer.byteLength, 131072);
+  for (const banks of [[], ['f64','f64'], ['u32']]) assert.throws(() => batch.registerFrame({banks}), {code:'arg_type'});
   for (const [kind,ArrayType,lanes] of [['f64',Float64Array,2],['f32',Float32Array,4]]) {
     const source = `${kind} stacktypes $0 $2 fsub $1 fmul f. $0 f. $1 sqrt f.`;
     const schema = [kind,kind,kind], outputs = [kind,kind,kind];

@@ -4,6 +4,8 @@ pub const bank_size = 8;
 pub const slot_count = 3 * bank_size;
 pub const max_lanes = 4096;
 pub const Mask = u24;
+pub const Banks = u3;
+pub const all_banks: Banks = std.math.maxInt(Banks);
 
 pub const Bank = enum(u2) {
     f32,
@@ -13,7 +15,19 @@ pub const Bank = enum(u2) {
     pub fn width(self: Bank) u8 {
         return if (self == .f32) 4 else 8;
     }
+
+    pub fn bit(self: Bank) Banks {
+        return @as(Banks, 1) << @backingInt(self);
+    }
 };
+
+pub fn pages(stride: usize, banks: Banks) usize {
+    var bytes: usize = 0;
+    for (std.enums.values(Bank)) |bank| {
+        if (banks & bank.bit() != 0) bytes += bank_size * @as(usize, bank.width()) * stride;
+    }
+    return (bytes + 65535) / 65536;
+}
 
 pub const Access = packed struct(u6) {
     slot: u5,
@@ -42,14 +56,13 @@ pub const Access = packed struct(u6) {
         return @as(Mask, 1) << self.slot;
     }
 
-    // The f32 bank occupies the first 32 bytes per lane, then 64 each for
-    // f64 and i64. The lanes of any one slot are contiguous.
-    pub fn offset(self: Access, stride: usize) usize {
-        const bank_base: usize = switch (self.bank()) {
-            .f32 => 0,
-            .f64 => 32,
-            .i64 => 96,
-        };
+    // Selected banks pack in f32, f64, i64 order. The lanes of a slot are contiguous.
+    pub fn offset(self: Access, stride: usize, banks: Banks) usize {
+        var bank_base: usize = 0;
+        for (std.enums.values(Bank)) |kind| {
+            if (kind == self.bank()) break;
+            if (banks & kind.bit() != 0) bank_base += bank_size * @as(usize, kind.width());
+        }
         return (bank_base + @as(usize, self.slot % bank_size) * self.bank().width()) * stride;
     }
 };

@@ -29,6 +29,10 @@ export function verify(module: WebAssembly.Module, BatchImpl: typeof Batch, Erro
   step();
   equal(total[0], 6, 'typed resident float');
   if (bits[0] !== ~42n) throw new Error('typed resident bigint');
+  const only64 = batch.registerFrame({banks: ['f64']});
+  const repeat = only64.compile('rf64_0 exp wf64_1', {uniform:['rf64_0']});
+  repeat();
+  equal(only64.registers.rf64_1[0], 1, 'typed f64-only resident kernel');
 
   const paths = createPaths(module, BatchImpl);
   try {

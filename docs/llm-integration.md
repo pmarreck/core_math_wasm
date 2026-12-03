@@ -39,6 +39,12 @@ direct scalar calls on the target engine. For more general programs, keep
 using the batch ABI and rebind a compiled program for each job.
 [Direct compilation and supported words](batch-runtime.md#compile-small-programs-to-a-direct-wasm-function)
 
+When moving values between stacks, `S>F` or `s>f` converts a signed integer
+to the active float precision. `F>S` or `f>s` truncates toward zero. Use
+`to_int`, `>i`, or `>u` to apply `integer_rounding`. Check for `conversion`
+when the input can be nonfinite or outside the destination range after rounding.
+[Stack conversions](batch-runtime.md#converting-between-stacks)
+
 ## Build and run a known case
 
 Pin a repository commit or a consumer flake lock before using this in an
@@ -191,7 +197,7 @@ const worldY = (ty + x * sin) + y * cos;
    two output views before the next transform overwrites them.
 
 ```js
-const frame = batch.registerFrame({lanes: pointsX.length});
+const frame = batch.registerFrame({lanes: pointsX.length, banks: ['f64']});
 const r = frame.registers;
 r.rf64_0.set(pointsX);
 r.rf64_1.set(pointsY);
@@ -211,10 +217,12 @@ const {rf64_6: transformedX, rf64_7: transformedY} = r;
 Register-frame programs use `r` words to push values and `w` words to
 pop them into memory. Finish with both stacks empty. The result views
 stay attached to the frame, so another program compiled on that frame can
-read them directly. Use the currently supported straight-line words,
-`f32 stacktypes` for the f32 bank, and `simd: false` for a one-lane
-comparison. A baseline Wasm module supports the same frame API on hosts
-without SIMD. [Register words and limits](batch-runtime.md#run-worth-in-a-register-frame)
+read them directly. Choose `banks` to allocate just the columns you need.
+Use `f32 stacktypes` for the f32 bank and `simd: false` for a one-lane
+comparison. Trig and exponential words call linked CORE-MATH kernels.
+Use `if … else … then` to skip work or stores per lane. Both arms must
+leave the same stack depths, and frames with branches run in scalar lanes.
+[Register words and limits](batch-runtime.md#run-worth-in-a-register-frame)
 
 At 512 points, the warmed one-CPU example took **0.229 µs** per pose with a
 SIMD register frame, **0.786 µs** in native JavaScript, and **0.862 µs**
@@ -269,9 +277,11 @@ and binary stdout/stderr each have explicit counts and regions.
 [Raw batch ABI and status numbers](batch-runtime.md#raw-wasm-abi)
 
 For a resident frame, compile with an empty positional schema and call
-`batch_lower_registers`. Instantiate the generated module with the
-fixed `frame.memory` import. Write and read the register columns through
-your host's memory API and invoke its parameterless `run` export.
+`batch_lower_registers`, or `batch_lower_registers_banked` to select banks.
+Instantiate the generated module with the fixed `frame.memory` import and
+provide the scalar kernel exports under `math` if the program imports them.
+Write and read the register columns through your host's memory API and
+invoke its parameterless `run` export.
 [Register frame memory layout](batch-runtime.md#raw-wasm-abi)
 
 ## Verify the application result

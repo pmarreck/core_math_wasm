@@ -57,7 +57,7 @@ Here `angle` is in radians, and `tx` and `ty` are the translation.
 `wf64_6` and `wf64_7` write the two result columns.
 
 ```js
-const frame = batch.registerFrame({lanes: x.length});
+const frame = batch.registerFrame({lanes: x.length, banks: ['f64']});
 const r = frame.registers;
 r.rf64_0.set(x);
 r.rf64_1.set(y);
@@ -98,6 +98,14 @@ node examples/register-frame-pose.mjs "$product" --benchmark
 Use `batch-3d` for runtimes without SIMD. The same frame program can run
 one point at a time while keeping its direct access to memory.
 [Runnable example](examples/register-frame-pose.mjs) · [Register API](docs/batch-runtime.md#run-worth-in-a-register-frame) · [Benchmark conditions and the Quiet Depths pilot](docs/boundary-benchmark.md#resident-register-frame-transforms)
+
+Register frames also support a lazy `if … else … then` per lane and use
+the same CORE-MATH kernels as direct scalar calls. A chart-depth example
+combines ordered trig, exponential attenuation, and a conditional shelf
+blend. For 512 samples on one Linux CPU, the warmed frame took **169 µs**
+against **206 µs** for individual CORE-MATH calls with bit-identical
+results. Native JavaScript took **80 µs** and produced some different
+low bits. [Runnable terrain benchmark](docs/boundary-benchmark.md#guarded-binary64-terrain-strips)
 
 ## Scaling across Node workers
 
@@ -282,7 +290,10 @@ constants already rounded to that precision.
 ```
 
 For short Worth programs, `Batch.compileDirect` can compile the complete
-expression to a Wasm function with a fixed result signature.
+expression to a Wasm function with a fixed result signature. Use `S>F`
+or `s>f` to move a signed integer to the float stack. `F>S` and `f>s`
+truncate toward zero. `to_int`, `>i`, and `>u` honor `integer_rounding`.
+[Stack conversions](docs/batch-runtime.md#converting-between-stacks)
 [JavaScript direct-call examples](docs/batch-runtime.md#compile-small-programs-to-a-direct-wasm-function)
 
 `Batch.compileRows` applies a Worth expression to many independent points

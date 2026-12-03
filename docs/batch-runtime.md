@@ -116,7 +116,8 @@ swapping and dropping, and result emission. Its kernels are `sqrt`,
 `sin cos sincos tan asin acos atan atan2 atan2pi`, `cbrt hypot pow`, and
 `exp expm1 tanh log log2 log10`. The qualified names select the same kernels.
 It also supports the [float controls](#float-comparisons-remainder-and-rounding)
-below.
+below and [checked conversions](#converting-between-stacks) between
+`i64` or `u32` and `f64` or `f32`.
 Use the baseline or SIMD build. Programs that need loops, checked integer
 arithmetic, wide floats, C rounding, I/O, or other words can use
 `Batch.callable`. Unsupported direct programs report `not_lowerable`.
@@ -241,21 +242,30 @@ For example, `rf64_2 2.0 fmul wf64_2` updates the sum in place. A later
 read in the same program sees the updated value. Programs compiled on the
 same frame see one another's stores.
 
-The pilot accepts straight-line register access, numeric literals,
-`fadd fsub fmul fdiv sqrt`, integer `band bor bxor bnot`, and stack
-duplication, swapping, and dropping. Start a program with `f32 stacktypes`
-to use the f32 bank. Each program has one float precision and can also
-use the signed `i64` stack. Stores are the program's output and both
+Frame programs accept register access, numeric literals,
+`fadd fsub fmul fdiv sqrt fneg fabs fmin fmax floor ceil ftrunc fnearest`,
+float comparisons and classification, `fselect` and `select`, integer
+`band bor bxor bnot`, and stack duplication, swapping, and dropping.
+Use `sin cos tan asin acos atan exp expm1` for the linked CORE-MATH
+kernels at the active precision.
+`if … else … then` executes only the chosen arm for each lane. Both arms
+must leave the same number of integer and float values. Start a program
+with `f32 stacktypes` to use the f32 bank. Each program has one float
+precision and can also use the signed `i64` stack. Stores are the program's output and both
 stacks must end empty. Compile-time checks reject unsupported instructions,
 type mismatches, and stack underflow. Register words run in frame programs.
 
 `frame.compile(source, {uniform: ['rf64_1']})` reads that register's
 lane zero for every lane and rejects writes to it within the program.
 The compiler uses standard Wasm SIMD when available and handles remaining
-lanes with scalar code. A program mixing f32 and i64 uses scalar lanes.
+lanes with scalar code. For a kernel call inside a SIMD group, each lane
+calls the scalar CORE-MATH kernel in order. Programs with branches and
+programs mixing f32 and i64 use scalar lanes.
 `add.lanes` reports the execution group width. Pass `simd: false` to
 choose scalar execution. A frame holds 1–4096 lanes and runs synchronously
-on little-endian JavaScript hosts.
+on little-endian JavaScript hosts. All banks are allocated by default.
+Use `batch.registerFrame({lanes: 512, banks: ['f64']})` to allocate only
+the f64 columns. Programs and uniform declarations must use allocated banks.
 
 Read and write the views directly to keep data resident. Each invocation is
 a parameterless Wasm call that processes the full frame without staging
@@ -652,10 +662,36 @@ returns `2.5`. There is no implicit conversion between stacks. If the two
 operands are on the float stack, `div` reports `underflow` when the integer
 stack has fewer than two cells.
 
-`to_float` converts to the selected float type and can round. `to_int`
-truncates toward zero by default and rejects nonfinite values or results
-outside the selected integer range. A word ending in `32` calls the binary32
-kernel and moves its result to the selected float stack.
+A word ending in `32` calls the binary32 kernel and moves its result to
+the selected float stack.
+
+### Converting between stacks
+
+| Words | Conversion | Rounding rule |
+| --- | --- | --- |
+| `to_float`, `to_f`, `>f` | Pop the selected integer stack and push the selected float stack. | Round to the float stack's precision. |
+| `S>F`, `s>f` | Pop a signed integer and push a float. | Same rule as `to_float` when the integer exceeds the float precision. |
+| `to_int` | Pop a float and push onto the selected integer stack. | Honor `integer_rounding`. The default is toward zero. |
+| `to_i`, `>i` | Pop a float and push a signed integer. | Honor `integer_rounding`. |
+| `to_unsigned`, `to_u`, `>u` | Pop a float and push an unsigned integer. | Honor `integer_rounding`. |
+| `F>S`, `f>s` | Pop a float and push a signed integer. | Always truncate toward zero. |
+
+Explicit signed and unsigned words require the matching integer stack and
+report `arg_type` otherwise. Float-to-integer words report `conversion`
+for nonfinite inputs or rounded values outside the destination range.
+Both Forth spellings are part of the floating-point extensions.
+[Forth S>F](https://forth-standard.org/standard/float/StoF) · [Forth F>S](https://forth-standard.org/standard/float/FtoS)
+
+```js
+const convert = batch.compileDirect(
+  'floor integer_rounding $0 F>S . $0 >i .', ['f64'], ['i64', 'i64'],
+);
+console.log(convert(-2.75)); // [-2n, -3n]
+const fraction = batch.compileDirect(
+  'u32 stacktypes $0 >f 4294967296.0 fdiv f.', ['u32'], ['f64'],
+);
+console.log(fraction(4294967295n)); // 0.9999999997671694
+```
 
 ### Booleans, bitwise words, and integer powers
 
@@ -1159,13 +1195,19 @@ Worth program with an empty positional input schema. It writes a module
 to region 0 and returns its byte length, or zero with a status. Mask bits
 0–7, 8–15, and 16–23 mark uniform f32, f64, and i64 register columns.
 The module imports `frame.memory` and exports parameterless `run()`
-and an immutable i32 `lanes` group-width global.
+and an immutable i32 `lanes` group-width global. If the program uses
+CORE-MATH kernels, the generated module imports their scalar exports
+from the provider in the `math` namespace.
 
 For layout, round `laneCount` up to a multiple of four to get the column
 stride in elements. Lay out eight columns per bank in order f32, f64,
 i64, using little-endian cells. Allocate fixed memory with initial and
 maximum pages both equal to `ceil(160 × stride / 65536)`. Keep the same
 memory to run multiple generated programs against the same registers.
+`batch_lower_registers_banked` takes an additional bank mask with bits
+0–2 for f32, f64, and i64. Pack only the selected banks in that same order.
+The byte count per stride element is 32 for f32 plus 64 for each selected
+f64 or i64 bank. Uniform mask bits retain their original bank positions.
 
 Status numbers in order from zero are `ok`, `input_limit`, `syntax`,
 `nesting`, `instruction_limit`, `storage_full`, `invalid_handle`, `arity`,
