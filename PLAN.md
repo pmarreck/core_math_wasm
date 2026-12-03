@@ -19,6 +19,7 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## Game workload performance
 
+- [ ] Follow up with an ordered binary64 fold over resident register columns and benchmark it against the exact five-wave host fold (context: docs/plan_context/ordered-register-fold.md).
 - [x] Lower paired sincos in Worth register frames and prove exact five-wave heave, pitch, and roll on Linux, M4 Max, and Quiet Depths hull poses (context: docs/boundary-benchmark.md#five-wave-hull-response-with-paired-sine-and-cosine; done 2026-12-03 17:31 EST; commit 5a894f8).
 - [x] Record Quiet Depths' bit-identical complete sonar and one-lane terrain results and give missing ELSE errors the closing token and byte offset (context: docs/boundary-benchmark.md#complete-sonar-lines-with-resident-chart-programs; done 2026-12-03 15:02 EST; commit 9370a30).
 - [x] Profile and prototype guarded SIMD: exact sonar lines ran in 0.454 ms versus 0.449 ms with scalar guards on one CPU, so the compiler keeps scalar guards (context: docs/boundary-benchmark.md#guarded-simd-experiment-on-complete-sonar-lines; done 2026-12-03 17:46 EST; commit a44450d).
