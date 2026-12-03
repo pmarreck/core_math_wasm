@@ -250,8 +250,8 @@ float comparisons and classification, `fselect` and `select`, integer
 duplication, swapping, and dropping.
 Use `sin cos tan asin acos atan exp expm1` for the linked CORE-MATH
 kernels at the active precision.
-`if … else … then` executes only the chosen arm for each lane. Both arms
-must leave the same number of integer and float values. For a conditional
+`if … else … then` executes only the chosen arm for each lane. Arms that
+continue must agree on the number of integer and float values. For a conditional
 store with an empty alternative, write `if … else then`. A missing `else`
 before `then` reports the closing token and its zero-based UTF-8 byte offset.
 Start a program with `f32 stacktypes` to use the f32 bank. Each program has one float
@@ -967,6 +967,49 @@ the entire emitted array and matrix output.
 typed float-bit objects. The CLI prints one value per line. With `--json`, it returns typed
 entries in `values` and the last matrix in `output`.
 
+### Inspect a program with `dump`
+
+`dump` ends execution at the point it is reached and succeeds with either
+stack occupied. Both stacks appear in bottom-to-top order. Values already
+emitted with `.` or `f.` and binary output written to either stream are
+still available. If the program skips `dump`, it follows the normal rules
+for empty stacks and result emission.
+
+```sh
+core-math-wasm '7 2.5 "before the check\n" echo >&2 "diagnostic" echo dump'
+core-math-wasm --json '7 2.5 "before the check\n" echo dump'
+core-math-wasm --register-frame '7 wi64_0 2.5 wf64_0 rf64_0 dump'
+```
+
+The CLI prints a table with colored headings on a terminal. Byte streams
+appear as hexadecimal rows. `--json` gives typed stacks and Base64 streams
+inside the `dump` field. The CLI snapshot contains the stream contents in
+the table or JSON, so binary bytes remain inspectable in a text terminal.
+Set `NO_COLOR` to disable the ANSI styling.
+`--register-frame` runs one lane and lists its register names and values in
+the table. Initialize its registers in the program.
+
+In JavaScript, `batch.run()` and `batch.callable()` keep the emitted values
+as an array. Read `results.dump` for the optional snapshot. Worker jobs
+expose it as `result.dump` on each job result. Stacks, byte streams, and
+register columns in a snapshot keep their values across subsequent runs.
+Use the interpreter for stack programs with `dump`.
+
+For a register frame, a program containing `dump` runs in scalar lanes in
+ascending order. The first lane that reaches it ends that frame invocation.
+`run()` returns that lane number, its stack values, and copies of all
+allocated register columns, including writes that already happened.
+Untaken guards allow the other lanes to continue. A run that skips every
+`dump` returns `undefined`.
+
+```js
+const frame = batch.registerFrame({lanes: 3, banks: ['f64']});
+frame.registers.rf64_0.set([5, -2, 4]);
+const check = frame.compile('rf64_0 0.0 f< if rf64_0 dump else rf64_0 wf64_1 then');
+const report = check();
+console.log(report.lane, report.floats, report.registers.rf64_1); // 1 [-2] [5, 0, 0]
+```
+
 ### Division in the CLI and ABI
 
 ```sh
@@ -1160,6 +1203,7 @@ and 8 is b128.
 On `syntax`, the first record kind is 1 for an unrecognized token or 2 for
 an invalid or missing `textmode` directive. Kind 2 uses the second record
 for the encoding name and a first length of zero for a missing directive.
+Kind 3 identifies a closing `then` or its alias with a missing `else`.
 Regions 10 and 11 hold the stdout and stderr bytes. Read `batch_byte_counts()`
 as a packed u32 with stdout length in bits 0–15 and stderr length in bits
 16–31. Region 12 holds one little-endian u32 for every emitted stdout byte.
@@ -1188,6 +1232,14 @@ Read `batch_output_count()`
 for the number of valid matrix elements in region 5. Results, matrix,
 and byte lengths are zero on failure.
 `batch_release(handle)` invalidates that handle and its binding, if active.
+
+Region 14 holds the optional `dump` snapshot after a successful run. Its
+first six little-endian u32s are integer kind, float kind, integer count,
+float count, integer offset, and float offset. The first kind is zero
+when no snapshot is present. Offsets are relative to the region. Integer
+cells are u64 bit patterns. Float cells hold two u64s, low word first,
+with the precision's bits at the low end. The byte streams and emitted
+results remain in their regular regions.
 
 To build a typed direct call, put the concrete result tags in region 1 and
 call `batch_lower(handle, resultCount)`. It writes a core Wasm module to
@@ -1234,6 +1286,11 @@ The module imports `frame.memory` and exports parameterless `run()`
 and an immutable i32 `lanes` group-width global. If the program uses
 CORE-MATH kernels, the generated module imports their scalar exports
 from the provider in the `math` namespace.
+Register programs with `dump` also import `debug.enter(i32)`,
+`debug.integer(i64)`, and `debug.float(f64)`. On a dump, `run` calls
+`enter` with the lane, passes the stack values in bottom-to-top order,
+then returns. Float32 cells are exactly promoted to f64 for the callback.
+The host can snapshot the shared register columns after that return.
 
 For layout, round `laneCount` up to a multiple of four to get the column
 stride in elements. Lay out eight columns per bank in order f32, f64,

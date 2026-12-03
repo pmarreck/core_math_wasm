@@ -21,6 +21,7 @@ Define inline words with : name ... ; and add comments in parentheses.
 Built-in words accept lowercase, uppercase, and an initial capital. Your definitions use exact case.
 Use if ... else ... then (or ?? ... :: ... ;;) to branch on an integer flag.
 Use . to emit an integer and f. to emit a float. Finish with both stacks empty.
+Use dump to stop immediately and inspect stacks, emitted values, and byte streams.
 Use "text\\n" echo to write bytes. Use fd2 (>&2) for stderr and fd1 (>&1) for stdout.
 Text output defaults to UTF-8. Use utf16 textmode for UTF-16LE.
 Use printf in UTF-8 mode or wprintf in UTF-16 mode to format stack values.
@@ -29,7 +30,8 @@ Use - as PROGRAM to read UTF-8 or BOM-marked UTF-16LE source from stdin.
   -h, --help                Show this help
       --about               Show version, description, platform, and build
   -V, --version             Show the release version
-      --json                Write values, matrix output, and any stdout bytes (Base64) as JSON
+      --json                Write values, matrix output, and any byte output or dump as JSON
+      --register-frame      Run a one-lane Worth register program and show its dump
       --show-program        Print the program with CLI placeholders resolved and argument types to stderr
       --source-encoding ENC Set stdin source encoding (auto, utf8, or utf16le)
       --scalar SYMBOL       Call a named export directly, for example cr_sincosf
@@ -45,7 +47,7 @@ Example: core-math-wasm '0 {0} repeat {1} add end .' 7 9
 
 class UsageError extends Error {}
 
-const switches = new Set(['--help', '--about', '--version', '--json', '--show-program', '--c-rounding']);
+const switches = new Set(['--help', '--about', '--version', '--json', '--show-program', '--c-rounding', '--register-frame']);
 const namedValues = new Map([
   ['--scalar', 'a CORE-MATH export name'],
   ['--source-encoding', 'auto, utf8, or utf16le'],
@@ -212,7 +214,47 @@ function writeResults(options, results, kindOf, output = [], stdout, textMode) {
   }
 }
 
+function writeDump(options, dump, results = [], kindOf, output = []) {
+  const {integerKind, floatKind, integers, floats, stdout, stderr, registers, lane} = dump;
+  if (options.has('--json')) {
+    const toBase64 = bytes => bytes && Buffer.from(bytes).toString('base64');
+    const columns = Object.fromEntries(Object.entries(registers).map(([name, cells]) => [name, Array.from(cells, jsonCell)]));
+    console.log(JSON.stringify({
+      values: results.map(value => ({kind:kindOf(value), value:jsonCell(value)})),
+      output: Array.from(output, jsonCell),
+      dump: {integerKind, floatKind, integers:integers.map(jsonCell), floats:floats.map(jsonCell), registers:columns, lane,
+        stdoutBase64:toBase64(stdout), stderrBase64:toBase64(stderr)},
+    }));
+    return;
+  }
+  const rows = [['Section', 'Index', 'Value']];
+  const cells = (label, values) => {
+    if (values.length === 0) rows.push([label, '–', '(empty)']);
+    for (const [index, value] of values.entries()) rows.push([index ? '' : label, String(index), scalarText(value)]);
+  };
+  const bytes = (label, data) => {
+    if (!data?.length) rows.push([label, '–', '(empty)']);
+    for (let offset = 0; offset < (data?.length ?? 0); offset += 16) {
+      const hex = Buffer.from(data.subarray(offset, offset + 16)).toString('hex').match(/../g).join(' ');
+      rows.push([offset ? '' : label, String(offset), hex]);
+    }
+  };
+  if (results.length) cells('Result', results);
+  cells(`Integer (${integerKind})`, integers);
+  cells(`Float (${floatKind})`, floats);
+  bytes('Stdout (hex)', stdout);
+  bytes('Stderr (hex)', stderr);
+  for (const [name, values] of Object.entries(registers)) cells(name, values);
+  const widths = rows[0].map((_, index) => rows.reduce((width, row) => Math.max(width, row[index].length), 0));
+  const border = (left, joint, right) => left + widths.map(width => '─'.repeat(width + 2)).join(joint) + right;
+  const line = row => '│ ' + row.map((cell, index) => cell.padEnd(widths[index])).join(' │ ') + ' │';
+  const color = text => process.stdout.isTTY && !process.env.NO_COLOR ? `\x1b[1;36m${text}\x1b[0m` : text;
+  console.log([color(lane === undefined ? 'Worth dump' : `Worth dump, lane ${lane}`), border('┌','┬','┐'),
+    color(line(rows[0])), border('├','┼','┤'), ...rows.slice(1).map(line), border('└','┴','┘')].join('\n'));
+}
+
 function writeProgramResults(options, batch, results, kindOf, mode) {
+  if (results.dump) return writeDump(options, results.dump, results, kindOf, batch.output());
   const bytes = batch.byteOutput();
   if (bytes?.stderr) process.stderr.write(bytes.stderr);
   if (options.has('--json')) {
@@ -229,7 +271,7 @@ function writeProgramResults(options, batch, results, kindOf, mode) {
 }
 
 async function runScalar(product, options, args) {
-  for (const option of ['--data', '--seed', '--stream', '--secure-seed', '--show-program', '--source-encoding']) {
+  for (const option of ['--data', '--seed', '--stream', '--secure-seed', '--show-program', '--source-encoding', '--register-frame']) {
     if (options.has(option)) throw new UsageError(`${option} requires a program`);
   }
   const symbol = options.get('--scalar');
@@ -291,6 +333,11 @@ const guestHints = {
   format_limit:'format width and precision can be at most 256',
 };
 
+function showProgram(source, types) {
+  console.error(`core-math-wasm: program ${JSON.stringify(source)}`);
+  console.error(`core-math-wasm: argument types [${types.join(', ')}]`);
+}
+
 async function main(regular, directed, version, argv) {
   const {options, positionals} = parseOptions(argv);
   const product = options.has('--c-rounding') ? directed : regular;
@@ -312,6 +359,10 @@ async function main(regular, directed, version, argv) {
   if (options.has('--scalar')) return runScalar(product, options, positionals);
   const [programText, ...args] = positionals;
   if (programText === undefined) throw new UsageError('expected PROGRAM (see --help)');
+  const frame = options.has('--register-frame');
+  if (frame && (args.length || ['--data', '--seed', '--stream', '--secure-seed'].some(option => options.has(option)))) {
+    throw new UsageError('--register-frame accepts a program with no positional arguments, data, or seed options');
+  }
   const dataFile = options.get('--data');
   const secureFile = options.get('--secure-seed');
   if ([programText, dataFile, secureFile].filter(value => value === '-').length > 1) {
@@ -334,14 +385,17 @@ async function main(regular, directed, version, argv) {
   const {Batch} = await import(pathToFileURL(join(product, 'share/core-math/batch.mjs')));
   const module = new WebAssembly.Module(readFileSync(join(product, 'lib/core-math.wasm')));
   const batch = new Batch(module);
+  if (frame) {
+    if (options.has('--show-program')) showProgram(sourceText, []);
+    const dump = batch.registerFrame().compile(sourceText)();
+    if (dump) return writeDump(options, dump);
+    return writeResults(options, []);
+  }
   const program = batch.compile(sourceText, args.map(arg => integer.test(arg) ? 'auto-int' : 'auto-float'));
   const types = batch.programTypes(program);
   const values = args.map((arg, index) => cell(arg, index, types));
   const kindOf = value => typeof value === 'bigint' ? types.int : types.float;
-  if (options.has('--show-program')) {
-    console.error(`core-math-wasm: program ${JSON.stringify(sourceText)}`);
-    console.error(`core-math-wasm: argument types [${values.map(kindOf).join(', ')}]`);
-  }
+  if (options.has('--show-program')) showProgram(sourceText, values.map(kindOf));
   batch.bind(program, values);
   const results = batch.run({dataLength:batch.setData(data), seed, stream, secureSeed});
   writeProgramResults(options, batch, results, kindOf, batch.programTextMode(program));

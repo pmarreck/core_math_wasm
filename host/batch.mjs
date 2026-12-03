@@ -1,3 +1,5 @@
+import {encodedTypes, floatTypes, instantiateRegisters, readCell, readDump} from './batch-results.mjs';
+
 const names = [
   'ok', 'input_limit', 'syntax', 'nesting', 'instruction_limit', 'storage_full',
   'invalid_handle', 'arity', 'arg_type', 'not_bound', 'underflow', 'overflow',
@@ -21,9 +23,7 @@ const decoder = new TextDecoder();
 const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 const cellTags = Object.freeze({i64:1, f64:2, u32:3, f32:4, b16:5, bf16:6, b80:7, b128:8, 'auto-int':254, 'auto-float':255});
 const floatBitWidths = Object.freeze({b16:16, bf16:16, b80:80, b128:128});
-const encodedTypes = ['b16', 'bf16', 'b80', 'b128'];
 const kinds = [undefined, 'i64', 'f64', 'u32', 'f32', ...encodedTypes];
-const floatTypes = ['f64', 'f32', ...encodedTypes];
 const maxTemplateBytes = 8 + 64 + 4096 * 17 + 4;
 
 // (module (func (result i32) i32.const 0 i8x16.splat i8x16.extract_lane_u 0))
@@ -205,7 +205,7 @@ export class Batch {
     this.#wasm = new WebAssembly.Instance(module, {}).exports;
     this.#view = new DataView(this.#wasm.memory.buffer);
     this.#bytes = new Uint8Array(this.#view.buffer);
-    this.#offsets = Array.from({length: 13}, (_, i) => this.#wasm.batch_buffer(i));
+    this.#offsets = Array.from({length: 15}, (_, i) => this.#wasm.batch_buffer(i));
     if (littleEndian) {
       this.#data = new Float64Array(this.#view.buffer, this.#offsets[3], 8192);
       this.#matrix = new Float64Array(this.#view.buffer, this.#offsets[5], 4096);
@@ -398,14 +398,13 @@ export class Batch {
       const program = this.compile(source);
       try {
         const vector = simd && WebAssembly.validate(simdProbe);
-        const {handle} = this.#entry(program);
+        const {handle, types} = this.#entry(program);
         const size = banked ? this.#wasm.batch_lower_registers_banked(handle, lanes, mask, Number(vector), bankMask) :
           this.#wasm.batch_lower_registers(handle, lanes, mask, Number(vector));
         if (!size) check(this.#wasm.batch_status());
         const offset = this.#offsets[0];
         const module = new WebAssembly.Module(this.#bytes.subarray(offset, offset + size));
-        const {run, lanes: group} = new WebAssembly.Instance(module, {frame:{memory}, math:this.#wasm}).exports;
-        return Object.defineProperty(run, 'lanes', {value:group.value});
+        return instantiateRegisters(module, memory, this.#wasm, registers, types);
       } finally {
         this.release(program);
       }
@@ -487,16 +486,10 @@ export class Batch {
     const values = new Array(count);
     for (let i = 0; i < count; ++i) {
       const at = this.#offsets[6] + 16 * i;
-      const kind = this.#bytes[at + 8];
-      if (kind === 2) values[i] = this.#view.getFloat64(at, true);
-      else if (kind === 1 || kind === 3) values[i] = this.#view.getBigInt64(at, true);
-      else if (kind === 4) values[i] = this.#view.getFloat32(at, true);
-      else {
-        const low = this.#view.getBigUint64(at, true);
-        const high = kind >= 7 ? this.#view.getBigUint64(this.#offsets[8] + 8 * i, true) : 0n;
-        values[i] = {kind:encodedTypes[kind - 5], bits:low | (high << 64n)};
-      }
+      values[i] = readCell(this.#view, this.#bytes[at + 8], at, this.#offsets[8] + 8 * i);
     }
+    const dump = this.#offsets[14];
+    if (dump && this.#bytes[dump]) Object.defineProperty(values, 'dump', {value:readDump(this.#view, dump, this.byteOutput())});
     return values;
   }
 

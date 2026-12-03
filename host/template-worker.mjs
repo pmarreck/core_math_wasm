@@ -14,8 +14,11 @@ parentPort.on('message', ({jobs, start}) => {
       client.bind(program, args);
       const emitted = client.run({dataLength, seed, stream, secureSeed});
       const output = client.output();
-      const bytes = client.byteOutput();
-      values.push({values:emitted, output, ...bytes});
+      const dump = emitted.dump;
+      const bytes = dump ? {stdout:dump.stdout, stderr:dump.stderr} : client.byteOutput();
+      const result = {values:emitted, output, ...bytes};
+      if (dump) result.dump = dump;
+      values.push(result);
       transfers.push(output.buffer);
       if (bytes?.stdout) transfers.push(bytes.stdout.buffer);
       if (bytes?.stderr) transfers.push(bytes.stderr.buffer);

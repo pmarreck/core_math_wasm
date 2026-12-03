@@ -16,6 +16,7 @@ pub const Word = enum(u8) {
     loop,
     @"+loop",
     i,
+    dump,
 };
 
 pub const Operation = struct {
@@ -97,6 +98,7 @@ pub const Linker = struct {
                 }
                 return error.Syntax;
             },
+            .dump => {},
         }
         return result;
     }

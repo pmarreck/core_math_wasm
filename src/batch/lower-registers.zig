@@ -2,6 +2,7 @@ const std = @import("std");
 const p = @import("program.zig");
 const regs = @import("registers.zig");
 const ops = @import("row-ops.zig");
+const module = @import("register-module.zig");
 const Kernel = @import("lower-kernels.zig").Kernel;
 const Writer = @import("wasm-writer.zig").Writer;
 const wasm = std.wasm;
@@ -44,13 +45,16 @@ const Stack = struct {
         return joined;
     }
 
-    fn useJoin(self: *Stack, w: *Writer, joined: Stack) Error!void {
-        if (self.len != joined.len) return error.ResultShape;
-        for (self.cells[0..self.len], joined.cells[0..joined.len]) |source, target| {
-            w.reference(.local_get, source);
-            w.reference(.local_set, target);
+    fn useJoin(self: *Stack, w: *Writer, joined: Stack, stopped: bool) Error!void {
+        if (!stopped) {
+            if (self.len != joined.len) return error.ResultShape;
+            for (self.cells[0..self.len], joined.cells[0..joined.len]) |source, target| {
+                w.reference(.local_get, source);
+                w.reference(.local_set, target);
+            }
         }
         self.cells = joined.cells;
+        self.len = joined.len;
     }
 };
 
@@ -64,6 +68,7 @@ const Layout = struct {
     has_float: bool = false,
     has_int: bool = false,
     imports: []const Kernel = &.{},
+    debug: bool = false,
 };
 
 const Expression = struct {
@@ -267,7 +272,8 @@ const Expression = struct {
         }
     }
 
-    fn sequence(self: *Expression, instructions: []const p.Instruction, start: usize, end: usize) Error!void {
+    // True means every path through the sequence returns from the frame.
+    fn sequence(self: *Expression, instructions: []const p.Instruction, start: usize, end: usize) Error!bool {
         var cursor = start;
         while (cursor < end) : (cursor += 1) {
             const ins = instructions[cursor];
@@ -276,15 +282,22 @@ const Expression = struct {
                 try self.instruction(ins);
                 continue;
             }
+            if (ins.control.word == .dump) {
+                try self.checkScratch();
+                module.dump(self.w, row, self.layout.imports.len, self.layout.width,
+                    self.ints.cells[0..self.ints.len], self.floats.cells[0..self.floats.len]);
+                return true;
+            }
             if (ins.control.word != .@"if") return error.NotLowerable;
             const otherwise = ins.control.target - 1;
             const finished = instructions[otherwise].control.target - 1;
-            try self.branch(instructions, cursor + 1, otherwise, finished);
+            if (try self.branch(instructions, cursor + 1, otherwise, finished)) return true;
             cursor = finished;
         }
+        return false;
     }
 
-    fn branch(self: *Expression, instructions: []const p.Instruction, start: usize, otherwise: usize, finished: usize) Error!void {
+    fn branch(self: *Expression, instructions: []const p.Instruction, start: usize, otherwise: usize, finished: usize) Error!bool {
         const w = self.w;
         w.reference(.local_get, try self.ints.pop());
         ops.truth(w, false);
@@ -292,28 +305,31 @@ const Expression = struct {
         const prior_float = self.floats;
         const prior_int = self.ints;
         const prior_cache = self.cached;
-        try self.sequence(instructions, start, otherwise);
-        try self.checkJoinSpace();
-        const floats = self.floats.join(w);
-        const ints = self.ints.join(w);
+        const yes_stops = try self.sequence(instructions, start, otherwise);
+        try self.checkScratch();
+        const floats = if (yes_stops) self.floats else self.floats.join(w);
+        const ints = if (yes_stops) self.ints else self.ints.join(w);
         w.op(.@"else");
         // The else branch starts with the original stacks but allocates
         // new locals. The join locals have one assignment in each arm.
         self.floats = .{ .cells = prior_float.cells, .len = prior_float.len, .next = self.floats.next };
         self.ints = .{ .cells = prior_int.cells, .len = prior_int.len, .next = self.ints.next };
         self.cached = prior_cache;
-        try self.sequence(instructions, otherwise + 1, finished);
-        try self.checkJoinSpace();
-        try self.floats.useJoin(w, floats);
-        try self.ints.useJoin(w, ints);
+        const no_stops = try self.sequence(instructions, otherwise + 1, finished);
+        try self.checkScratch();
+        if (!yes_stops) {
+            try self.floats.useJoin(w, floats, no_stops);
+            try self.ints.useJoin(w, ints, no_stops);
+        }
         w.op(.end);
         for (&self.cached, 0..) |*cached, slot| {
             if (self.layout.used_uniform & (@as(regs.Mask, 1) << @as(u5, @intCast(slot))) == 0)
                 cached.* = null;
         }
+        return yes_stops and no_stops;
     }
 
-    fn checkJoinSpace(self: *const Expression) Error!void {
+    fn checkScratch(self: *const Expression) Error!void {
         if (self.w.buffer.len - self.w.len < 128 + 8 * (self.floats.len + self.ints.len))
             return error.NotLowerable;
     }
@@ -347,9 +363,9 @@ fn range(
     }
     const repeated = count > group;
     if (repeated) w.emptyBlock(.loop);
-    try expr.sequence(instructions, 0, instructions.len);
-    if (expr.floats.len != 0 or expr.ints.len != 0) return error.ResultShape;
-    if (repeated) {
+    const stops = try expr.sequence(instructions, 0, instructions.len);
+    if (!stops and (expr.floats.len != 0 or expr.ints.len != 0)) return error.ResultShape;
+    if (repeated and !stops) {
         w.reference(.local_get, row);
         w.i32Constant(@intCast(group * layout.width));
         w.op(.i32_add);
@@ -357,8 +373,8 @@ fn range(
         w.i32Constant(@intCast((start + count) * layout.width));
         w.op(.i32_lt_u);
         w.reference(.br_if, 0);
-        w.op(.end);
     }
+    if (repeated) w.op(.end);
 }
 
 pub fn encode(program: *const p.Program, lanes: usize, uniform: regs.Mask, use_simd: bool, banks: regs.Banks, buffer: []u8) Error!usize {
@@ -411,6 +427,7 @@ pub fn encode(program: *const p.Program, lanes: usize, uniform: regs.Mask, use_s
                 layout.has_int = true;
             },
             .@"else", .then => {},
+            .dump => layout.debug = true,
             else => return error.NotLowerable,
         },
         .word => |word| switch (word) {
@@ -429,7 +446,7 @@ pub fn encode(program: *const p.Program, lanes: usize, uniform: regs.Mask, use_s
     const narrow = float == .f32 and layout.has_float;
     if (narrow) layout.width = 4;
     const max_group: usize = 16 / layout.width;
-    const group: usize = if (use_simd and branches == 0 and lanes >= max_group and !(narrow and layout.has_int)) max_group else 1;
+    const group: usize = if (use_simd and !layout.debug and branches == 0 and lanes >= max_group and !(narrow and layout.has_int)) max_group else 1;
     const vector_rows = if (group == 1) 0 else lanes / group * group;
     const scalar_rows = lanes - vector_rows;
     const pages = regs.pages(layout.stride, banks);
@@ -437,45 +454,7 @@ pub fn encode(program: *const p.Program, lanes: usize, uniform: regs.Mask, use_s
     const locals_per_stack = instructions.len * (1 + branches);
 
     var w: Writer = .{ .buffer = buffer };
-    w.put("\x00asm\x01\x00\x00\x00");
-    const types = w.section(.type);
-    w.put(&.{ if (import_count == 0) 1 else 2, 0x60, 0, 0 });
-    if (import_count != 0) {
-        const valtype: u8 = @backingInt(if (narrow) wasm.Valtype.f32 else wasm.Valtype.f64);
-        w.put(&.{ 0x60, 1, valtype, 1, valtype });
-    }
-    w.finish(types);
-    const imports = w.section(.import);
-    w.uint(1 + import_count);
-    w.name("frame");
-    w.name("memory");
-    w.put(&.{ @backingInt(wasm.ExternalKind.memory), 1 });
-    w.uint(pages);
-    w.uint(pages);
-    for (layout.imports) |kernel| {
-        w.name("math");
-        w.name(switch (kernel) {
-            inline else => |k| k.importName(narrow),
-        });
-        w.put(&.{ @backingInt(wasm.ExternalKind.function), 1 });
-    }
-    w.finish(imports);
-    const functions = w.section(.function);
-    w.put(&.{ 1, 0 });
-    w.finish(functions);
-    const globals = w.section(.global);
-    w.put(&.{ 1, @backingInt(wasm.Valtype.i32), 0 });
-    w.i32Constant(@intCast(group));
-    w.op(.end);
-    w.finish(globals);
-    const exports = w.section(.@"export");
-    w.byte(2);
-    w.name("run");
-    w.byte(@backingInt(wasm.ExternalKind.function));
-    w.uint(import_count);
-    w.name("lanes");
-    w.put(&.{ @backingInt(wasm.ExternalKind.global), 0 });
-    w.finish(exports);
+    module.header(&w, pages, layout.imports, narrow, layout.debug, group);
     const code = w.section(.code);
     w.byte(1);
     const body = w.sized();

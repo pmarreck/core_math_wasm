@@ -70,6 +70,11 @@ for (const {Batch, module} of [baseline, safe, simd]) {
     assert.deepEqual(masked, flags);
     assert.deepEqual(squared, small);
     assert(Object.is(squared[0], -0));
+    const narrowDump = frame.compile('f32 stacktypes rf32_0 sin dump')();
+    assert.equal(narrowDump.floatKind, 'f32');
+    assert.deepEqual(narrowDump.floats, [-0]);
+    assert.deepEqual(narrowDump.integers, []);
+    assert.equal(frame.compile('u32 stacktypes dump')().integerKind, 'u32');
     const isolated = batch.registerFrame({lanes: 7});
     assert.deepEqual(isolated.registers.rf64_7, new Float64Array(7));
 
@@ -117,6 +122,21 @@ for (const {Batch, module} of [baseline, safe, simd]) {
     assert.throws(() => terrain.compile('rf64_0 0.0 f< if 3.0 else then wf64_1'), {code:'result_shape'});
     assert.throws(() => terrain.compile('(雪) : guard true ?? 0.0 wf64_0 ;; ; guard'),
       {code:'syntax', message:'expected "else" before ";;" at UTF-8 byte 33.'});
+
+    const debug = terrain.compile('rf64_0 0.0 f< if 11.0 else rf64_0 42 dump then wf64_6');
+    const snapshot = debug();
+    assert.equal(debug.lanes, 1);
+    assert.equal(snapshot.lane, 2);
+    assert.deepEqual(snapshot.integers, [42n]);
+    assert.deepEqual(snapshot.floats, [-0]);
+    assert.deepEqual(snapshot.registers.rf64_6, new Float64Array([11, 11, 0, 0, 0, 0, 0]));
+    terrain.registers.rf64_6[0] = 17;
+    assert.equal(snapshot.registers.rf64_6[0], 11);
+    const conditionalDump = terrain.compile('rf64_0 0.0 f< if rf64_0 dump else 9.0 then wf64_7');
+    assert.equal(conditionalDump().lane, 0);
+    coords.fill(0);
+    assert.equal(conditionalDump(), undefined);
+    assert.deepEqual(terrain.registers.rf64_7, new Float64Array(7).fill(9));
   }
   const betweenPages = batch.registerFrame({lanes: 512, banks: ['f64']});
   assert.deepEqual(Object.keys(betweenPages.registers),
@@ -164,6 +184,25 @@ for (const {Batch, module} of [baseline, safe, simd]) {
   batch.bind(handle);
   assert.equal(batch.byteOutput(), undefined);
   batch.release(handle);
+
+  const debug = batch.callable('u32 b128 stacktypes 99 . 7 23 1.0 -0.0 "left" echo fd2 "right" echo dump 0 0 div .');
+  try {
+    const result = debug();
+    assert.deepEqual(result, [99n]);
+    assert.deepEqual(result.dump, {integerKind:'u32', floatKind:'b128', integers:[7n, 23n], floats:[
+      {kind:'b128', bits:0x3fff0000000000000000000000000000n}, {kind:'b128', bits:0x80000000000000000000000000000000n},
+    ], stdout:Uint8Array.of(108, 101, 102, 116), stderr:Uint8Array.of(114, 105, 103, 104, 116), registers:{}});
+    const normal = batch.callable('true if 7 . else dump then');
+    try {
+      assert.equal(normal().dump, undefined);
+      assert.equal(result.dump.integers[0], 7n);
+    } finally {
+      normal.release();
+    }
+  } finally {
+    debug.release();
+  }
+  assert.throws(() => batch.compileDirect('dump', [], []), {code:'not_lowerable'});
 
   function run(program, code) {
     const handle = batch.compile(program);
@@ -420,11 +459,13 @@ assert.equal(canonicalF32Bits(payload.getFloat64(0)), 0x7fc00000);
 assert.equal(canonicalF64Bits(-0), 0x8000000000000000n);
 assert.equal(canonicalF32Bits(-0), 0x80000000);
 
-const pool = await TemplatePool.create(simd.module, '$0 if "out" echo else fd2 "err" echo then', ['i64'], {workers:2});
+const pool = await TemplatePool.create(simd.module, '$0 if "out" echo else fd2 "err" echo $0 dump then', ['i64'], {workers:2});
 try {
   const results = await pool.run([{args:[-1n]}, {args:[0n]}, {args:[-1n]}]);
   assert.deepEqual(results.map(result => [Buffer.from(result.stdout ?? []).toString(), Buffer.from(result.stderr ?? []).toString()]),
     [['out',''], ['', 'err'], ['out','']]);
+  assert.deepEqual(results.map(result => result.dump?.integers), [undefined, [0n], undefined]);
+  assert.equal(Buffer.from(results[1].dump.stderr).toString(), 'err');
 } finally {
   await pool.close();
 }

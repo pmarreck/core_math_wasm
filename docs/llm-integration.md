@@ -175,6 +175,10 @@ Before generating Worth code, establish these conventions.
   result array. Finish with both stacks empty. Use `drop` or `fdrop`
   for unused values. Check termination and output limits before choosing
   a batch size. [Worth words and syntax](batch-runtime.md#language) · [Limits](batch-runtime.md#limits-and-termination)
+- Insert `dump` to stop at a checkpoint. Read `results.dump` from the
+  interpreter, or the return value of a register-frame invocation that
+  reaches the checkpoint. The CLI prints a table, and `--json` preserves
+  the snapshot for automated inspection. [Debug snapshots](batch-runtime.md#inspect-a-program-with-dump)
 - A handle belongs to one instance. Release it when finished. Serialize
   operations on that instance, including result reads. For concurrency,
   instantiate one guest per worker. A compiled template is runtime transport

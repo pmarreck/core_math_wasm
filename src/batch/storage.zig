@@ -16,6 +16,7 @@ pub const Results = struct {
     high: [p.max_results]u64 = undefined,
     count: usize = 0,
     text: byte_output.Output = .{},
+    dump: @import("dump.zig").Snapshot = .{},
 
     pub fn emit(self: *Results, kind: p.Kind, bits: u64) p.Status {
         if (self.count == self.cells.len) return .result_limit;

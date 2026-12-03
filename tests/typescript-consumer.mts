@@ -33,6 +33,14 @@ export function verify(module: WebAssembly.Module, BatchImpl: typeof Batch, Erro
   const repeat = only64.compile('rf64_0 exp wf64_1', {uniform:['rf64_0']});
   repeat();
   equal(only64.registers.rf64_1[0], 1, 'typed f64-only resident kernel');
+  const snapshot = only64.compile('rf64_1 dump')();
+  equal(snapshot?.registers.rf64_1?.[0] ?? NaN, 1, 'typed register snapshot');
+  const dump = batch.callable('5 dump');
+  try {
+    if (dump().dump?.integers[0] !== 5n) throw new Error('typed stack snapshot');
+  } finally {
+    dump.release();
+  }
 
   const paths = createPaths(module, BatchImpl);
   try {

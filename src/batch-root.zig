@@ -58,6 +58,7 @@ fn resolve(handle: u32) ?*Slot {
 fn clearResult() void {
     results.count = 0;
     results.text.reset();
+    results.dump.int_kind = 0;
     output_count = 0;
 }
 
@@ -77,6 +78,7 @@ export fn batch_buffer(region: u32) usize {
         11 => @intFromPtr(&results.text.bytes[1]),
         12 => @intFromPtr(&results.text.stdout_positions),
         13 => @intFromPtr(&direct_pair),
+        14 => @intFromPtr(&results.dump),
         else => 0,
     };
 }

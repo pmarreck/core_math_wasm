@@ -52,6 +52,14 @@ success(['"x=" echo {} . "y="echo {} . >&2 "note\\n" echo', '5', '7'], 'x=5\ny=7
 success(['"{} $63 {9} (;) \\"hello\\"\\n" echo {} .', '8'], '{} $63 {9} (;) "hello"\n8\n');
 success(['--json', '"\\0x" echo fd2 "note" echo 2 .'],
   {values:[{kind:'i64',value:'2'}], output:[], stdoutBase64:'AHg='}, undefined, 'note');
+success(['u32 stacktypes 2 . 7 2.5 "x" echo >&2 "y" echo dump 0 0 div .'],
+  /Worth dump[\s\S]*Result[\s\S]*Integer \(u32\)[\s\S]*7[\s\S]*Float \(f64\)[\s\S]*2\.5[\s\S]*Stdout[\s\S]*78[\s\S]*Stderr[\s\S]*79/);
+success(['--json', 'u32 stacktypes 2 . 7 -0.0 "x" echo >&2 "y" echo dump'],
+  {values:[{kind:'u32',value:'2'}], output:[], dump:{integerKind:'u32', floatKind:'f64', integers:['7'], floats:['-0'],
+    registers:{}, stdoutBase64:'eA==', stderrBase64:'eQ=='}});
+success(['--register-frame', '7 wi64_0 2.5 wf64_0 ri64_0 rf64_0 dump'],
+  /Worth dump, lane 0[\s\S]*rf64_0[^\n]*2\.5[\s\S]*ri64_0[^\n]*7/);
+failure(['--register-frame', 'dump', '2'], 2, /--register-frame accepts a program with no positional arguments/);
 failure(['"partial" echo >&2 "partial" echo 1'], 1, /^(?![\s\S]*partial)[\s\S]*final_shape/);
 failure(['4097 repeat "x" echo end'], 1, /echo_limit: output exceeded the stream limit/);
 checks.push(async () => {

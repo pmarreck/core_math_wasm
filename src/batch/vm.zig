@@ -206,6 +206,10 @@ fn execute(comptime Int: type, comptime Float: type, comptime use_packing: bool,
                     const status = vm.pushInt(frames[depth - 1 - op.target].index);
                     if (status != .ok) return status;
                 },
+                .dump => {
+                    vm.results.dump.capture(program.types, vm.ints[0..vm.ni], vm.floats[0..vm.nf]);
+                    return .ok;
+                },
             },
         }
     }

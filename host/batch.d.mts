@@ -25,7 +25,7 @@ export type RegisterColumns<K extends RegisterBank = RegisterBank> = Readonly<
   ('i64' extends K ? Record<`ri64_${Slot}`, BigInt64Array> : {})
 >;
 export interface RegisterProgram {
-  (): void;
+  (): WorthDump | undefined;
   readonly lanes: 1 | 2 | 4;
 }
 export interface RegisterFrame<K extends RegisterBank = RegisterBank> {
@@ -49,6 +49,16 @@ export interface ByteOutput {
   readonly stderr?: Uint8Array;
 }
 
+export interface WorthDump extends ByteOutput {
+  readonly integerKind: 'i64' | 'u32';
+  readonly floatKind: Exclude<CellKind, 'i64' | 'u32'>;
+  readonly integers: readonly bigint[];
+  readonly floats: readonly (number | ShortFloat | WideFloat)[];
+  readonly registers: Readonly<Partial<RegisterColumns>>;
+  readonly lane?: number;
+}
+export type RunResult = Cell[] & {readonly dump?: WorthDump};
+
 type BatchModuleSource = BufferSource | Response;
 type BatchModuleLoader = () => BatchModuleSource | Promise<BatchModuleSource>;
 export function loadBatchModule(loaders: {
@@ -66,7 +76,7 @@ export class Batch {
   compile(source: string, schema?: readonly ArgumentKind[]): CompiledProgram;
   programTypes(program: CompiledProgram): {int: 'i64' | 'u32'; float: Exclude<CellKind, 'i64' | 'u32'>};
   programTextMode(program: CompiledProgram): 'utf8' | 'utf16';
-  callable(source: string, schema?: readonly ArgumentKind[]): ((...args: Cell[]) => Cell[]) & {release(): void};
+  callable(source: string, schema?: readonly ArgumentKind[]): ((...args: Cell[]) => RunResult) & {release(): void};
   compileDirect<const K extends readonly DirectResultKind[]>(source: string, schema: readonly ArgumentKind[],
     results: K): (...args: (number | bigint)[]) => DirectResult<K>;
   compileRows<K extends RowKind>(source: string, schema: readonly (K | 'auto-float')[],
@@ -79,7 +89,7 @@ export class Batch {
   bind(program: CompiledProgram, args?: readonly Cell[]): void;
   release(program: CompiledProgram): void;
   setData(values: ArrayLike<number>): number;
-  run(options?: RunOptions): Cell[];
+  run(options?: RunOptions): RunResult;
   output(): Float64Array;
   byteOutput(): ByteOutput | undefined;
   stdoutWrites(): {readonly beforeResult: number; readonly bytes: Uint8Array}[];

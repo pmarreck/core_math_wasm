@@ -159,6 +159,15 @@ Worth can label numeric results and write a separate diagnostic stream.
 This prints `distance=5` to stdout and `done` to stderr. Quoted strings
 default to UTF-8, and `utf16 textmode` uses UTF-16LE. [Worth strings and byte output](docs/batch-runtime.md#strings-and-byte-output)
 
+Stop at an intermediate value with `dump`. The CLI shows both stacks and
+any byte streams in a table. Add `--json` to inspect the same snapshot from a script.
+
+```sh
+./bin/linux-amd64/core-math-wasm '7 2.5 "before the check\n" echo dump'
+```
+
+[Dump stack programs and register frames](docs/batch-runtime.md#inspect-a-program-with-dump)
+
 `printf` and `wprintf` interpolate stack values and leave them available for
 further computation. This UTF-16LE example starts at 198 and counts down by
 two across all 99 verses. [Formatting reference](docs/batch-runtime.md#formatted-output)
