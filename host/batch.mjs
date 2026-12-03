@@ -1,10 +1,10 @@
-import {BatchError, cellTags, directI32Callable, i32, integerKind} from './batch-abi.mjs';
+import {BatchError, cellTags, check, i32, integerKind, littleEndian} from './batch-abi.mjs';
+import {directCallable, directFloat, readPair} from './batch-direct.mjs';
 import {floatTypes, instantiateRegisters, kinds, readCell, readDump} from './batch-results.mjs';
 export {BatchError} from './batch-abi.mjs';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 const floatBitWidths = Object.freeze({b16:16, bf16:16, b80:80, b128:128});
 const maxTemplateBytes = 8 + 64 + 4096 * 17 + 4;
 
@@ -26,10 +26,6 @@ export async function loadBatchModule({baseline, simd}) {
   return WebAssembly.compile(source);
 }
 
-function check(status) {
-  if (status !== 0) throw new BatchError(status);
-}
-
 function kindOf(value) {
   if (typeof value === 'number') return 2;
   if (typeof value === 'bigint' && BigInt.asIntN(64, value) === value) return 1;
@@ -41,89 +37,6 @@ function kindOf(value) {
 function u64(value) {
   if (typeof value === 'bigint' && BigInt.asUintN(64, value) === value) return value;
   throw new TypeError('seed and stream must be unsigned 64-bit bigints');
-}
-
-function directFloat(value) {
-  if (typeof value !== 'number') throw new BatchError(8);
-  return Number.isNaN(value) ? NaN : value;
-}
-
-function directFloatCallable(run, arity, finish) {
-  switch (arity) {
-    case 1: return function (a) {
-      if (arguments.length !== 1) throw new BatchError(7);
-      const output = run(directFloat(a));
-      return finish ? finish(output) : output;
-    };
-    case 3: return function (a,b,c) {
-      if (arguments.length !== 3) throw new BatchError(7);
-      const output = run(directFloat(a),directFloat(b),directFloat(c));
-      return finish ? finish(output) : output;
-    };
-    case 4: return function (a,b,c,d) {
-      if (arguments.length !== 4) throw new BatchError(7);
-      const output = run(directFloat(a),directFloat(b),directFloat(c),directFloat(d));
-      return finish ? finish(output) : output;
-    };
-    case 5: return function (a,b,c,d,e) {
-      if (arguments.length !== 5) throw new BatchError(7);
-      const output = run(directFloat(a),directFloat(b),directFloat(c),directFloat(d),directFloat(e));
-      return finish ? finish(output) : output;
-    };
-  }
-}
-
-function readPair(buffer, offset, tag) {
-  if (littleEndian) {
-    const ArrayType = tag === cellTags.f64 ? Float64Array : Float32Array;
-    const pair = new ArrayType(buffer, offset, 2);
-    return () => [pair[0],pair[1]];
-  }
-  const view = new DataView(buffer, offset);
-  return tag === cellTags.f64 ? () => [view.getFloat64(0,true),view.getFloat64(8,true)] :
-    () => [view.getFloat32(0,true),view.getFloat32(4,true)];
-}
-
-function directCallable({run, status}, schema, results, readResult) {
-  const unsigned = results.includes(cellTags.u32);
-  const finish = status ? output => {
-    check(status.value);
-    return readResult ? readResult() : output;
-  } : readResult;
-  if (!unsigned && schema.every(kind => kind === cellTags.f64 || kind === cellTags.f32)) {
-    const fixed = directFloatCallable(run, schema.length, finish);
-    if (fixed) return fixed;
-  }
-  if (schema.every(kind => kind === cellTags.i32)) {
-    const fixed = directI32Callable(run, schema.length, finish);
-    if (fixed) return fixed;
-  }
-  return (...args) => {
-    if (args.length !== schema.length) throw new BatchError(7);
-    for (let i = 0; i < args.length; ++i) {
-      const value = args[i], kind = schema[i];
-      if (kind === cellTags.f64 || kind === cellTags.f32) {
-        if (typeof value !== 'number') throw new BatchError(8);
-        if (Number.isNaN(value)) args[i] = NaN;
-      } else if (kind === cellTags.i32) i32(value);
-      else if (typeof value !== 'bigint') {
-        throw new BatchError(8);
-      } else if (kind === cellTags.u32) {
-        if (BigInt.asUintN(32, value) !== value) throw new BatchError(8);
-        args[i] = Number(value);
-      } else if (BigInt.asIntN(64, value) !== value) {
-        throw new BatchError(8);
-      }
-    }
-    const raw = run(...args);
-    const out = finish ? finish(raw) : raw;
-    if (!unsigned) return out;
-    if (results.length === 1) return BigInt(out >>> 0);
-    for (let i = 0; i < results.length; ++i) {
-      if (results[i] === cellTags.u32) out[i] = BigInt(out[i] >>> 0);
-    }
-    return out;
-  };
 }
 
 function rowCallable({run, memory, capacity, output, lanes}, ArrayType, uniform, resultCount) {
@@ -181,6 +94,7 @@ function rowCallable({run, memory, capacity, output, lanes}, ArrayType, uniform,
 /** One client owns one fresh, serial Wasm instance and its opaque handles. */
 export class Batch {
   #handles = new WeakMap();
+  #pairedFrameMath;
   #wasm;
   #view;
   #bytes;
@@ -284,6 +198,16 @@ export class Batch {
     return call;
   }
 
+  #directExports(handle, resultTags, buffered) {
+    this.#bytes.set(resultTags, this.#offsets[1]);
+    const lower = buffered ? this.#wasm.batch_lower_pair : this.#wasm.batch_lower;
+    const size = lower(handle, resultTags.length);
+    if (!size) check(this.#wasm.batch_status());
+    const offset = this.#offsets[0];
+    const module = new WebAssembly.Module(this.#bytes.subarray(offset, offset + size));
+    return new WebAssembly.Instance(module, {math:this.#wasm}).exports;
+  }
+
   compileDirect(source, schema, results) {
     if (!Array.isArray(results)) throw new TypeError('expected a result type array');
     if (results.length > 64) throw new BatchError(20);
@@ -296,20 +220,34 @@ export class Batch {
     const program = this.compile(source, schema);
     try {
       const entry = this.#entry(program);
-      this.#bytes.set(resultTags, this.#offsets[1]);
       const buffered = typeof this.#wasm.batch_lower_pair === 'function' && resultTags.length === 2 &&
         resultTags[0] === resultTags[1] && (resultTags[0] === cellTags.f64 || resultTags[0] === cellTags.f32);
-      const lower = buffered ? this.#wasm.batch_lower_pair : this.#wasm.batch_lower;
-      const size = lower(entry.handle, resultTags.length);
-      if (!size) check(this.#wasm.batch_status());
-      const offset = this.#offsets[0];
-      const module = new WebAssembly.Module(this.#bytes.subarray(offset, offset + size));
-      const instance = new WebAssembly.Instance(module, {math:this.#wasm});
+      const exports = this.#directExports(entry.handle, resultTags, buffered);
       const readResult = buffered ? readPair(this.#view.buffer, this.#wasm.batch_buffer(13), resultTags[0]) : undefined;
-      return directCallable(instance.exports, entry.schema, resultTags, readResult);
+      return directCallable(exports, entry.schema, resultTags, readResult);
     } finally {
       this.release(program);
     }
+  }
+
+  #frameMath(module, types) {
+    if (!WebAssembly.Module.imports(module).some(entry => entry.module === 'math' && entry.name === 'sincos_pair'))
+      return this.#wasm;
+    const kind = floatTypes[(types >> 1) & 7];
+    this.#pairedFrameMath ??= new Map();
+    if (!this.#pairedFrameMath.has(kind)) {
+      // Keep the paired kernel and its scratch memory in a separate Wasm
+      // module so the frame's own memory stays its only memory import.
+      const pair = this.compile(`${kind} stacktypes $0 sincos f. f.`, [kind]);
+      const tag = cellTags[kind];
+      try {
+        const {run} = this.#directExports(this.#entry(pair).handle, [tag,tag], false);
+        this.#pairedFrameMath.set(kind, {...this.#wasm, sincos_pair:run});
+      } finally {
+        this.release(pair);
+      }
+    }
+    return this.#pairedFrameMath.get(kind);
   }
 
   compileRows(source, schema, results, {uniform = [], simd = true} = {}) {
@@ -383,18 +321,19 @@ export class Batch {
         mask |= 1 << index;
       }
       const program = this.compile(source);
+      const {handle, types} = this.#entry(program);
+      let module;
       try {
         const vector = simd && WebAssembly.validate(simdProbe);
-        const {handle, types} = this.#entry(program);
         const size = banked ? this.#wasm.batch_lower_registers_banked(handle, lanes, mask, Number(vector), bankMask) :
           this.#wasm.batch_lower_registers(handle, lanes, mask, Number(vector));
         if (!size) check(this.#wasm.batch_status());
         const offset = this.#offsets[0];
-        const module = new WebAssembly.Module(this.#bytes.subarray(offset, offset + size));
-        return instantiateRegisters(module, memory, this.#wasm, registers, types);
+        module = new WebAssembly.Module(this.#bytes.subarray(offset, offset + size));
       } finally {
         this.release(program);
       }
+      return instantiateRegisters(module, memory, this.#frameMath(module, types), registers, types);
     };
     return Object.freeze({lanes, registers:Object.freeze(registers), compile});
   }

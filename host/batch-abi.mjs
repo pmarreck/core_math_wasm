@@ -17,6 +17,11 @@ export class BatchError extends Error {
 }
 
 export const cellTags = Object.freeze({i64:1, f64:2, u32:3, f32:4, b16:5, bf16:6, b80:7, b128:8, i32:9, 'auto-int':254, 'auto-float':255});
+export const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+
+export function check(status) {
+  if (status !== 0) throw new BatchError(status);
+}
 
 export function integerKind(types) {
   return types & 0x100 ? 'i32' : types & 1 ? 'u32' : 'i64';

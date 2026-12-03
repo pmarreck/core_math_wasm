@@ -23,7 +23,7 @@ pub const Kernel = enum {
 
     pub fn forRegister(word: @import("word.zig").Word) ?Kernel {
         return switch (word) {
-            inline .sin, .cos, .tan, .asin, .acos, .atan, .exp, .expm1 => |op| @field(Kernel, @tagName(op)),
+            inline .sin, .cos, .sincos, .tan, .asin, .acos, .atan, .exp, .expm1 => |op| @field(Kernel, @tagName(op)),
             else => null,
         };
     }

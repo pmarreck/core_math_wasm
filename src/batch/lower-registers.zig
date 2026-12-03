@@ -29,11 +29,16 @@ const Stack = struct {
         self.len += 1;
     }
 
-    fn save(self: *Stack, w: *Writer) Cell {
+    fn reserve(self: *Stack) Cell {
         const index = self.next;
         self.next += 1;
-        w.reference(.local_set, index);
         return @intCast(index);
+    }
+
+    fn save(self: *Stack, w: *Writer) Cell {
+        const index = self.reserve();
+        w.reference(.local_set, index);
+        return index;
     }
 
     fn join(self: *Stack, w: *Writer) Stack {
@@ -138,6 +143,24 @@ const Expression = struct {
         const index = std.mem.indexOfScalar(Kernel, self.layout.imports, kernel).?;
         const value = try self.floats.pop();
         const w = self.w;
+        if (kernel == .sincos) {
+            if (w.buffer.len - w.len < 256) return error.NotLowerable;
+            if (self.vector) {
+                const sine = self.floats.reserve();
+                const cosine = self.floats.reserve();
+                module.pairedVectors(w, self.layout.float == .f64, index, value, .{ sine, cosine }, first_value);
+                self.floats.push(cosine);
+                self.floats.push(sine);
+            } else {
+                w.reference(.local_get, value);
+                w.reference(.call, index);
+                const cosine = self.floats.save(w);
+                const sine = self.floats.save(w);
+                self.floats.push(cosine);
+                self.floats.push(sine);
+            }
+            return;
+        }
         if (self.vector) {
             const wide = self.layout.float == .f64;
             for (0..16 / self.layout.width) |lane| {
@@ -399,6 +422,7 @@ pub fn encode(program: *const p.Program, lanes: usize, uniform: regs.Mask, use_s
     }
     var imports_buffer: [std.meta.tags(Kernel).len]Kernel = undefined;
     var import_count: usize = 0;
+    var pairs: usize = 0;
     var branches: usize = 0;
     for (instructions) |ins| switch (ins) {
         .register => |access| {
@@ -433,6 +457,7 @@ pub fn encode(program: *const p.Program, lanes: usize, uniform: regs.Mask, use_s
         .word => |word| switch (word) {
             .@"f<", .@"f<=", .@"f>", .@"f>=", .@"f=", .@"f<>", .fisnan, .fisfinite => layout.has_int = true,
             else => if (Kernel.forRegister(word)) |kernel| {
+                if (kernel == .sincos) pairs += 1;
                 if (std.mem.indexOfScalar(Kernel, imports_buffer[0..import_count], kernel) == null) {
                     imports_buffer[import_count] = kernel;
                     import_count += 1;
@@ -451,23 +476,26 @@ pub fn encode(program: *const p.Program, lanes: usize, uniform: regs.Mask, use_s
     const scalar_rows = lanes - vector_rows;
     const pages = regs.pages(layout.stride, banks);
     const buckets = @as(usize, @intFromBool(layout.has_float)) + @intFromBool(layout.has_int);
-    const locals_per_stack = instructions.len * (1 + branches);
+    const locals_per_stack = (instructions.len + pairs) * (1 + branches);
+    const pair_temporary: usize = @intFromBool(vector_rows != 0 and pairs != 0);
+    const first = first_value + pair_temporary;
 
     var w: Writer = .{ .buffer = buffer };
     module.header(&w, pages, layout.imports, narrow, layout.debug, group);
     const code = w.section(.code);
     w.byte(1);
     const body = w.sized();
-    w.uint(1 + (if (scalar_rows > 0) buckets else 0) + @intFromBool(vector_rows > 0 and buckets > 0));
+    w.uint(1 + pair_temporary + (if (scalar_rows > 0) buckets else 0) + @intFromBool(vector_rows > 0 and buckets > 0));
     w.put(&.{ 1, @backingInt(wasm.Valtype.i32) });
+    if (pair_temporary != 0) locals(&w, 1, if (narrow) .f32 else .f64);
     if (scalar_rows > 0) {
         if (layout.has_float) locals(&w, locals_per_stack, if (narrow) .f32 else .f64);
         if (layout.has_int) locals(&w, locals_per_stack, .i64);
     }
     if (vector_rows > 0 and buckets > 0) locals(&w, locals_per_stack * buckets, .v128);
-    const vector_first = first_value + if (scalar_rows > 0) locals_per_stack * buckets else @as(usize, 0);
+    const vector_first = first + if (scalar_rows > 0) locals_per_stack * buckets else @as(usize, 0);
     try range(&w, layout, instructions, 0, vector_rows, group, vector_first, locals_per_stack);
-    try range(&w, layout, instructions, vector_rows, scalar_rows, 1, first_value, locals_per_stack);
+    try range(&w, layout, instructions, vector_rows, scalar_rows, 1, first, locals_per_stack);
     w.op(.end);
     w.finish(body);
     w.finish(code);

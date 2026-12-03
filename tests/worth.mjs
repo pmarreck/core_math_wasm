@@ -75,6 +75,20 @@ for (const {Batch, module} of [baseline, safe, simd]) {
     assert.deepEqual(narrowDump.floats, [-0]);
     assert.deepEqual(narrowDump.integers, []);
     assert.equal(frame.compile('u32 stacktypes dump')().integerKind, 'u32');
+    for (const [kind, count] of [['f64',5], ['f32',5]]) {
+      const waves = batch.registerFrame({lanes:count, banks:[kind]});
+      const phase = waves.registers[`r${kind}_0`];
+      phase.set([-0, 0.375, -9.25, 1e20, Infinity]);
+      const prefix = `${kind} stacktypes `;
+      const paired = waves.compile(prefix + `r${kind}_0 sincos w${kind}_1 w${kind}_2 r${kind}_0 cos w${kind}_3`, {simd});
+      assert.equal(paired.lanes, simd ? (kind === 'f64' ? 2 : 4) : 1);
+      paired();
+      const reference = batch.compileDirect(prefix + '$0 sin f. $0 cos f.', [kind], [kind,kind]);
+      const expected = [...phase].map(referencePhase => reference(referencePhase));
+      assert.deepEqual([...waves.registers[`r${kind}_1`]], expected.map(([sine]) => sine));
+      assert.deepEqual([...waves.registers[`r${kind}_2`]], expected.map(([,cosine]) => cosine));
+      assert.deepEqual(waves.registers[`r${kind}_3`], waves.registers[`r${kind}_2`]);
+    }
     const isolated = batch.registerFrame({lanes: 7});
     assert.deepEqual(isolated.registers.rf64_7, new Float64Array(7));
 
