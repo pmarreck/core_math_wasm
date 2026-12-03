@@ -7,9 +7,17 @@ const max_results = p.max_params;
 const Kernel = enum {
     sin,
     cos,
+    tan,
+    asin,
+    acos,
+    atan,
     exp,
+    expm1,
     log,
+    log2,
+    log10,
     cbrt,
+    tanh,
     atan2,
     atan2pi,
     hypot,
@@ -299,7 +307,7 @@ const Lowering = struct {
                 self.code.op(self.floatOpcode(.f32_sqrt, .f64_sqrt));
                 self.store(self.float_kind);
             },
-            inline .sin, .cos, .exp, .log, .cbrt => |kernel_word| {
+            inline .sin, .cos, .tan, .asin, .acos, .atan, .exp, .expm1, .log, .log2, .log10, .cbrt, .tanh => |kernel_word| {
                 self.code.reference(.local_get, try self.floats.pop());
                 self.code.reference(.call, self.importKernel(@field(Kernel, @tagName(kernel_word))));
                 self.store(self.float_kind);

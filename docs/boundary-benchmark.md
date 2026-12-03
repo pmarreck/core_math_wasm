@@ -642,3 +642,38 @@ Node 24.22.3. Linux compilation used twelve-CPU affinity on the same host.
 The single-CPU Linux compile and simple cases exceeded the timing variation
 policy. The matching twelve-CPU cases passed. M4 Max used Node 24.21.0 with
 default affinity. The execution timings include reading all outputs.
+
+### SIMD for patrol projections
+
+The Quiet Depths math inventory lists 44 world functions that use both
+sine and cosine, and 10 that use both an angle and a distance norm. These
+are static call-site counts. For scalar calls, use `sincos` when a calculation
+needs sine and cosine of the same angle. Preserve the order of
+nested `hypot` calls when grouping a three-coordinate norm, and compute
+`exp` and `expm1` separately to preserve both roundings.
+
+The following prototypes use identical arithmetic and the same paired trig
+kernel. The single-row degree projection uses sampled game inputs. The
+contact cases use a generated operation fixture from the same rows. The
+bulk prototype processes 256 contacts per Wasm call. The staged variant
+includes copying each typed input batch into Wasm memory. Every scalar and
+SIMD result was compared before timing.
+
+| Prototype workload | Linux scalar | Linux SIMD | M4 Max scalar | M4 Max SIMD |
+| --- | ---: | ---: | ---: | ---: |
+| Degree-to-coordinate projection, one call per row | 40.49 ns | 44.74 ns | 16.84 ns | 18.27 ns |
+| Contact extrapolation, one call per row | 12.01 ns | 11.89 ns | 5.86 ns | 5.68 ns |
+| Contact extrapolation, 256 staged rows per call | 1.41 ns | 1.13 ns | 0.98 ns | 0.84 ns |
+| Contact extrapolation, 256 rows already in Wasm memory | 0.95 ns | 0.65 ns | 0.48 ns | 0.34 ns |
+
+Times are per row and exclude setup. The results are the medians of three
+fresh-process medians with six warmup samples and eleven measured samples.
+Linux Node 24.22.1 was pinned to one logical CPU. M4 Max Node 24.21.0 used
+default affinity. Single-row calls return two numbers, and the bulk calls
+write two consecutive numbers per row. The staged bulk benchmark includes
+input copies from typed arrays. Bulk output remains in Wasm memory.
+
+Packing arguments into vectors costs too much in the single-row degree
+projection. The compiled path stays scalar. A bulk direct-call design can
+use vector loads and stores on contiguous rows, where the prototype shows
+a gain on both hosts.

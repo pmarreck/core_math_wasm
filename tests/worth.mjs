@@ -144,6 +144,18 @@ for (const {Batch, module} of [baseline, safe, simd]) {
     const direct = batch.compileDirect(`$0 $1 ${word} f.`, ['auto-float','auto-float'], [kind]);
     assert.equal(direct(...input), expected, word);
   }
+  for (const [word,input] of [
+    ['asin',0.625], ['atan',1.75], ['expm1',2 ** -55], ['tanh',0.625],
+    ['acos',0.5], ['tan',0.625], ['log2',7.25], ['log10',7.25],
+  ]) {
+    for (const [kind,suffix] of [['f64',''],['f32','f']]) {
+      const source = `$0 cr_${word}${suffix} f.`;
+      const interpreted = batch.callable(source, [kind]);
+      const direct = batch.compileDirect(source, ['auto-float'], [kind]);
+      for (const sample of [input,-0,Infinity,NaN]) assert.equal(direct(sample),interpreted(sample)[0],source);
+      interpreted.release();
+    }
+  }
   for (const arity of [3,4,5]) {
     const inputs = Array.from({length:arity}, (_, i) => i + 1);
     const terms = inputs.slice(1).map((_, i) => '$' + (i + 1) + ' fadd').join(' ');

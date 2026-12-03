@@ -84,6 +84,14 @@ pub const Types = packed struct(u8) {
         return @backingInt(self.precision) <= @backingInt(FloatPrecision.b128) and
             (self.precision == .f32 or self.c_rounding == .nearest_even);
     }
+
+    pub fn supported(self: Types) bool {
+        return switch (@import("options").float_stacks) {
+            .full => true,
+            .standard => self.precision == .f64 or self.precision == .f32,
+            .f64 => self.precision == .f64,
+        };
+    }
 };
 
 pub fn reserved(name: []const u8) bool {

@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {loadProduct, loadTemplatePool} from '../integration/product.mjs';
 
-const [regularProduct, directedProduct, selectedProduct, scalarProduct] = process.argv.slice(2);
+const [regularProduct, directedProduct, selectedProduct, scalarProduct, geometryProduct, geometrySimd, worldProduct, worldSimd] = process.argv.slice(2);
 const [regular, directed, selected] = await Promise.all([regularProduct,directedProduct,selectedProduct].map(loadProduct));
 const scalar = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(join(scalarProduct,'lib/core-math.wasm')))).exports;
 
@@ -104,3 +104,44 @@ try {
   await pool.close();
 }
 console.log('Batch providers agree on portable templates, selected kernels, directed f32 operations, and worker results');
+
+const batchExports = module => WebAssembly.Module.exports(module).filter(entry => entry.name.startsWith('batch_'));
+const geometrySource = '$0 $1 atan2 sincos f. f.';
+const schema = ['f64','f64'];
+const standardGeometry = ordinary.compile(geometrySource, schema);
+const geometryTemplate = ordinary.exportTemplate(standardGeometry);
+ordinary.release(standardGeometry);
+const extended = ordinary.compile('b128 stacktypes 2.0 f.');
+const wideTemplate = ordinary.exportTemplate(extended);
+ordinary.release(extended);
+const worldSymbols = ['asin','atan','atan2','cbrt','cos','exp','expm1','hypot','pow','sin','sincos','tanh'];
+const geometrySymbols = [...worldSymbols,'acos','log','log2','log10','tan'];
+for (const [root, simd, world] of [[geometryProduct,false,false],[geometrySimd,true,false],[worldProduct,false,true],[worldSimd,true,true]]) {
+  const provenance = JSON.parse(readFileSync(join(root,'share/core-math/provenance.json')));
+  assert.equal(provenance.batchPreset,world ? '3d-world' : '3d-essentials');
+  assert.equal(provenance.simd128,simd);
+  assert.deepEqual(provenance.worthFloatStacks,world ? ['f64'] : ['f64','f32']);
+  const kernels = world ? worldSymbols.map(name=>`cr_${name}`) :
+    geometrySymbols.flatMap(name=>[`cr_${name}`,`cr_${name}f`]);
+  assert.deepEqual(provenance.selectedKernels,kernels.sort());
+  const {Batch,module} = await loadProduct(root);
+  assert.deepEqual(batchExports(module),batchExports(regular.module));
+  const geometry = new Batch(module);
+  const program = geometry.installTemplate(geometryTemplate);
+  geometry.bind(program,[3,4]);
+  const expected = geometry.run();
+  geometry.release(program);
+  assert.deepEqual(geometry.compileDirect(geometrySource,schema,schema)(3,4),expected);
+  if (world) {
+    assert.throws(() => geometry.compile('u32 f32 stacktypes 1.0 f.'), {code:'unsupported_stack_type'});
+    assert.throws(() => geometry.compile('1.0 cr_log10 f.'), {code:'unsupported_kernel'});
+  } else {
+    assert.deepEqual(evaluate(geometry,'u32 f32 stacktypes 3.0 4.0 cr_hypotf f. true .'),[5,4294967295n]);
+    assert.equal(geometry.compileDirect('$0 log10 f.', ['f64'], ['f64'])(100),2);
+  }
+  const decay = geometry.compileDirect('$0 fdup exp f. expm1 f.', ['f64'],schema);
+  assert.deepEqual(decay(2 ** -55),[1,2 ** -55]);
+  assert.throws(() => geometry.compile('1.0 cr_acospi f.'), {code:'unsupported_kernel'});
+  assert.throws(() => geometry.compile('1.0 cr_sinf16 f.'), {code:'unsupported_stack_type'});
+  assert.throws(() => geometry.installTemplate(wideTemplate), {code:'unsupported_stack_type'});
+}

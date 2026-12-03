@@ -5,7 +5,7 @@ const names = [
   'missing_seed', 'invalid_template', 'result_limit', 'boolean', 'shift_range', 'exponent_range',
   'expectation_failed', 'unresolved_rounding', 'unsupported_rounding', 'unsupported_kernel', 'type_conflict',
   'invalid_string', 'string_limit', 'echo_length', 'echo_byte', 'echo_limit',
-  'text_mode', 'format_syntax', 'format_limit', 'not_lowerable', 'result_shape',
+  'text_mode', 'format_syntax', 'format_limit', 'not_lowerable', 'result_shape', 'unsupported_stack_type',
 ];
 
 export class BatchError extends Error {

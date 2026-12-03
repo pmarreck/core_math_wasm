@@ -18,10 +18,14 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## CORE-MATH coverage in priority order
 
-- [x] Finish kernels that require replacing architecture-specific assembly or floating-point status machinery, then verify complete coverage of the pinned inventory and its applicable numerical test assertions (context: docs/scalar-contract.md#full-library-coverage; done 2026-12-01 18:46 EST).
 
 ## Game workload performance
 
+- [x] Give Quiet Depths direct Worth `atan2`, `hypot`, and `pow` with recoverable certification failures and buffered paired results (context: docs/batch-runtime.md#compile-small-programs-to-a-direct-wasm-function; done 2026-12-02 22:18 EST; commit 4216c22).
+- [ ] Add the planned Worth float negation, comparison, signed remainder, and rounding words for the patrol cutover, including the distinction between nearest-even ties and Elm's ties toward positive infinity.
+- [x] Use the Quiet Depths inventory to add 3D Essentials, 3D World, and Deluxe profiles, enable the remaining inventoried direct kernels, and measure scalar versus SIMD projections (context: docs/boundary-benchmark.md#simd-for-patrol-projections; done 2026-12-02 22:57 EST).
+- [ ] Add a bulk direct-call path for contiguous rows with WebAssembly SIMD detection and a scalar override (context: docs/boundary-benchmark.md#simd-for-patrol-projections).
+- [ ] Compare WebGPU for large already-resident workloads and measure transfers, dispatch, and whether it can satisfy the binary64 replay contract.
 - [x] Provide a supported source-selected scalar Nix package with exact kernel selection and provenance, and qualify the 11-kernel Quiet Depths profile for Linux x86-64, Linux Arm64 under emulation, and macOS Arm64 (context: docs/scalar-contract.md#selective-scalar-packaging; done 2026-12-01 19:20 EST).
 
 
@@ -30,5 +34,4 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## Rounding and replay
 
-- [x] Ship and replay standalone C rounding for binary32 sine, cosine, exponential, and logarithm in all four modes (context: docs/scalar-contract.md#standalone-c-rounding-for-binary32; done 2026-12-01 19:13 EST).
 - [x] Extend standalone C rounding to all 42 binary32 kernels and verify raw-bit parity across four modes on the pinned shaped corpora and generated cases (context: docs/scalar-contract.md#standalone-c-rounding-for-binary32; done 2026-12-01 19:30 EST).

@@ -111,9 +111,10 @@ handle after compilation.
 
 The direct compiler accepts up to 128 compiled instructions and 64 results.
 It supports `f32` and `f64` literals and parameters, float arithmetic
-(`fadd fsub fmul fdiv`), `sqrt sin cos sincos exp log cbrt atan2 atan2pi hypot pow`,
-integer literals and
-parameters, stack duplication, swapping and dropping, and result emission.
+(`fadd fsub fmul fdiv`), integer literals and parameters, stack duplication,
+swapping and dropping, and result emission. Its kernels are `sqrt`,
+`sin cos sincos tan asin acos atan atan2 atan2pi`, `cbrt hypot pow`, and
+`exp expm1 tanh log log2 log10`. The qualified names select the same kernels.
 Use the baseline or SIMD build. Programs that need loops, checked integer
 arithmetic, wide floats, C rounding, I/O, or other words can use
 `Batch.callable`. Unsupported direct programs report `not_lowerable`.
@@ -137,10 +138,33 @@ example, a binary64 program can call `hypot`, `atan2`, and `sincos` in the same
 run. The numeric type and the word select the kernel. The caller chooses which
 Wasm module to load.
 
-The Nix flake's `lib.mkBatch` builds a program-capable module with an exact
-kernel selection. With `symbols` omitted, it includes the full inventory.
+The Nix flake offers named packages with the same Worth host and Wasm batch
+ABI. Choose the SIMD variant on an engine that supports standard WebAssembly
+SIMD, or use the packaged `loadBatchModule` probe with the two variant URLs.
+
+| Profile | Baseline Nix target | SIMD Nix target | Float stacks and linked kernels |
+| --- | --- | --- | --- |
+| 3D Essentials | `batch-3d` | `batch-3d-simd` | f32 and f64. Includes the World kernels plus `acos`, `tan`, `log`, `log2`, and `log10` for a shared simulation and presentation binding. |
+| 3D World | `batch-3d-world` | `batch-3d-world-simd` | f64. Includes `sin`, `cos`, `sincos`, `asin`, `atan`, `atan2`, `hypot`, `cbrt`, `pow`, `exp`, `expm1`, and `tanh`. |
+| Deluxe | `batch-deluxe` | `batch-deluxe-simd` | All six Worth float stacks and the full pinned CORE-MATH inventory. The `batch` and `batch-simd` names also select Deluxe. |
+
+All three profiles support the `i64` and `u32` integer stacks and Wasm square
+root. 3D Essentials supports the current shared game kernel binding used by
+Quiet Depths. Use 3D World once the worker's loader requests only its
+simulation kernels. Profiles report their exact kernel inventory and
+`worthFloatStacks` in the package metadata.
+
+The ReleaseFast 3D Essentials artifacts are 531 kB baseline and 547 kB SIMD.
+The 3D World artifacts are 373 kB baseline and 382 kB SIMD. With gzip at
+level 9, the corresponding sizes are 214, 218, 157, and 160 kB. These sizes
+count only the Wasm binary and use decimal units.
+
+Use `lib.mkBatch` with `preset = "3d-essentials"`, `"3d-world"`, or
+`"deluxe"` to select a named profile for another Nix host. For a custom
+build, pass `symbols` instead. Omitting both selects Deluxe.
 The options `simd` and `cRounding` select standard Wasm SIMD and software C
 rounding for binary32. They default to `true` and `false`, respectively.
+The f64-only 3D World profile supports nearest-even rounding.
 
 ```nix
 navigationMath = core-math-wasm.lib.mkBatch {
@@ -151,7 +175,8 @@ navigationMath = core-math-wasm.lib.mkBatch {
 
 In a source-selected build, compilation and template installation report
 `unsupported_kernel` if a word needs a missing kernel, including in an
-untaken branch. The module also exports its selected scalar kernels for direct
+untaken branch. A disabled float stack reports `unsupported_stack_type`.
+The module also exports its selected scalar kernels for direct
 calls. Build with `lib.mkScalar` when the application only needs scalar calls.
 
 Use `./build --batch-c-rounding` for the full build with all four C rounding
@@ -995,5 +1020,5 @@ Status numbers in order from zero are `ok`, `input_limit`, `syntax`,
 `exponent_range`, `expectation_failed`, `unresolved_rounding`,
 `unsupported_rounding`, `unsupported_kernel`, `type_conflict`,
 `invalid_string`, `string_limit`, `echo_length`, `echo_byte`, `echo_limit`,
-`text_mode`, `format_syntax`, `format_limit`, `not_lowerable`, and
-`result_shape`.
+`text_mode`, `format_syntax`, `format_limit`, `not_lowerable`,
+`result_shape`, and `unsupported_stack_type`.

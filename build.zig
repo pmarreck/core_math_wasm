@@ -1,5 +1,6 @@
 const std = @import("std");
 const Packing = enum { none, generic, short };
+const FloatStacks = enum { full, standard, f64 };
 const Kernel = struct {
     symbol: []const u8,
     source: []const u8,
@@ -30,6 +31,7 @@ pub fn build(b: *std.Build) void {
     options.addOption(bool, "c_rounding", c_rounding);
     options.addOption(bool, "batch", batch);
     options.addOption(bool, "selected_batch", batch and selective);
+    options.addOption(FloatStacks, "float_stacks", b.option(FloatStacks, "float-stacks", "Worth float stacks included in the module") orelse .full);
     options.addOption(bool, "broken_fma", b.option(bool, "broken-fma", "Unfused test control") orelse false);
     const guard_control = b.option(bool, "rounding-guard-control", "Expose rounding guard outcomes in the test control") orelse false;
     options.addOption(bool, "uncertified_atan2", guard_control);

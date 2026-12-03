@@ -8,6 +8,7 @@ const storage = @import("storage.zig");
 pub const Results = storage.Results;
 pub const Matrices = storage.Matrices;
 pub const Arguments = storage.Arguments;
+const float_stacks = @import("options").float_stacks;
 
 pub fn evaluate(
     program: *const p.Program,
@@ -19,18 +20,21 @@ pub fn evaluate(
     secure_seed: ?*const [32]u8,
     results: *Results,
 ) p.Status {
-    return switch (@as(u8, @bitCast(program.types)) & 0xf) {
+    const mode = @as(u8, @bitCast(program.types)) & 0xf;
+    return switch (mode) {
         0 => evaluateTyped(i64, f64, program, args, data, matrices, seed, stream, secure_seed, results),
         1 => evaluateTyped(u32, f64, program, args, data, matrices, seed, stream, secure_seed, results),
-        2 => evaluateTyped(i64, f32, program, args, data, matrices, seed, stream, secure_seed, results),
-        3 => evaluateTyped(u32, f32, program, args, data, matrices, seed, stream, secure_seed, results),
-        4, 6 => evaluateTyped(i64, u16, program, args, data, matrices, seed, stream, secure_seed, results),
-        5, 7 => evaluateTyped(u32, u16, program, args, data, matrices, seed, stream, secure_seed, results),
-        8 => evaluateTyped(i64, f80, program, args, data, matrices, seed, stream, secure_seed, results),
-        9 => evaluateTyped(u32, f80, program, args, data, matrices, seed, stream, secure_seed, results),
-        10 => evaluateTyped(i64, f128, program, args, data, matrices, seed, stream, secure_seed, results),
-        11 => evaluateTyped(u32, f128, program, args, data, matrices, seed, stream, secure_seed, results),
-        else => unreachable,
+        2 => if (float_stacks == .f64) .unsupported_stack_type else evaluateTyped(i64, f32, program, args, data, matrices, seed, stream, secure_seed, results),
+        3 => if (float_stacks == .f64) .unsupported_stack_type else evaluateTyped(u32, f32, program, args, data, matrices, seed, stream, secure_seed, results),
+        else => if (float_stacks != .full) .unsupported_stack_type else switch (mode) {
+            4, 6 => evaluateTyped(i64, u16, program, args, data, matrices, seed, stream, secure_seed, results),
+            5, 7 => evaluateTyped(u32, u16, program, args, data, matrices, seed, stream, secure_seed, results),
+            8 => evaluateTyped(i64, f80, program, args, data, matrices, seed, stream, secure_seed, results),
+            9 => evaluateTyped(u32, f80, program, args, data, matrices, seed, stream, secure_seed, results),
+            10 => evaluateTyped(i64, f128, program, args, data, matrices, seed, stream, secure_seed, results),
+            11 => evaluateTyped(u32, f128, program, args, data, matrices, seed, stream, secure_seed, results),
+            else => unreachable,
+        },
     };
 }
 

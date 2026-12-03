@@ -58,6 +58,7 @@ pub fn decode(program: *p.Program, input: []const u8) p.Status {
     }
     const types: p.StackTypes = @bitCast(input[7]);
     if (!types.valid()) return .invalid_template;
+    if (!types.supported()) return .unsupported_stack_type;
     var bytes = input;
     var limits = text_stack.default_limits;
     if (types.custom_limits) {

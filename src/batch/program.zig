@@ -70,6 +70,7 @@ pub const Status = enum(u32) {
     format_limit,
     not_lowerable,
     result_shape,
+    unsupported_stack_type,
 };
 
 // These ordinals are used by template.zig. Bump its version if they change.
@@ -253,6 +254,7 @@ pub const Program = struct {
         else
             qualified.Selection{};
         if (selection.precision) |inferred| self.types.precision = inferred;
+        if (!self.types.supported()) return .unsupported_stack_type;
         if (config.c_rounding) |mode| {
             if (self.types.precision != .f32) return .arg_type;
             if (!@import("options").c_rounding and mode != .nearest_even) return .unsupported_rounding;

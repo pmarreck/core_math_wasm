@@ -234,6 +234,11 @@ For short Worth programs, `Batch.compileDirect` can compile the complete
 expression to a Wasm function with a fixed result signature.
 [JavaScript direct-call examples](docs/batch-runtime.md#compile-small-programs-to-a-direct-wasm-function)
 
+`nix build .#batch-3d` builds 3D Essentials for simulations and presentation.
+`nix build .#batch-3d-world` builds the smaller binary64 simulation profile.
+`nix build .#batch-deluxe` includes every kernel and stack type.
+[Compare profiles and SIMD variants](docs/batch-runtime.md#choosing-kernels-and-rounding)
+
 ```sh
 ./build               # scalar, ReleaseFast
 ./build --safe        # scalar, ReleaseSafe

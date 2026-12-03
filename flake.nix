@@ -21,7 +21,7 @@
         startSet = map (key: { inherit key; }) symbols;
         operator = entry: map (key: { inherit key; }) (bySymbol.${entry.key}.wasmDependencies or []);
       });
-      mkModule = { profile ? "ReleaseFast", broken ? false, lang ? false, simd ? false, packing ? "short", roundingGuards ? false, selection ? null, cRounding ? false }: let
+      mkModule = { profile ? "ReleaseFast", broken ? false, lang ? false, simd ? false, packing ? "short", roundingGuards ? false, selection ? null, cRounding ? false, floatStacks ? "full", preset ? null }: let
         selected = if selection == null then kernels else map (symbol: bySymbol.${symbol}) selection;
         linked = if selection == null then kernels else linkClosure selection;
       in pkgs.stdenvNoCC.mkDerivation {
@@ -70,6 +70,7 @@
           if [ "''${NIX_BUILD_CORES:-0}" -gt 0 ]; then zig_jobs=(-j"$NIX_BUILD_CORES"); fi
           zig build "''${zig_jobs[@]}" -Doptimize=${profile} -Dbroken-fma=${if broken then "true" else "false"} \
             -Dbatch=${if lang then "true" else "false"} -Dsimd=${if simd then "true" else "false"} \
+            ${pkgs.lib.optionalString (floatStacks != "full") "-Dfloat-stacks=${floatStacks}"} \
             ${pkgs.lib.optionalString (selection != null) "-Dselected-scalar=true"} \
             ${pkgs.lib.optionalString roundingGuards "-Drounding-guard-control=true"} \
             ${pkgs.lib.optionalString cRounding "-Dc-rounding=true"} \
@@ -111,6 +112,9 @@
             zig = pkgs.zig_0_17.version;
             inherit profile;
             batching = lang;
+            batchPreset = if !lang then null else if preset != null then preset else if selection == null then "deluxe" else "custom";
+            worthFloatStacks = if !lang then null else [ "f64" ] ++ pkgs.lib.optional (floatStacks != "f64") "f32"
+              ++ pkgs.lib.optionals (floatStacks == "full") [ "b16" "bf16" "b80" "b128" ];
             formattingLibc = if lang then formatLibc.version else null;
             inherit cRounding;
             simd128 = simd;
@@ -140,8 +144,22 @@
         profile;
       mkScalar = { symbols, profile ? "ReleaseFast" }:
         mkModule { profile = validateProfile profile; selection = selectSymbols symbols; };
-      mkBatch = { symbols ? null, profile ? "ReleaseFast", simd ? true, cRounding ? false }:
-        mkModule { lang = true; inherit simd cRounding; profile = validateProfile profile; selection = if symbols == null then null else selectSymbols symbols; };
+      worldKernels = [ "asin" "atan" "atan2" "cbrt" "cos" "exp" "expm1" "hypot" "pow" "sin" "sincos" "tanh" ];
+      geometryKernels = worldKernels ++ [ "acos" "log" "log2" "log10" "tan" ];
+      mkBatch = { symbols ? null, profile ? "ReleaseFast", simd ? true, cRounding ? false, preset ? null }:
+        assert pkgs.lib.assertMsg (builtins.elem preset [ null "3d-essentials" "3d-world" "deluxe" ]) "unknown Worth preset";
+        assert pkgs.lib.assertMsg (preset == null || symbols == null) "choose either a Worth preset or explicit symbols";
+        assert pkgs.lib.assertMsg (preset != "3d-world" || !cRounding) "3d-world only supports the f64 float stack";
+        mkModule {
+          lang = true;
+          inherit simd cRounding preset;
+          profile = validateProfile profile;
+          floatStacks = if preset == "3d-world" then "f64" else if preset == "3d-essentials" then "standard" else "full";
+          selection = if preset == "3d-world" then selectSymbols (map (name: "cr_${name}") worldKernels)
+          else if preset == "3d-essentials" then
+            selectSymbols (builtins.concatMap (name: [ "cr_${name}" "cr_${name}f" ]) geometryKernels)
+          else if symbols == null then null else selectSymbols symbols;
+        };
     in { inherit version kernels mkModule mkScalar mkBatch; };
     make = pkgs: let
       inherit (wasm pkgs) version kernels mkModule mkScalar mkBatch;
@@ -151,6 +169,10 @@
       language = mkModule { lang = true; };
       languageSafe = mkModule { lang = true; profile = "ReleaseSafe"; };
       languageSimd = mkModule { lang = true; simd = true; };
+      language3d = mkBatch { preset = "3d-essentials"; simd = false; };
+      language3dSimd = mkBatch { preset = "3d-essentials"; };
+      languageWorld = mkBatch { preset = "3d-world"; simd = false; };
+      languageWorldSimd = mkBatch { preset = "3d-world"; };
       languageCRounding = mkBatch { cRounding = true; };
       languageSelected = mkBatch {
         cRounding = true;
@@ -381,7 +403,8 @@
             '${language}' '${languageSafe}' '${languageSimd}' '${cli}/bin/core-math-wasm' \
             '${nativeReference}/bin/core-math-native-reference' '${atan2Vectors}' '${unary64Vectors}' '${roundingGuardControl}' '${hypotVectors}' '${rawBinary64}' '${powVectors}' \
             '${oracle}/bin/product-error' '${atan2piVectors}' '${oracle}/bin/binary128-vectors' '${oracle}/bin/binary80-vectors' \
-            '${selectedPatrol}' '${selectedPrecision}' '${cRounding}' '${languageCRounding}' '${languageSelected}' || exit "$?"
+            '${selectedPatrol}' '${selectedPrecision}' '${cRounding}' '${languageCRounding}' '${languageSelected}' \
+            '${language3d}' '${language3dSimd}' '${languageWorld}' '${languageWorldSimd}' || exit "$?"
         '';
       };
       checkCRounding = pkgs.writeShellApplication {
@@ -394,7 +417,7 @@
             '${nativeReference}/bin/core-math-native-reference' '${oracle}/bin/oracle' '${core-math}' full
         '';
       };
-    in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd languageSimdGeneric languageSimdScalar languageCRounding cli nativeReference upstreamBinary64 upstreamBinary32 upstreamBinary128 upstreamBinary80 cRounding checkCRounding; };
+    in { inherit module safe broken oracle suite benchmark batch language languageSafe languageSimd language3d language3dSimd languageWorld languageWorldSimd languageSimdGeneric languageSimdScalar languageCRounding cli nativeReference upstreamBinary64 upstreamBinary32 upstreamBinary128 upstreamBinary80 cRounding checkCRounding; };
   in {
     lib.mkScalar = { system, ... }@args: (wasm (import nixpkgs { inherit system; })).mkScalar (builtins.removeAttrs args [ "system" ]);
     lib.mkBatch = { system, ... }@args: (wasm (import nixpkgs { inherit system; })).mkBatch (builtins.removeAttrs args [ "system" ]);
@@ -405,6 +428,12 @@
       benchmark = p.benchmark;
       batch-fixture = p.batch;
       batch = p.language;
+      batch-3d = p.language3d;
+      batch-3d-simd = p.language3dSimd;
+      batch-3d-world = p.languageWorld;
+      batch-3d-world-simd = p.languageWorldSimd;
+      batch-deluxe = p.language;
+      batch-deluxe-simd = p.languageSimd;
       batch-safe = p.languageSafe;
       batch-simd = p.languageSimd;
       batch-c-rounding = p.languageCRounding;

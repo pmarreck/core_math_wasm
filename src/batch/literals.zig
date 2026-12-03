@@ -39,18 +39,20 @@ pub noinline fn parse(token: []const u8, types: p.StackTypes, high: *u64, compti
         if (!types.containsInt(value)) return error.Syntax;
         return .{ .int = value };
     }
-    if (types.precision.short()) |format| {
-        if (hex(u16, token, 4)) |encoded| return .{ .short = encoded };
-        if (!decimalFloat(token)) return error.Syntax;
-        return .{ .short = short_float.parseDecimal(format, token) catch return error.Syntax };
-    }
-    if (types.precision.wide()) |format| {
-        const bits = hex(u128, token, if (format == .b80) 20 else 32) orelse parsed: {
+    if (comptime @import("options").float_stacks == .full) {
+        if (types.precision.short()) |format| {
+            if (hex(u16, token, 4)) |encoded| return .{ .short = encoded };
             if (!decimalFloat(token)) return error.Syntax;
-            break :parsed wide_float.parseDecimal(format, token) catch return error.Syntax;
-        };
-        if (!wide_float.canonical(format, bits)) return error.Syntax;
-        return wide(bits, high);
+            return .{ .short = short_float.parseDecimal(format, token) catch return error.Syntax };
+        }
+        if (types.precision.wide()) |format| {
+            const bits = hex(u128, token, if (format == .b80) 20 else 32) orelse parsed: {
+                if (!decimalFloat(token)) return error.Syntax;
+                break :parsed wide_float.parseDecimal(format, token) catch return error.Syntax;
+            };
+            if (!wide_float.canonical(format, bits)) return error.Syntax;
+            return wide(bits, high);
+        }
     }
     if (!decimalFloat(token)) return error.Syntax;
     const value: f64 = if (types.precision == .f32)
