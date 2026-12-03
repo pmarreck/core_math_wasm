@@ -11,13 +11,14 @@ const instruction_len = 9;
 const wide_extra = 8;
 const Opcode = enum(u8) { word = 0, int = 1, float = 2, param = 3, repeat = 4, end = 5, control = 6, short = 7, wide = 8, register = 9 };
 const limits_len = 4;
+const signed32_flag: u8 = 0x80;
 pub const max_len = header_len + p.max_params + p.max_instructions * (instruction_len + wide_extra) + limits_len;
 
 pub fn encode(program: *const p.Program, buffer: *[max_len]u8) usize {
     @memcpy(buffer[0..magic.len], magic);
     std.mem.writeInt(u16, buffer[4..6], program.count, .little);
-    buffer[6] = program.arity;
-    buffer[7] = @bitCast(program.types);
+    buffer[6] = program.arity | if (program.types.signed32) signed32_flag else @as(u8, 0);
+    buffer[7] = @truncate(@as(u16, @bitCast(program.types)));
     for (buffer[header_len..][0..program.arity], program.kinds[0..program.arity]) |*dest, kind| {
         dest.* = @backingInt(kind);
     }
@@ -58,7 +59,7 @@ pub fn decode(program: *p.Program, input: []const u8) p.Status {
     if (input.len < header_len or !std.mem.eql(u8, input[0..magic.len], magic)) {
         return .invalid_template;
     }
-    const types: p.StackTypes = @bitCast(input[7]);
+    const types: p.StackTypes = @bitCast(@as(u16, input[7]) | (@as(u16, input[6] & signed32_flag) << 1));
     if (!types.valid()) return .invalid_template;
     if (!types.supported()) return .unsupported_stack_type;
     var bytes = input;
@@ -71,7 +72,7 @@ pub fn decode(program: *p.Program, input: []const u8) p.Status {
         for (limits) |limit| if (limit > text_stack.capacity) return .invalid_template;
     }
     const count = std.mem.readInt(u16, bytes[4..6], .little);
-    const arity = bytes[6];
+    const arity = bytes[6] & ~signed32_flag;
     const first = header_len + @as(usize, arity);
     if (count == 0 or count > p.max_instructions or arity > p.max_params or
         bytes.len < first + @as(usize, count) * instruction_len) return .invalid_template;

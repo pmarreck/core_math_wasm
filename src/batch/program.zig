@@ -318,10 +318,10 @@ const Compiler = struct {
         if (conversionAlias(token, allow_aliases)) |alias| {
             const word: Word = switch (alias) {
                 .@">f", .to_f => .to_float,
-                .@">i", .to_i => if (types.intKind() == .int) .to_int else return error.ArgumentType,
+                .@">i", .to_i => if (types.intKind() != .u32) .to_int else return error.ArgumentType,
                 .@">u", .to_u, .to_unsigned => if (types.intKind() == .u32) .to_int else return error.ArgumentType,
-                .@"s>f" => if (types.intKind() == .int) .to_float else return error.ArgumentType,
-                .@"f>s" => return if (types.intKind() == .int) .{ .word = .to_int } else error.ArgumentType,
+                .@"s>f" => if (types.intKind() != .u32) .to_float else return error.ArgumentType,
+                .@"f>s" => return if (types.intKind() != .u32) .{ .word = .to_int } else error.ArgumentType,
             };
             return .{ .word = self.rounding.resolve(word) };
         }

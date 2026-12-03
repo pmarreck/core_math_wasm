@@ -225,13 +225,14 @@ bitwise operations, checked shifts and powers, and bounded loops.
 
 Programs default to `i64` integers and `f64` floats. Put `u32 f32 stacktypes`
 at the beginning to use checked unsigned integers and binary32 arithmetic.
-You can set either stack on its own. The float stack also supports `b16`, `bf16`,
+`i32 stacktypes` selects signed 32-bit integers with exact JavaScript number
+arguments and results. You can set either stack on its own. The float stack also supports `b16`, `bf16`,
 `b80`, and `b128` with exact bit-pattern arguments and results. [Stack type reference](docs/batch-runtime.md#program-stack-types).
 
 Use `.` to emit an integer result and `f.` to emit a float. A program can emit
 up to 65,536 values and must finish with both stacks empty. The CLI prints
 one result per line. Use `--json` for a typed result array and any row-major
-matrix output. JSON encodes integer values as decimal strings to preserve all bits.
+matrix output. JSON encodes `i64` and `u32` values as decimal strings to preserve all bits.
 It also uses strings for `NaN`, infinities, and negative zero. `--data FILE`
 accepts a JSON number array, and `-` reads from stdin in place of a filename
 or the program. Run `--help` for seeded random inputs and `--about` for the

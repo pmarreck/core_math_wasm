@@ -1,29 +1,11 @@
-import {encodedTypes, floatTypes, instantiateRegisters, readCell, readDump} from './batch-results.mjs';
-
-const names = [
-  'ok', 'input_limit', 'syntax', 'nesting', 'instruction_limit', 'storage_full',
-  'invalid_handle', 'arity', 'arg_type', 'not_bound', 'underflow', 'overflow',
-  'divide_zero', 'conversion', 'loop_limit', 'work_limit', 'final_shape', 'matrix_bounds',
-  'missing_seed', 'invalid_template', 'result_limit', 'boolean', 'shift_range', 'exponent_range',
-  'expectation_failed', 'unresolved_rounding', 'unsupported_rounding', 'unsupported_kernel', 'type_conflict',
-  'invalid_string', 'string_limit', 'echo_length', 'echo_byte', 'echo_limit',
-  'text_mode', 'format_syntax', 'format_limit', 'not_lowerable', 'result_shape', 'unsupported_stack_type',
-];
-
-export class BatchError extends Error {
-  constructor(status, detail) {
-    super(detail ?? names[status] ?? `unexpected batch status ${status}`);
-    this.name = 'BatchError';
-    this.code = names[status];
-  }
-}
+import {BatchError, cellTags, directI32Callable, i32, integerKind} from './batch-abi.mjs';
+import {floatTypes, instantiateRegisters, kinds, readCell, readDump} from './batch-results.mjs';
+export {BatchError} from './batch-abi.mjs';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
-const cellTags = Object.freeze({i64:1, f64:2, u32:3, f32:4, b16:5, bf16:6, b80:7, b128:8, 'auto-int':254, 'auto-float':255});
 const floatBitWidths = Object.freeze({b16:16, bf16:16, b80:80, b128:128});
-const kinds = [undefined, 'i64', 'f64', 'u32', 'f32', ...encodedTypes];
 const maxTemplateBytes = 8 + 64 + 4096 * 17 + 4;
 
 // (module (func (result i32) i32.const 0 i8x16.splat i8x16.extract_lane_u 0))
@@ -112,6 +94,10 @@ function directCallable({run, status}, schema, results, readResult) {
     const fixed = directFloatCallable(run, schema.length, finish);
     if (fixed) return fixed;
   }
+  if (schema.every(kind => kind === cellTags.i32)) {
+    const fixed = directI32Callable(run, schema.length, finish);
+    if (fixed) return fixed;
+  }
   return (...args) => {
     if (args.length !== schema.length) throw new BatchError(7);
     for (let i = 0; i < args.length; ++i) {
@@ -119,7 +105,8 @@ function directCallable({run, status}, schema, results, readResult) {
       if (kind === cellTags.f64 || kind === cellTags.f32) {
         if (typeof value !== 'number') throw new BatchError(8);
         if (Number.isNaN(value)) args[i] = NaN;
-      } else if (typeof value !== 'bigint') {
+      } else if (kind === cellTags.i32) i32(value);
+      else if (typeof value !== 'bigint') {
         throw new BatchError(8);
       } else if (kind === cellTags.u32) {
         if (BigInt.asUintN(32, value) !== value) throw new BatchError(8);
@@ -279,7 +266,7 @@ export class Batch {
 
   programTypes(program) {
     const types = this.#entry(program).types ?? this.exportTemplate(program)[7];
-    return {int:types & 1 ? 'u32' : 'i64', float:floatTypes[(types >> 1) & 7]};
+    return {int:integerKind(types), float:floatTypes[(types >> 1) & 7]};
   }
 
   programTextMode(program) {
@@ -302,7 +289,7 @@ export class Batch {
     if (results.length > 64) throw new BatchError(20);
     const resultTags = Uint8Array.from(results, kind => {
       const tag = Object.hasOwn(cellTags, kind) && cellTags[kind];
-      if (!tag || tag > cellTags.f32) throw new BatchError(8);
+      if (!tag || (tag > cellTags.f32 && tag !== cellTags.i32)) throw new BatchError(8);
       return tag;
     });
     if (typeof this.#wasm.batch_lower !== 'function') throw new BatchError(37);
@@ -425,8 +412,9 @@ export class Batch {
     this.#bytes.set(bytes, offset);
     const handle = this.#wasm.batch_install_template(bytes.length);
     // The guest validates the header and all schema bytes before publishing.
-    const arity = handle ? this.#bytes[offset + 6] : 0;
-    return this.#register(handle, this.#bytes.slice(offset + 8, offset + 8 + arity), this.#bytes[offset + 7]);
+    const arity = handle ? this.#bytes[offset + 6] & 0x7f : 0;
+    const types = this.#bytes[offset + 7] | ((this.#bytes[offset + 6] & 0x80) << 1);
+    return this.#register(handle, this.#bytes.slice(offset + 8, offset + 8 + arity), types);
   }
 
   bind(program, args = []) {
@@ -434,7 +422,7 @@ export class Batch {
     if (args.length > 64) throw new BatchError(1);
     for (let i = 0; i < args.length; ++i) {
       const value = args[i];
-      let kind = kindOf(value);
+      let kind = schema[i] === cellTags.i32 ? cellTags.i32 : kindOf(value);
       if (schema[i] === 3 && kind === 1) {
         if (BigInt.asUintN(32, value) !== value) throw new TypeError('expected an unsigned 32-bit bigint');
         kind = 3;
@@ -446,6 +434,10 @@ export class Batch {
         else this.#view.setFloat64(at, value, true);
       }
       else if (kind === 1 || kind === 3) this.#view.setBigInt64(at, value, true);
+      else if (kind === cellTags.i32) {
+        this.#view.setInt32(at, i32(value), true);
+        this.#view.setUint32(at + 4, 0, true);
+      }
       else if (kind === 4) {
         if (Number.isNaN(value)) this.#view.setUint32(at, 0x7fc00000, true);
         else this.#view.setFloat32(at, value, true);
@@ -491,6 +483,10 @@ export class Batch {
     const dump = this.#offsets[14];
     if (dump && this.#bytes[dump]) Object.defineProperty(values, 'dump', {value:readDump(this.#view, dump, this.byteOutput())});
     return values;
+  }
+
+  resultKinds() {
+    return Array.from({length:this.#wasm.batch_result_count()}, (_, i) => kinds[this.#bytes[this.#offsets[6] + 16 * i + 8]]);
   }
 
   output() {

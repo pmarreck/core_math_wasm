@@ -923,3 +923,23 @@ These results cover boundary costs for this standalone integer update.
 The trace starts in BAM and establishes replay parity for the same integer
 inputs. Historical floating-point replays need their original heading
 calculation to retain their existing digests.
+
+#### Signed i32 JavaScript adapter
+
+The same benchmark also measures `i32 stacktypes` with signed JavaScript
+number arguments and results. The heading and turn step carry the same
+32 bits as in the `u32` program. The subtraction result is already signed.
+The two programs, the raw Wasm call, and native JS reproduced the same
+8,192-step trace and checksum `1229462981`.
+
+| Host | Native JS | Generated raw Wasm | `compileDirect` u32 | `compileDirect` i32 |
+| --- | ---: | ---: | ---: | ---: |
+| Linux, one CPU available, Node 24.22.3 | 41.4 ns | 49.4 ns | 257.6 ns | 52.7 ns |
+| Linux, twelve CPUs available, Node 24.22.3 | 42.5 ns | 52.3 ns | 271.7 ns | 53.9 ns |
+| Apple M4 Max, Node 24.21.0 | 20.2 ns | 22.8 ns | 91.2 ns | 23.6 ns |
+
+Each column uses the same warmed harness, two results, and checksum work.
+The `i32` call includes public argument validation and the host's signed-bit
+conversion of the inputs. All entries are medians of three fresh process
+medians. The 3D Essentials SIMD module grew from 589,325 to 624,252 bytes
+with the additional signed integer stack.

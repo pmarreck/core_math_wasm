@@ -3,6 +3,7 @@ import {Batch} from './batch.mjs';
 
 const client = new Batch(workerData.module);
 const program = client.installTemplate(new Uint8Array(workerData.template));
+const tagNumericResults = client.programTypes(program).int === 'i32';
 
 parentPort.on('message', ({jobs, start}) => {
   const values = [];
@@ -17,6 +18,7 @@ parentPort.on('message', ({jobs, start}) => {
       const dump = emitted.dump;
       const bytes = dump ? {stdout:dump.stdout, stderr:dump.stderr} : client.byteOutput();
       const result = {values:emitted, output, ...bytes};
+      if (tagNumericResults) result.kinds = client.resultKinds();
       if (dump) result.dump = dump;
       values.push(result);
       transfers.push(output.buffer);

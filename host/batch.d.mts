@@ -1,9 +1,10 @@
-export type CellKind = 'i64' | 'u32' | 'f64' | 'f32' | 'b16' | 'bf16' | 'b80' | 'b128';
+export type IntegerKind = 'i64' | 'u32' | 'i32';
+export type CellKind = IntegerKind | 'f64' | 'f32' | 'b16' | 'bf16' | 'b80' | 'b128';
 export type ShortFloat = {readonly kind: 'b16' | 'bf16'; readonly bits: bigint};
 export type WideFloat = {readonly kind: 'b80' | 'b128'; readonly bits: bigint};
 export type Cell = bigint | number | ShortFloat | WideFloat;
 export type ArgumentKind = CellKind | 'auto-int' | 'auto-float';
-export type DirectResultKind = 'i64' | 'u32' | 'f64' | 'f32';
+export type DirectResultKind = IntegerKind | 'f64' | 'f32';
 type DirectValue<K> = K extends 'i64' | 'u32' ? bigint : number;
 type DirectValues<K extends readonly DirectResultKind[]> = { -readonly [I in keyof K]: DirectValue<K[I]> };
 type DirectResult<K extends readonly DirectResultKind[]> =
@@ -50,9 +51,9 @@ export interface ByteOutput {
 }
 
 export interface WorthDump extends ByteOutput {
-  readonly integerKind: 'i64' | 'u32';
-  readonly floatKind: Exclude<CellKind, 'i64' | 'u32'>;
-  readonly integers: readonly bigint[];
+  readonly integerKind: IntegerKind;
+  readonly floatKind: Exclude<CellKind, IntegerKind>;
+  readonly integers: readonly (bigint | number)[];
   readonly floats: readonly (number | ShortFloat | WideFloat)[];
   readonly registers: Readonly<Partial<RegisterColumns>>;
   readonly lane?: number;
@@ -74,7 +75,7 @@ export class BatchError extends Error {
 export class Batch {
   constructor(module: WebAssembly.Module);
   compile(source: string, schema?: readonly ArgumentKind[]): CompiledProgram;
-  programTypes(program: CompiledProgram): {int: 'i64' | 'u32'; float: Exclude<CellKind, 'i64' | 'u32'>};
+  programTypes(program: CompiledProgram): {int: IntegerKind; float: Exclude<CellKind, IntegerKind>};
   programTextMode(program: CompiledProgram): 'utf8' | 'utf16';
   callable(source: string, schema?: readonly ArgumentKind[]): ((...args: Cell[]) => RunResult) & {release(): void};
   compileDirect<const K extends readonly DirectResultKind[]>(source: string, schema: readonly ArgumentKind[],
@@ -90,6 +91,7 @@ export class Batch {
   release(program: CompiledProgram): void;
   setData(values: ArrayLike<number>): number;
   run(options?: RunOptions): RunResult;
+  resultKinds(): CellKind[];
   output(): Float64Array;
   byteOutput(): ByteOutput | undefined;
   stdoutWrites(): {readonly beforeResult: number; readonly bytes: Uint8Array}[];

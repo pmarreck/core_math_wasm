@@ -20,21 +20,32 @@ pub fn evaluate(
     secure_seed: ?*const [32]u8,
     results: *Results,
 ) p.Status {
-    const mode = @as(u8, @bitCast(program.types)) & 0xf;
-    return switch (mode) {
-        0 => evaluateTyped(i64, f64, program, args, data, matrices, seed, stream, secure_seed, results),
-        1 => evaluateTyped(u32, f64, program, args, data, matrices, seed, stream, secure_seed, results),
-        2 => if (float_stacks == .f64) .unsupported_stack_type else evaluateTyped(i64, f32, program, args, data, matrices, seed, stream, secure_seed, results),
-        3 => if (float_stacks == .f64) .unsupported_stack_type else evaluateTyped(u32, f32, program, args, data, matrices, seed, stream, secure_seed, results),
-        else => if (float_stacks != .full) .unsupported_stack_type else switch (mode) {
-            4, 6 => evaluateTyped(i64, u16, program, args, data, matrices, seed, stream, secure_seed, results),
-            5, 7 => evaluateTyped(u32, u16, program, args, data, matrices, seed, stream, secure_seed, results),
-            8 => evaluateTyped(i64, f80, program, args, data, matrices, seed, stream, secure_seed, results),
-            9 => evaluateTyped(u32, f80, program, args, data, matrices, seed, stream, secure_seed, results),
-            10 => evaluateTyped(i64, f128, program, args, data, matrices, seed, stream, secure_seed, results),
-            11 => evaluateTyped(u32, f128, program, args, data, matrices, seed, stream, secure_seed, results),
-            else => unreachable,
-        },
+    return switch (program.types.intKind()) {
+        .int => evaluateFloat(i64, program, args, data, matrices, seed, stream, secure_seed, results),
+        .u32 => evaluateFloat(u32, program, args, data, matrices, seed, stream, secure_seed, results),
+        .i32 => evaluateFloat(i32, program, args, data, matrices, seed, stream, secure_seed, results),
+        else => unreachable,
+    };
+}
+
+fn evaluateFloat(
+    comptime Int: type,
+    program: *const p.Program,
+    args: *const Arguments,
+    data: []const f64,
+    matrices: *Matrices,
+    seed: u64,
+    stream: u64,
+    secure_seed: ?*const [32]u8,
+    results: *Results,
+) p.Status {
+    return switch (program.types.precision) {
+        .f64 => evaluateTyped(Int, f64, program, args, data, matrices, seed, stream, secure_seed, results),
+        .f32 => if (float_stacks == .f64) .unsupported_stack_type else evaluateTyped(Int, f32, program, args, data, matrices, seed, stream, secure_seed, results),
+        .b16, .bf16 => if (float_stacks != .full) .unsupported_stack_type else evaluateTyped(Int, u16, program, args, data, matrices, seed, stream, secure_seed, results),
+        .b80 => if (float_stacks != .full) .unsupported_stack_type else evaluateTyped(Int, f80, program, args, data, matrices, seed, stream, secure_seed, results),
+        .b128 => if (float_stacks != .full) .unsupported_stack_type else evaluateTyped(Int, f128, program, args, data, matrices, seed, stream, secure_seed, results),
+        else => unreachable,
     };
 }
 

@@ -94,7 +94,7 @@ export fn batch_compile(source_len: u32, argc: u32) u32 {
     if (setStatus(program.compile(source[0..source_len], kinds[0..argc], &compile_info)) != 0) return 0;
     const handle = publish(index);
     if (handle != 0) {
-        compile_info.types = @as(u8, @bitCast(program.types));
+        compile_info.types = @as(u16, @bitCast(program.types));
         for (program.kinds[0..argc], kinds[0..argc]) |kind, *wire| wire.* = @backingInt(kind);
     }
     return handle;
@@ -237,6 +237,7 @@ export fn batch_bind(handle: u32, argc: u32) u32 {
             .int => .{ .int = @bitCast(bits) },
             .float => .{ .float = @bitCast(bits) },
             .u32 => .{ .int = std.math.cast(u32, bits) orelse return setStatus(.arg_type) },
+            .i32 => .{ .int = @as(i32, @bitCast(std.math.cast(u32, bits) orelse return setStatus(.arg_type))) },
             .f32 => .{ .float = @as(f32, @bitCast(std.math.cast(u32, bits) orelse return setStatus(.arg_type))) },
             .b16, .bf16 => .{ .short = std.math.cast(u16, bits) orelse return setStatus(.arg_type) },
             .b80, .b128 => blk: {

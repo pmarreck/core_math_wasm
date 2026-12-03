@@ -5,6 +5,7 @@ const wasm = std.wasm;
 const max_instructions = 128;
 const max_results = p.max_params;
 const Kernel = @import("lower-kernels.zig").Kernel;
+const numeric = @import("lower-numeric.zig");
 const Error = error{ NotLowerable, ResultShape, Underflow };
 
 const Writer = @import("wasm-writer.zig").Writer;
@@ -45,10 +46,15 @@ const Lowering = struct {
     ints: Stack = .{},
     floats: Stack = .{},
 
-    fn store(self: *Lowering, kind: p.Kind) void {
+    fn reserveLocal(self: *Lowering, kind: p.Kind) u16 {
         const index: u16 = @intCast(self.params.len + self.local_count);
         self.locals[self.local_count] = kind;
         self.local_count += 1;
+        return index;
+    }
+
+    fn store(self: *Lowering, kind: p.Kind) void {
+        const index = self.reserveLocal(kind);
         self.code.reference(.local_set, index);
         self.stack(kind).push(index);
     }
@@ -126,11 +132,7 @@ const Lowering = struct {
             w.op(.i32_or);
             w.op(.i32_and);
         }
-        w.emptyBlock(.@"if");
-        w.i32Constant(@intCast(@backingInt(p.Status.unresolved_rounding)));
-        w.reference(.global_set, 1);
-        w.reference(.br, 2);
-        w.op(.end);
+        numeric.guard(w, .unresolved_rounding, 2);
         w.op(.end);
     }
 
@@ -156,73 +158,29 @@ const Lowering = struct {
     fn predicate(self: *Lowering, op: p.Word) Error!void {
         const right = try self.floats.pop();
         const w = &self.code;
-        w.op(.i32_const);
-        w.byte(0);
+        w.i32Constant(0);
+        const wide = self.float_kind == .float;
         switch (op) {
             .fisnan => {
                 w.reference(.local_get, right);
                 w.reference(.local_get, right);
-                w.op(self.floatOpcode(.f32_ne, .f64_ne));
+                row_ops.compare(w, .@"f<>", wide, false);
             },
             .fisfinite => {
                 w.reference(.local_get, right);
-                w.op(self.floatOpcode(.f32_abs, .f64_abs));
-                if (self.float_kind == .f32) {
-                    w.op(.f32_const);
-                    w.put(&.{ 0, 0, 0x80, 0x7f }); // +infinity, little endian
-                } else w.f64Constant(std.math.inf(f64));
-                w.op(self.floatOpcode(.f32_lt, .f64_lt));
+                row_ops.floatArithmetic(w, .fabs, wide, false);
+                row_ops.constant(w, std.math.inf(f64), wide, false);
+                row_ops.compare(w, .@"f<", wide, false);
             },
             else => {
                 w.reference(.local_get, try self.floats.pop());
                 w.reference(.local_get, right);
-                w.op(switch (op) {
-                    .@"f<" => self.floatOpcode(.f32_lt, .f64_lt),
-                    .@"f<=" => self.floatOpcode(.f32_le, .f64_le),
-                    .@"f>" => self.floatOpcode(.f32_gt, .f64_gt),
-                    .@"f>=" => self.floatOpcode(.f32_ge, .f64_ge),
-                    .@"f=" => self.floatOpcode(.f32_eq, .f64_eq),
-                    .@"f<>" => self.floatOpcode(.f32_ne, .f64_ne),
-                    else => unreachable,
-                });
+                row_ops.compare(w, op, wide, false);
             },
         }
         // Wasm comparisons yield 0 or 1. Worth true has all bits set.
         w.op(.i32_sub);
         if (self.int_kind == .int) w.op(.i64_extend_i32_s);
-        self.store(self.int_kind);
-    }
-
-    fn toInt(self: *Lowering, op: p.Word) Error!void {
-        const wide = self.float_kind == .float;
-        const unsigned = self.int_kind == .u32;
-        const w = &self.code;
-        w.reference(.local_get, try self.floats.pop());
-        w.op(switch (op) {
-            .to_int => self.floatOpcode(.f32_trunc, .f64_trunc),
-            .to_int_floor => self.floatOpcode(.f32_floor, .f64_floor),
-            .to_int_ceil => self.floatOpcode(.f32_ceil, .f64_ceil),
-            .to_int_nearest_even => self.floatOpcode(.f32_nearest, .f64_nearest),
-            else => unreachable,
-        });
-        self.store(self.float_kind);
-        const rounded = try self.floats.pop();
-        w.reference(.local_get, rounded);
-        row_ops.constant(w, if (unsigned) 0 else -0x1p63, wide, false);
-        w.op(self.floatOpcode(.f32_ge, .f64_ge));
-        w.reference(.local_get, rounded);
-        row_ops.constant(w, if (unsigned) 0x1p32 else 0x1p63, wide, false);
-        w.op(self.floatOpcode(.f32_lt, .f64_lt));
-        w.op(.i32_and);
-        w.op(.i32_eqz);
-        w.emptyBlock(.@"if");
-        w.i32Constant(@backingInt(p.Status.conversion));
-        w.reference(.global_set, 1);
-        w.reference(.br, 1);
-        w.op(.end);
-        self.guarded = true;
-        w.reference(.local_get, rounded);
-        w.op(if (unsigned) self.floatOpcode(.i32_trunc_f32_u, .i32_trunc_f64_u) else self.floatOpcode(.i64_trunc_f32_s, .i64_trunc_f64_s));
         self.store(self.int_kind);
     }
 
@@ -264,22 +222,48 @@ const Lowering = struct {
                 self.store(kind);
             },
             .@"f<", .@"f<=", .@"f>", .@"f>=", .@"f=", .@"f<>", .fisnan, .fisfinite => try self.predicate(op),
+            .@"<", .@">", .@"<>", .@"=", .@"0<>" => {
+                if (self.int_kind != .i32) return error.NotLowerable;
+                const right = try self.ints.pop();
+                self.code.i32Constant(0);
+                self.code.reference(.local_get, if (op == .@"0<>") right else try self.ints.pop());
+                if (op == .@"0<>") self.code.i32Constant(0) else self.code.reference(.local_get, right);
+                self.code.op(switch (op) {
+                    .@"<" => .i32_lt_s,
+                    .@">" => .i32_gt_s,
+                    .@"=" => .i32_eq,
+                    else => .i32_ne,
+                });
+                self.code.op(.i32_sub);
+                self.store(self.int_kind);
+            },
+            .add, .sub, .mul, .div => {
+                if (self.int_kind != .i32) return error.NotLowerable;
+                const right = try self.ints.pop();
+                const left = try self.ints.pop();
+                const intermediate = self.reserveLocal(.int);
+                numeric.checkedI32(&self.code, op, left, right, intermediate);
+                self.guarded = true;
+                self.store(self.int_kind);
+            },
             .wrap_add, .wrap_sub, .wrap_mul => {
                 const right = try self.ints.pop();
                 self.code.reference(.local_get, try self.ints.pop());
                 self.code.reference(.local_get, right);
-                row_ops.wrappingArithmetic(&self.code, op, self.int_kind == .u32, false);
+                row_ops.wrappingArithmetic(&self.code, op, self.int_kind != .int, false);
                 self.store(self.int_kind);
             },
             .to_float => {
-                self.code.reference(.local_get, try self.ints.pop());
-                self.code.op(if (self.int_kind == .u32)
-                    self.floatOpcode(.f32_convert_i32_u, .f64_convert_i32_u)
-                else
-                    self.floatOpcode(.f32_convert_i64_s, .f64_convert_i64_s));
+                numeric.toFloat(&self.code, self.float_kind == .float, self.int_kind, try self.ints.pop());
                 self.store(self.float_kind);
             },
-            .to_int, .to_int_floor, .to_int_ceil, .to_int_nearest_even => try self.toInt(op),
+            .to_int, .to_int_floor, .to_int_ceil, .to_int_nearest_even => {
+                const input = try self.floats.pop();
+                const rounded = self.reserveLocal(self.float_kind);
+                numeric.toInt(&self.code, op, self.float_kind == .float, self.int_kind, input, rounded);
+                self.guarded = true;
+                self.store(self.int_kind);
+            },
             .fadd, .fsub, .fmul, .fdiv, .fmin, .fmax => {
                 const right = try self.floats.pop();
                 self.code.reference(.local_get, try self.floats.pop());
@@ -325,8 +309,8 @@ const Lowering = struct {
             .param => |index| self.stack(self.params[index]).push(index),
             .word => |op| try self.word(op),
             .int => |number| {
-                if (self.int_kind == .u32) {
-                    self.code.i32Constant(@bitCast(@as(u32, @intCast(number))));
+                if (self.int_kind != .int) {
+                    self.code.i32Constant(@truncate(number));
                 } else {
                     var encoded: [10]u8 = undefined;
                     std.leb.writeSignedFixed(10, &encoded, number);

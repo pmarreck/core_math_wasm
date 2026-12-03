@@ -8,6 +8,7 @@ const {Batch, module} = await loadProduct(product);
 const batch = new Batch(module);
 const source = 'u32 stacktypes $0 $1 wrap_add dup . $2 swap wrap_sub .';
 const direct = batch.compileDirect(source, ['u32', 'u32', 'u32'], ['u32', 'u32']);
+const directSigned = batch.compileDirect(source.replace('u32', 'i32'), ['i32', 'i32', 'i32'], ['i32', 'i32']);
 
 const provider = new WebAssembly.Instance(module).exports;
 const memory = new Uint8Array(provider.memory.buffer);
@@ -35,6 +36,10 @@ function checked(heading, step, target) {
   return [Number(next), Number(errorBits) | 0];
 }
 
+function checkedSigned(heading, step, target) {
+  return directSigned(heading | 0, step | 0, target | 0);
+}
+
 const turns = 8192;
 const steps = new Int32Array(turns), targets = new Uint32Array(turns);
 let seed = 0xc0a57;
@@ -45,7 +50,7 @@ for (let i = 0; i < turns; i++) {
   targets[i] = seed;
 }
 
-const paths = {nativeJS: js, rawWasm: raw, directWorth: checked};
+const paths = {nativeJS: js, rawWasm: raw, directWorth: checked, signedWorth: checkedSigned};
 let heading = 0xfffffff0;
 for (let i = 0; i < turns; i++) {
   const next = BigInt.asUintN(32, BigInt(heading) + BigInt(steps[i]));

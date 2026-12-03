@@ -101,7 +101,7 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
             switch (op) {
                 .@"." => {
                     if (self.ni == 0) return .underflow;
-                    return self.results.emit(if (Int == u32) .u32 else .int, @as(IntBits, @bitCast(self.popInt())));
+                    return self.results.emit(if (Int == u32) .u32 else if (Int == i32) .i32 else .int, @as(IntBits, @bitCast(self.popInt())));
                 },
                 .@"f." => {
                     if (self.nf == 0) return .underflow;
@@ -146,8 +146,8 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     const b = self.popInt();
                     const a = &self.ints[self.ni - 1];
                     if (b == 0) return .divide_zero;
-                    if (comptime Int == i64) {
-                        if (a.* == std.math.minInt(i64) and b == -1) return .overflow;
+                    if (comptime @typeInfo(Int).int.signedness == .signed) {
+                        if (a.* == std.math.minInt(Int) and b == -1) return .overflow;
                     }
                     a.* = if (op == .div) @divTrunc(a.*, b) else rounding.divide(a.*, b, op);
                 },

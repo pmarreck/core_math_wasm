@@ -10,7 +10,8 @@ Run a Worth program, the bounded Forth-like language for CORE-MATH.
 Use spaces, tabs, or line breaks between words.
 Use {0}, {1}, ... to select zero-based arguments, or {} for successive arguments.
 The defaults are i64 for integers and f64 for decimals with a point or exponent.
-Start with u32 f32 stacktypes to select unsigned integers and binary32 floats.
+Use i32 or u32 with stacktypes for signed or unsigned 32-bit integers.
+For example, u32 f32 stacktypes also selects binary32 floats.
 Qualified words such as cr_sinf and cr_cosf select their compatible float type.
 The b16, bf16, b80, and b128 stacks take positional floats as exact hexadecimal bit patterns.
 Start with nearest_even integer_rounding to round integer results to even on ties.
@@ -101,8 +102,8 @@ function cell(token, position, types) {
   const width = hexDigits[types.float];
   if (integer.test(token)) {
     const value = BigInt(token);
-    const checked = types.int === 'u32' ? BigInt.asUintN(32, value) : BigInt.asIntN(64, value);
-    if (checked === value) return value;
+    const checked = types.int === 'u32' ? BigInt.asUintN(32, value) : BigInt.asIntN(types.int === 'i32' ? 32 : 64, value);
+    if (checked === value) return types.int === 'i32' ? Number(value) : value;
   } else if (width !== undefined) {
     if (token.length === width + 2 && /^0[xX][0-9a-fA-F]+$/u.test(token)) return {kind:types.float, bits:BigInt(token)};
   } else if (nanLiteral.test(token)) {
@@ -111,7 +112,7 @@ function cell(token, position, types) {
     const value = Number(token);
     if (Number.isFinite(types.float === 'f32' ? Math.fround(value) : value)) return value;
   }
-  const integers = types.int === 'u32' ? 'an unsigned u32' : 'a signed i64';
+  const integers = types.int === 'u32' ? 'an unsigned u32' : `a signed ${types.int}`;
   const floats = width === undefined ? `a finite ${types.float} decimal or NaN` : `a ${types.float} bit pattern with ${width} hex digits`;
   throw new UsageError(`argument ${position} must be ${integers} integer or ${floats}`);
 }
@@ -205,7 +206,7 @@ function jsonCell(value) {
 
 function writeResults(options, results, kindOf, output = [], stdout, textMode) {
   if (options.has('--json')) {
-    const values = results.map(value => ({kind:kindOf(value), value:jsonCell(value)}));
+    const values = results.map((value, index) => ({kind:kindOf(value, index), value:jsonCell(value)}));
     const stdoutBase64 = stdout && Buffer.from(stdout).toString('base64');
     console.log(JSON.stringify({values, output:Array.from(output, jsonCell), stdoutBase64}));
   } else if (results.length) {
@@ -220,7 +221,7 @@ function writeDump(options, dump, results = [], kindOf, output = []) {
     const toBase64 = bytes => bytes && Buffer.from(bytes).toString('base64');
     const columns = Object.fromEntries(Object.entries(registers).map(([name, cells]) => [name, Array.from(cells, jsonCell)]));
     console.log(JSON.stringify({
-      values: results.map(value => ({kind:kindOf(value), value:jsonCell(value)})),
+      values: results.map((value, index) => ({kind:kindOf(value, index), value:jsonCell(value)})),
       output: Array.from(output, jsonCell),
       dump: {integerKind, floatKind, integers:integers.map(jsonCell), floats:floats.map(jsonCell), registers:columns, lane,
         stdoutBase64:toBase64(stdout), stderrBase64:toBase64(stderr)},
@@ -321,7 +322,7 @@ const guestHints = {
   expectation_failed:'expect found unequal integer values (actual expected -- actual)',
   unresolved_rounding:'atan2 could not certify rounding. Use nan atan2_failure to allow a NaN result',
   unsupported_rounding:'pass --c-rounding to enable directed rounding on an f32 stack',
-  shift_range:'a shift count must be from 0 to 63',
+  shift_range:'a shift count must be nonnegative and smaller than the integer stack width',
   exponent_range:'** expects a nonnegative i64 exponent',
   invalid_string:'expected valid Unicode and a supported escape in a quoted string',
   string_limit:'a string can push at most 255 bytes in UTF-8 or 255 code points in UTF-16, plus its length',
@@ -394,10 +395,11 @@ async function main(regular, directed, version, argv) {
   const program = batch.compile(sourceText, args.map(arg => integer.test(arg) ? 'auto-int' : 'auto-float'));
   const types = batch.programTypes(program);
   const values = args.map((arg, index) => cell(arg, index, types));
-  const kindOf = value => typeof value === 'bigint' ? types.int : types.float;
-  if (options.has('--show-program')) showProgram(sourceText, values.map(kindOf));
+  if (options.has('--show-program')) showProgram(sourceText, args.map(arg => integer.test(arg) ? types.int : types.float));
   batch.bind(program, values);
   const results = batch.run({dataLength:batch.setData(data), seed, stream, secureSeed});
+  const resultKinds = types.int === 'i32' ? batch.resultKinds() : undefined;
+  const kindOf = (value, index) => resultKinds?.[index] ?? (typeof value === 'bigint' ? types.int : types.float);
   writeProgramResults(options, batch, results, kindOf, batch.programTextMode(program));
 }
 

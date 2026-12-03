@@ -118,12 +118,12 @@ same adapter functions and replace file reads with `fetch` plus
 serve Wasm as `application/wasm`. The packaged `loadBatchModule` can
 select between baseline and SIMD URLs.
 
-Use `number` for `f32` and `f64`, `bigint` for `i64` and `u32`, and exact
+Use `number` for `i32`, `f32`, and `f64`, `bigint` for `i64` and `u32`, and exact
 `{kind, bits: bigint}` objects for `b16`, `bf16`, `b80`, and `b128`. The CLI
 uses a decimal point or exponent to identify a floating-point argument.
-`--json` preserves integer results as decimal strings, wide and short float
-results as hexadecimal strings, and nonfinite floats and negative zero as
-strings. [Stack types](batch-runtime.md#program-stack-types)
+`--json` uses exact numbers for `i32`, decimal strings for `i64` and `u32`,
+and hexadecimal strings for wide and short floats. It also uses strings
+for nonfinite floats and negative zero. [Stack types](batch-runtime.md#program-stack-types)
 
 ## Keep intermediate work inside Worth
 

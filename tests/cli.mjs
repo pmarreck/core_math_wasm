@@ -94,6 +94,9 @@ success(['{1} {0} sub . 2.5 f.', '12', '31'], '19\n2.5\n');
 success(['nearest_even integer_rounding {0} {1} div .', '-7', '2'], '-4\n');
 success(['u32 stacktypes {} {} wrap_add . 0 1 wrap_sub . 2147483648 2 wrap_mul .', '4294967295', '1'],
   '0\n4294967295\n0\n');
+success(['--json', 'i32 stacktypes {} 1 wrap_add . -2 1 < . 3.0 f.', '2147483647'],
+  {values:[{kind:'i32',value:-2147483648},{kind:'i32',value:-1},{kind:'f64',value:3}], output:[]});
+failure(['i32 stacktypes {} .', '2147483648'], 2, /signed i32/);
 success(['--c-rounding', 'downward c_rounding f32 stacktypes {0} sin f.', '9.313225746154785e-10'],
   `${(1 - 2 ** -24) * 2 ** -30}\n`);
 failure(['downward c_rounding f32 stacktypes 1.0 sin f.'],1,/unsupported_rounding/);

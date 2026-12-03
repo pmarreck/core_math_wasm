@@ -103,8 +103,8 @@ console.log(trace(2));     // [root, sin(root), cos(sin(root))]
 
 Declare results in emission order. A single result is a scalar, multiple
 results form an array, and zero results return `undefined`. Integer inputs
-and results use `bigint` for `i64` and `u32`; floating-point values use
-`number`. The JavaScript wrapper checks argument arity and types. The
+and results use `bigint` for `i64` and `u32`. Signed `i32` and floating-point
+values use JavaScript `number`. The wrapper checks argument arity and types. The
 compiler checks result types and requires empty stacks at the end. The
 returned function lives as long as the caller holds it and uses no Worth
 handle after compilation.
@@ -117,10 +117,11 @@ swapping and dropping, and result emission. Its kernels are `sqrt`,
 `exp expm1 tanh log log2 log10`. The qualified names select the same kernels.
 It also supports the [float controls](#float-comparisons-remainder-and-rounding)
 below and [checked conversions](#converting-between-stacks) between
-`i64` or `u32` and `f64` or `f32`.
-It also supports [wrapping integer arithmetic](#wrapping-integer-arithmetic).
-Use the baseline or SIMD build. Programs that need loops, checked integer
-arithmetic, wide floats, C rounding, I/O, or other words can use
+`i64`, `i32`, or `u32` and `f64` or `f32`.
+It also supports [wrapping integer arithmetic](#wrapping-integer-arithmetic),
+signed `i32` comparisons, and checked `i32` `+`, `-`, `*`, and toward-zero `/`.
+Use the baseline or SIMD build. Programs that need loops, wide floats, C
+rounding, I/O, or additional checked integer words can use
 `Batch.callable`. Unsupported direct programs report `not_lowerable`.
 An incorrect declared result signature reports `result_shape`.
 
@@ -292,7 +293,7 @@ SIMD, or use the packaged `loadBatchModule` probe with the two variant URLs.
 | 3D World | `batch-3d-world` | `batch-3d-world-simd` | f64. Includes `sin`, `cos`, `sincos`, `asin`, `atan`, `atan2`, `hypot`, `cbrt`, `pow`, `exp`, `expm1`, and `tanh`. |
 | Deluxe | `batch-deluxe` | `batch-deluxe-simd` | All six Worth float stacks and the full pinned CORE-MATH inventory. The `batch` and `batch-simd` names also select Deluxe. |
 
-All three profiles support the `i64` and `u32` integer stacks and Wasm square
+All three profiles support the `i64`, `i32`, and `u32` integer stacks and Wasm square
 root. 3D Essentials supports the current shared game kernel binding used by
 Quiet Depths. Use 3D World once the worker's loader requests only its
 simulation kernels. Profiles report their exact kernel inventory and
@@ -701,8 +702,8 @@ console.log(fraction(4294967295n)); // 0.9999999997671694
 
 `wrap_add`, `wrap_sub`, and `wrap_mul` each have stack effect
 `( a b -- result )`. They compute `a + b`, `a - b`, and `a * b`, keeping the
-low 32 bits on `u32` and the low 64 bits on `i64`. The `i64` stack reads
-those bits as a signed two's-complement value. Plain `+`, `-`, and `*`
+low 32 bits on `i32` or `u32` and the low 64 bits on `i64`. The signed
+stacks read those bits as two's-complement values. Plain `+`, `-`, and `*`
 still report `overflow` outside the active integer type's range.
 `compileDirect` lowers each wrapping word to one Wasm integer arithmetic
 instruction. Resident `i64` frames also support these words in SIMD groups.
@@ -721,6 +722,19 @@ const update = batch.compileDirect(
 );
 const [heading, errorBits] = update(0xffffffffn, 2n, 0x80000001n);
 console.log(heading, BigInt.asIntN(32, errorBits)); // 1n -2147483648n
+```
+
+An `i32` program can carry the same BAM bits through JavaScript numbers.
+The steering error already has the signed representation, and `>>> 0`
+reads the heading as an unsigned angle.
+
+```js
+const update = batch.compileDirect(
+  'i32 stacktypes $0 $1 wrap_add dup . $2 swap wrap_sub .',
+  ['i32', 'i32', 'i32'], ['i32', 'i32'],
+);
+const [heading, error] = update(0xffffffff | 0, 2, 0x80000001 | 0);
+console.log(heading >>> 0, error); // 1 -2147483648
 ```
 
 The same initial BAM heading and integer inputs reproduce the same heading
@@ -793,7 +807,8 @@ and [`+LOOP`](https://forth-standard.org/standard/core/PlusLOOP).
 ### Program stack types
 
 Write `u32 f32 stacktypes` at the start of the source. Use one or both
-types in either order. You can also declare `i64` and `f64` explicitly. An
+types in either order. Use `i32` for signed 32-bit integers. You can also
+declare `i64` and `f64` explicitly. An
 omitted stack keeps its default type. If you use `integer_rounding`, either
 directive may come first. Each stack's type applies throughout the program,
 including definitions and loops, and travels with its compiled template.
@@ -812,12 +827,25 @@ Matrix buffers and computation use f64. `dot` rounds the final result to
 the float stack type. A `u32` matrix offset uses its signed 32-bit bit
 pattern, so `4294967295` addresses element zero of the last matrix output.
 
+`i32` accepts integers from `-2147483648` through `2147483647`, with signed
+comparisons, checked arithmetic, signed right shifts, and shift counts
+from 0 through 31. `true` is `-1`. In JavaScript, `i32` arguments and results
+are exact `number` values. Use `batch.resultKinds()` after `run()` for a
+mixed `i32` and float result array. Worker jobs for `i32` programs include
+the same kinds alongside the values. The CLI emits `i32` values as numbers
+with `--json`.
+
+```sh
+core-math-wasm --json 'i32 stacktypes {0} 1 wrap_add . -2 1 < .' 2147483647
+# {"values":[{"kind":"i32","value":-2147483648},{"kind":"i32","value":-1}],"output":[]}
+```
+
 The `f32` interpreter rounds arithmetic to binary32. Source literals round
 directly from decimal. Positional values arrive as JS numbers and round on
 binding. The CLI parses positional decimal arguments as JS numbers before
 binding. Uniform draws use the top 24 bits in `f32` programs and the top 53
-in `f64` programs. `u32` draws from `prng_bits` and `csprng_bits` keep the
-low 32 bits. Automatic SIMD packing applies to `f64` and nearest-even `f32`.
+in `f64` programs. `i32` and `u32` draws from `prng_bits` and `csprng_bits`
+keep the low 32 bits. Automatic SIMD packing applies to `f64` and nearest-even `f32`.
 
 `sincos` leaves cosine below sine, so `f. f.` emits sine first. It uses the
 paired upstream kernel for `b16`, `bf16`, `f32`, and `f64`. The
@@ -1195,11 +1223,12 @@ bytes (64), little-endian argument payloads (64 × u64), input data
 Regions 7 and 8 contain the high u64 words of wide arguments and wide results
 at the same indices as their low words. Each region is little-endian.
 Region 9 contains seven u32s of compile metadata. The first holds the
-template stack-type byte after a successful source compile. The other six
+stack-type bits after a successful source compile. Bit 8 selects `i32`
+and bits 0–7 hold the base stack and mode flags. The other six
 hold two records of source byte offset, byte length, and cell kind on a
 `type_conflict`. A second length of zero describes the explicit stack type.
 Cell kind 1 is i64, 2 is f64, 3 is u32, 4 is f32, 5 is b16, 6 is bf16, 7 is b80,
-and 8 is b128.
+8 is b128, and 9 is i32.
 On `syntax`, the first record kind is 1 for an unrecognized token or 2 for
 an invalid or missing `textmode` directive. Kind 2 uses the second record
 for the encoding name and a first length of zero for a missing directive.
@@ -1208,7 +1237,7 @@ Regions 10 and 11 hold the stdout and stderr bytes. Read `batch_byte_counts()`
 as a packed u32 with stdout length in bits 0–15 and stderr length in bits
 16–31. Region 12 holds one little-endian u32 for every emitted stdout byte.
 It gives the number of typed results already emitted before that byte.
-Kinds 3 through 6 store their bits at the low end of the payload and require
+Kinds 3 through 6 and 9 store their bits at the low end of the payload and require
 the unused high bits to be zero. Use only designated staging ranges.
 The raw memory export is for a cooperating host. Treat the compiled program
 source, argument values and dimensions as untrusted at the guest boundary.
@@ -1221,7 +1250,8 @@ region 1. Use concrete kinds for argument binding and template transport.
 `batch_export_template(handle)` writes
 compiled bytes to region 0 and returns the length. `batch_install_template(len)`
 validates that bytecode in region 0 and returns a fresh local handle. Both
-return zero on error. `batch_bind(handle, argc)` copies the
+return zero on error. The template's arity byte stores the count in bits
+0–6 and the signed 32-bit stack flag in bit 7. `batch_bind(handle, argc)` copies the
 kind-checked payloads. `batch_run(dataElements, seedBits, streamBits, seedBytes)`
 executes the active binding. Seed length is either zero or 32. Run and bind
 invalidate previous outputs. After a successful run, `batch_result_count()`

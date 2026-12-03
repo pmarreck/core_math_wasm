@@ -5,7 +5,7 @@ const wasm = std.wasm;
 pub fn valueType(kind: p.Kind) wasm.Valtype {
     return switch (kind) {
         .int => .i64,
-        .u32 => .i32,
+        .u32, .i32 => .i32,
         .float => .f64,
         .f32 => .f32,
         else => unreachable,

@@ -14,6 +14,9 @@ export function verify(module: WebAssembly.Module, BatchImpl: typeof Batch, Erro
   equal(number, Math.SQRT2, 'typed scalar result');
   equal(value, number, 'typed tuple float');
   if (tag !== 7n) throw new Error('typed tuple bigint');
+  const signedAdd = batch.compileDirect('i32 stacktypes $0 $1 wrap_add .', ['i32', 'i32'], ['i32']);
+  const signedResult: number = signedAdd(2147483647, 1);
+  equal(signedResult, -2147483648, 'typed signed i32 result');
 
   const scaleRows = batch.compileRows('f32 stacktypes $0 $1 fmul f.',
     ['f32','f32'], ['f32'], {uniform:[1]});

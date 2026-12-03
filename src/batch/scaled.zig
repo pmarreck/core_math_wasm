@@ -29,6 +29,7 @@ fn Result(comptime Int: type) type {
 fn multiplyDivide(comptime Int: type, a: Int, b: Int, divisor: Int, mode: p.Word, with_remainder: bool) Error!Result(Int) {
     if (divisor == 0) return error.DivideZero;
     if (Int == u32) return divide(Int, @as(u64, a) * b, @as(u64, divisor), mode, with_remainder);
+    if (Int == i32) return divide(Int, @as(i64, a) * b, @as(i64, divisor), mode, with_remainder);
     if (a == @as(i32, @truncate(a)) and b == @as(i32, @truncate(b))) {
         return divide(Int, a * b, divisor, mode, with_remainder);
     }

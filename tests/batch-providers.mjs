@@ -55,6 +55,49 @@ assert.equal(BigInt.asIntN(32, turnError(oneDegree, lastDegree)), 23860930n);
 assert.equal(BigInt.asIntN(32, turnError(lastDegree, oneDegree)), -23860930n);
 assert.equal(BigInt.asIntN(32, turnError(0x80000000n, 0n)), -0x80000000n);
 
+const signed32 = 'i32 stacktypes $0 $1 < . $0 $1 wrap_add . $0 S>F f.';
+const signedTypes = ['i32','i32'];
+const signedHandle = ordinary.compile(signed32, signedTypes);
+assert.deepEqual(ordinary.programTypes(signedHandle), {int:'i32', float:'f64'});
+const signedTemplate = ordinary.exportTemplate(signedHandle);
+ordinary.release(signedHandle);
+assert.equal(signedTemplate[6], 0x80 | signedTypes.length);
+const conflictingIntegerTypes = signedTemplate.slice();
+conflictingIntegerTypes[7] |= 1;
+assert.throws(() => ordinary.installTemplate(conflictingIntegerTypes), {code:'invalid_template'});
+for (const batch of clients) {
+  const handle = batch.installTemplate(signedTemplate);
+  batch.bind(handle, [-2147483648, -1]);
+  assert.deepEqual(batch.run(), [-1, 2147483647, -2147483648]);
+  assert.deepEqual(batch.resultKinds(), ['i32','i32','f64']);
+  assert.throws(() => batch.bind(handle, [2147483648, 0]), {code:'arg_type'});
+  batch.release(handle);
+  assert.deepEqual(evaluate(batch, 'i32 stacktypes 100000 100000 100000 */ . -7 1 >> .'), [100000, -4]);
+  assert.throws(() => evaluate(batch, 'i32 stacktypes -2147483648 -1 / .'), {code:'overflow'});
+  assert.throws(() => evaluate(batch, 'i32 stacktypes 1 32 << .'), {code:'shift_range'});
+  assert.deepEqual(evaluate(batch, 'i32 f32 stacktypes -2 S>F f. 2147483520.0 F>S .'), [-2, 2147483520]);
+  assert.deepEqual(evaluate(batch, 'i32 b128 stacktypes -2147483648 S>F F>S .'), [-2147483648]);
+  assert.throws(() => evaluate(batch, 'i32 stacktypes 2147483648.0 >i .'), {code:'conversion'});
+}
+const directI32 = ordinary.compileDirect(signed32, signedTypes, ['i32','i32','f64']);
+assert.deepEqual(directI32(-2147483648, -1), [-1, 2147483647, -2147483648]);
+assert.throws(() => directI32(1.5, 0), {code:'arg_type'});
+assert.throws(() => directI32(1n, 0), {code:'arg_type'});
+const checkedI32 = ordinary.compileDirect('i32 stacktypes $0 $1 + . $0 $1 - . $0 $1 * .', signedTypes, Array(3).fill('i32'));
+assert.throws(() => checkedI32(2147483647, 1), {code:'overflow'});
+assert.throws(() => checkedI32(-2147483648, 1), {code:'overflow'});
+assert.throws(() => checkedI32(65536, 65536), {code:'overflow'});
+assert.deepEqual(checkedI32(-3, 4), [1, -7, -12]);
+const divideI32 = ordinary.compileDirect('i32 stacktypes $0 $1 / .', signedTypes, ['i32']);
+assert.throws(() => divideI32(-2147483648, -1), {code:'overflow'});
+assert.throws(() => divideI32(1, 0), {code:'divide_zero'});
+assert.equal(divideI32(-3, 2), -1);
+const roundI32 = ordinary.compileDirect('i32 stacktypes nearest_even integer_rounding $0 to_i .', ['f64'], ['i32']);
+assert.equal(roundI32(-2.5), -2);
+assert.throws(() => roundI32(2147483647.5), {code:'conversion'});
+assert.throws(() => roundI32(NaN), {code:'conversion'});
+assert.equal(roundI32(-2147483648), -2147483648);
+
 const portable = ordinary.compile('f32 stacktypes $0 sin f.', ['f32']);
 const encoded = ordinary.exportTemplate(portable);
 for (const batch of clients) {
@@ -126,6 +169,14 @@ for (const source of ['1.0 sin f.', 'b128 stacktypes 1.0 exp2 f.', 'prng_exp f.'
 }
 
 const {TemplatePool} = await loadTemplatePool(selectedProduct);
+const signedPool = await TemplatePool.create(selected.module, signed32, signedTypes, {workers:1});
+try {
+  const [job] = await signedPool.run([{args:[-2147483648, -1]}]);
+  assert.deepEqual(job.values, [-1, 2147483647, -2147483648]);
+  assert.deepEqual(job.kinds, ['i32','i32','f64']);
+} finally {
+  await signedPool.close();
+}
 const pool = await TemplatePool.create(selected.module,downward,['f32'],{workers:2});
 try {
   const jobs = [angle,-angle,angle].map(value=>({args:[value]}));
