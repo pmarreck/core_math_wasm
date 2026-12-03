@@ -73,3 +73,4 @@ Completed PLAN.md items retired by plan-retire, oldest retirement first.
 ## Retired 2026-12-03
 
 - [x] [Game workload performance] Provide a supported source-selected scalar Nix package with exact kernel selection and provenance, and qualify the 11-kernel Quiet Depths profile for Linux x86-64, Linux Arm64 under emulation, and macOS Arm64 (context: docs/scalar-contract.md#selective-scalar-packaging; done 2026-12-01 19:20 EST).
+- [x] [Rounding and replay] Extend standalone C rounding to all 42 binary32 kernels and verify raw-bit parity across four modes on the pinned shaped corpora and generated cases (context: docs/scalar-contract.md#standalone-c-rounding-for-binary32; done 2026-12-01 19:30 EST).

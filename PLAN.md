@@ -22,7 +22,7 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 ## Game workload performance
 
 - [x] Give Quiet Depths direct Worth `atan2`, `hypot`, and `pow` with recoverable certification failures and buffered paired results (context: docs/batch-runtime.md#compile-small-programs-to-a-direct-wasm-function; done 2026-12-02 22:18 EST; commit 4216c22).
-- [ ] Add direct f64 float predicates and in-program selection, signed `fmod`, negate, absolute value, floor, ceil, truncation, and nearest with ties toward +∞ and signed zero for the patrol cutover.
+- [x] Add direct f64 float predicates and in-program selection, signed `fmod`, negate, absolute value, floor, ceil, truncation, and nearest with ties toward +∞ and signed zero for the patrol cutover (context: docs/batch-runtime.md#float-comparisons-remainder-and-rounding; done 2026-12-03 07:43 EST; commit 168a9a1).
 - [ ] Reduce Worth row staging overhead for small contact batches, and measure the crossover for reused columns (context: docs/boundary-benchmark.md#small-contact-batches).
 - [x] Use the Quiet Depths inventory to add 3D Essentials, 3D World, and Deluxe profiles, enable the remaining inventoried direct kernels, and measure scalar versus SIMD projections (context: docs/boundary-benchmark.md#simd-for-patrol-projections; done 2026-12-02 22:57 EST).
 - [x] Add a bulk direct-call path for contiguous rows with WebAssembly SIMD detection and a scalar override, with bit-for-bit rotation benchmarks on Linux and M4 Max (context: docs/boundary-benchmark.md#batched-worth-rotations; done 2026-12-03 01:33 EST).
@@ -33,5 +33,3 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 
 ## Rounding and replay
-
-- [x] Extend standalone C rounding to all 42 binary32 kernels and verify raw-bit parity across four modes on the pinned shaped corpora and generated cases (context: docs/scalar-contract.md#standalone-c-rounding-for-binary32; done 2026-12-01 19:30 EST).
