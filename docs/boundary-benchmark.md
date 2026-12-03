@@ -776,6 +776,16 @@ refilled frame took 142 ns, copying SIMD rows took 632 ns, and repeated
 direct Worth calls took 1,129 ns. Refresh frequency and the host's existing
 column layout therefore matter for choosing a path on the game workload.
 
+Quiet Depths also replayed its recorded fixes with a shared clock and
+individual fix timestamps. The frame computed `max(0, clock - fixTime)`
+before the projection. With both outputs consumed, the single-CPU Node
+medians per snapshot were 49 ns direct and 43 ns with a fully refilled
+frame at one contact, 185 ns and 129 ns at four, and 327 ns and 213 ns at
+eight. All compared rows matched exactly. Checking five fields before
+writing cost 363 ns at eight contacts, even though only 10 of 13,440
+visited lanes changed. These measurements start with collected fixes.
+The full Elm producer and consumer timing remains a game-side check.
+
 ### Resident register-frame transforms
 
 The [pose example](../examples/register-frame-pose.mjs) rotates and translates
@@ -835,6 +845,42 @@ scalar frame, and 2.152 ms with a SIMD frame. The SIMD projection saves
 about 0.43 µs within a roughly 2.1 ms scan. Chart-depth evaluation accounted
 for 84.8% of in-scan samples in the baseline CPU profile. The pilot kept the
 existing production renderer and pin.
+
+#### Five-wave hull response with paired sine and cosine
+
+The [wave benchmark](../bench/register-waves.mjs) computes heave, pitch,
+and roll for 384 synthetic poses. Each pose uses five independent
+binary64 wave phases. The timed frame paths write four five-element columns,
+evaluate the wave responses, and read and fold the three output columns
+in wave order. All paths use the same precomputed phases and lever factors.
+The SIMD frame runs two pairs of waves and one scalar tail. Each wave calls
+the same scalar CORE-MATH paired kernel.
+
+```sh
+product=$(nix build .#batch-3d-simd --no-link --print-out-paths)
+node bench/register-waves.mjs "$product"
+```
+
+Every timed path reproduced the same three binary64 outputs for each
+pose. All nine processes produced digest
+`542b789ccf83d7286e19ffadb76674a0dd6427e8e547d7f50875c6a3871b3c96`.
+The numbers are nanoseconds per five-wave aggregate, using the median of
+three process medians per host configuration. Each process alternated
+paths through six warmup and nine measured samples of 32,768 poses.
+Linux used Node 24.22.3 and a Threadripper 3990X. M4 Max used Node 24.21.0
+and default affinity. All paths use one application thread.
+
+| Host | Separate scalar calls from JS | Direct pair from JS | Separate SIMD frame | Paired scalar frame | Paired SIMD frame |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Linux, one CPU available | 740 ns | 254 ns | 777 ns | 262 ns | 253 ns |
+| Linux, twelve CPUs available | 762 ns | 258 ns | 773 ns | 265 ns | 268 ns |
+| Apple M4 Max | 358 ns | 105 ns | 373 ns | 106 ns | 105 ns |
+
+Pairing cut the SIMD frame time by 2.9–3.6×. Timing the same workload with
+direct pairs from JavaScript gave similar results to the paired frames.
+The frame arithmetic showed little additional speedup from SIMD on five
+lanes. The paired kernel accounts for the large gain here. These timings
+cover the wave aggregate within a hull calculation.
 
 #### Complete sonar lines with resident chart programs
 

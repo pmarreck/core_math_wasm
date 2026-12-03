@@ -249,8 +249,12 @@ Frame programs accept register access, numeric literals,
 float comparisons and classification, `fselect` and `select`, integer
 `band bor bxor bnot` and `wrap_add wrap_sub wrap_mul`, and stack
 duplication, swapping, and dropping.
-Use `sin cos tan asin acos atan exp expm1` for the linked CORE-MATH
-kernels at the active precision.
+Use `sin cos sincos tan asin acos atan exp expm1` for the linked CORE-MATH
+kernels at the active precision. Paired `sincos` leaves cosine below sine.
+For example, `rf64_0 sincos wf64_1 wf64_2` stores sine in column 1 and cosine
+in column 2. The frame calls the paired CORE-MATH kernel once per lane using
+a Wasm adapter. This works with f32 and f64 on providers with direct lowering
+and the corresponding kernel.
 `if … else … then` executes only the chosen arm for each lane. Arms that
 continue must agree on the number of integer and float values. For a conditional
 store with an empty alternative, write `if … else then`. A missing `else`
@@ -1315,7 +1319,13 @@ to region 0 and returns its byte length, or zero with a status. Mask bits
 The module imports `frame.memory` and exports parameterless `run()`
 and an immutable i32 `lanes` group-width global. If the program uses
 CORE-MATH kernels, the generated module imports their scalar exports
-from the provider in the `math` namespace.
+from the provider in the `math` namespace. Paired `sincos` imports
+`math.sincos_pair` with one float argument and two results in the order
+sine, cosine, all at the active precision. To supply that import from a
+raw host, compile `$0 sincos f. f.` with one argument of that precision,
+lower it with `batch_lower` and two matching float result tags, and pass its
+Wasm `run` export as the import. The JavaScript adapter does this once per
+precision and provider instance.
 Register programs with `dump` also import `debug.enter(i32)`,
 `debug.integer(i64)`, and `debug.float(f64)`. On a dump, `run` calls
 `enter` with the lane, passes the stack values in bottom-to-top order,

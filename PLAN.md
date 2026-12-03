@@ -19,15 +19,14 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## Game workload performance
 
-- [ ] Lower paired `sincos` in register frames and measure a five-wave hull sample with independent phases, ordered outputs, and a scalar tail (context: docs/batch-runtime.md#run-worth-in-a-register-frame).
+- [x] Lower paired sincos in Worth register frames and prove exact five-wave heave, pitch, and roll on Linux and M4 Max (context: docs/boundary-benchmark.md#five-wave-hull-response-with-paired-sine-and-cosine; done 2026-12-03 17:31 EST; commit 5a894f8).
 - [x] Record Quiet Depths' bit-identical complete sonar and one-lane terrain results and give missing ELSE errors the closing token and byte offset (context: docs/boundary-benchmark.md#complete-sonar-lines-with-resident-chart-programs; done 2026-12-03 15:02 EST; commit 9370a30).
 - [ ] Explore guarded SIMD if profiling identifies lane-varying guards as a remaining chart bottleneck (context: docs/boundary-benchmark.md#complete-sonar-lines-with-resident-chart-programs).
 
 - [x] Add direct f64 float predicates and in-program selection, signed `fmod`, negate, absolute value, floor, ceil, truncation, and nearest with ties toward +∞ and signed zero for the patrol cutover (context: docs/batch-runtime.md#float-comparisons-remainder-and-rounding; done 2026-12-03 07:43 EST; commit 168a9a1).
 - [x] Lower `to_float` and checked `to_int` in direct Worth with interpreter parity for `i64` and `u32`, including rounding, nonfinite values, overflow, and 3D Essentials verification (context: docs/batch-runtime.md#converting-between-stacks; done 2026-12-03 13:03 EST; commit 0bb9154).
 - [x] Add selectable register banks, ordered CORE-MATH calls, and lazy per-lane guards, with a bit-identical binary64 terrain strip benchmark (context: docs/boundary-benchmark.md#guarded-binary64-terrain-strips; done 2026-12-03 13:03 EST; commit 0bb9154).
-- [x] Measure the resident contact crossover with exact output digests on Linux and Apple Silicon (context: docs/boundary-benchmark.md#resident-contact-batches; done 2026-12-03 17:05 EST; commit 7d210b1).
-- [x] Add a bulk direct-call path for contiguous rows with WebAssembly SIMD detection and a scalar override, with bit-for-bit rotation benchmarks on Linux and M4 Max (context: docs/boundary-benchmark.md#batched-worth-rotations; done 2026-12-03 01:33 EST).
+- [x] Measure the resident contact crossover across Linux, Apple Silicon, and recorded game clocks (context: docs/boundary-benchmark.md#resident-contact-batches; done 2026-12-03 17:05 EST; commit 7d210b1).
 - [ ] Keep WebGPU experimental and measure large GPU-resident workloads, including transfers and dispatch; evaluate binary64 replay compatibility separately from production integration.
 
 
