@@ -11,8 +11,9 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## Batching runtime
 
+- [x] Add Worth dump snapshots for interpreter, workers, and register frames with CLI table and JSON output (context: docs/batch-runtime.md#inspect-a-program-with-dump; done 2026-12-03 16:07 EST; commit 6ff0fa9).
+
 - [x] Add code-point UTF-16LE strings, BOM controls, bounded format words, and a verified 99-verse example (context: docs/batch-runtime.md#formatted-output; done 2026-12-02 13:19 EST).
-- [x] Name the language Worth and add UTF-8 and UTF-16LE string literals and bounded binary stdout/stderr (context: docs/batch-runtime.md#strings-and-byte-output; done 2026-12-02 11:08 EST).
 
 ## CORE-MATH coverage in priority order
 
