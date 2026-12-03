@@ -93,6 +93,7 @@ fn execute(comptime Int: type, comptime Float: type, comptime use_packing: bool,
         const instruction = program.instructions[ip];
         ip += 1;
         switch (instruction) {
+            .register => return .not_lowerable,
             .int => |value| {
                 const status = vm.pushInt(@intCast(value));
                 if (status != .ok) return status;

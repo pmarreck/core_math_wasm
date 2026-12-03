@@ -3,6 +3,8 @@ const p = @import("batch/program.zig");
 const template = @import("batch/template.zig");
 const lower = @import("batch/lower.zig");
 const lower_rows = @import("batch/lower-rows.zig");
+const lower_registers = @import("batch/lower-registers.zig");
+const registers = @import("batch/registers.zig");
 const vm = @import("batch/vm.zig");
 const packing = @import("batch/packing.zig");
 const wide_float = @import("batch/wide-float.zig");
@@ -155,6 +157,26 @@ export fn batch_lower_rows(handle: u32, result_count: u32, uniform: u64, simd: u
     return length;
 }
 
+export fn batch_lower_registers(handle: u32, lanes: u32, uniform: u32, simd: u32) usize {
+    const slot = resolve(handle) orelse {
+        _ = setStatus(.invalid_handle);
+        return 0;
+    };
+    if (lanes == 0 or lanes > registers.max_lanes) {
+        _ = setStatus(.input_limit);
+        return 0;
+    }
+    const mask = std.math.cast(registers.Mask, uniform);
+    if (mask == null or simd > 1) {
+        _ = setStatus(.arg_type);
+        return 0;
+    }
+    const length = lower_registers.encode(&slot.program, lanes, mask.?, simd != 0, &source) catch |err|
+        return lowerFailure(err);
+    _ = setStatus(.ok);
+    return length;
+}
+
 fn lowerProgram(handle: u32, result_count: u32, pair_address: ?usize) usize {
     const slot = resolve(handle) orelse {
         _ = setStatus(.invalid_handle);
@@ -170,11 +192,12 @@ fn lowerProgram(handle: u32, result_count: u32, pair_address: ?usize) usize {
     return length;
 }
 
-fn lowerFailure(err: error{ NotLowerable, ResultShape, Underflow }) usize {
+fn lowerFailure(err: error{ NotLowerable, ResultShape, Underflow, ArgumentType }) usize {
     _ = setStatus(switch (err) {
         error.NotLowerable => .not_lowerable,
         error.ResultShape => .result_shape,
         error.Underflow => .underflow,
+        error.ArgumentType => .arg_type,
     });
     return 0;
 }

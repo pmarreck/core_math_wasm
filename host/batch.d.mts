@@ -17,6 +17,22 @@ export interface RowProgram<K extends RowKind> {
   readonly lanes: 1 | 2 | 4;
 }
 
+type Slot = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type RegisterColumns = Readonly<
+  Record<`rf32_${Slot}`, Float32Array> &
+  Record<`rf64_${Slot}`, Float64Array> &
+  Record<`ri64_${Slot}`, BigInt64Array>
+>;
+export interface RegisterProgram {
+  (): void;
+  readonly lanes: 1 | 2 | 4;
+}
+export interface RegisterFrame {
+  readonly lanes: number;
+  readonly registers: RegisterColumns;
+  compile(source: string, options?: {uniform?: readonly (keyof RegisterColumns)[]; simd?: boolean}): RegisterProgram;
+}
+
 declare const handle: unique symbol;
 export type CompiledProgram = { readonly [handle]: true };
 
@@ -54,6 +70,7 @@ export class Batch {
     results: K): (...args: (number | bigint)[]) => DirectResult<K>;
   compileRows<K extends RowKind>(source: string, schema: readonly (K | 'auto-float')[],
     results: readonly K[], options?: {uniform?: readonly number[]; simd?: boolean}): RowProgram<K>;
+  registerFrame(options?: {lanes?: number}): RegisterFrame;
   /** Internal, runtime-only transport between instances of the same build. */
   exportTemplate(program: CompiledProgram): Uint8Array;
   installTemplate(bytes: Uint8Array): CompiledProgram;

@@ -1,6 +1,7 @@
 const std = @import("std");
 const p = @import("program.zig");
 const Writer = @import("wasm-writer.zig").Writer;
+const ops = @import("row-ops.zig");
 const wasm = std.wasm;
 
 const max_instructions = 128;
@@ -24,15 +25,6 @@ const Layout = struct {
 const row = 1;
 const end = 2;
 const first_value = 3;
-
-fn simd(w: *Writer, op: wasm.SimdOpcode) void {
-    w.reference(.simd_prefix, @backingInt(op));
-}
-
-fn memarg(w: *Writer, alignment: u8, offset: usize) void {
-    w.byte(alignment);
-    w.uint(offset);
-}
 
 fn laneType(layout: Layout, vector: bool) wasm.Valtype {
     return if (vector) .v128 else if (layout.width == 8) .f64 else .f32;
@@ -69,14 +61,14 @@ const Expression = struct {
         const shared = self.layout.isUniform(index);
         if (shared) self.w.i32Constant(0) else self.w.reference(.local_get, row);
         if (self.vector) {
-            simd(self.w, if (!shared) .v128_load else if (self.layout.width == 8)
+            ops.simd(self.w, if (!shared) .v128_load else if (self.layout.width == 8)
                 .v128_load64_splat
             else
                 .v128_load32_splat);
         } else {
             self.w.op(if (self.layout.width == 8) .f64_load else .f32_load);
         }
-        memarg(self.w, self.layout.align_log2, index * self.layout.stride);
+        ops.memarg(self.w, self.layout.align_log2, index * self.layout.stride);
         self.w.reference(.local_set, self.base + index);
     }
 
@@ -86,24 +78,14 @@ const Expression = struct {
         self.w.reference(.local_get, row);
         self.w.reference(.local_get, value);
         if (self.vector) {
-            simd(self.w, .v128_store);
+            ops.simd(self.w, .v128_store);
         } else self.w.op(if (self.layout.width == 8) .f64_store else .f32_store);
-        memarg(self.w, self.layout.align_log2, output_base + self.emitted * self.layout.stride);
+        ops.memarg(self.w, self.layout.align_log2, output_base + self.emitted * self.layout.stride);
         self.emitted += 1;
     }
 
     fn constant(self: *Expression, value: f64) void {
-        const wide = self.layout.width == 8;
-        if (wide) {
-            self.w.f64Constant(value);
-        } else {
-            var encoded: [4]u8 = undefined;
-            const bits: u32 = if (std.math.isNan(value)) 0x7fc00000 else @bitCast(@as(f32, @floatCast(value)));
-            std.mem.writeInt(u32, &encoded, bits, .little);
-            self.w.op(.f32_const);
-            self.w.put(&encoded);
-        }
-        if (self.vector) simd(self.w, if (wide) .f64x2_splat else .f32x4_splat);
+        ops.constant(self.w, value, self.layout.width == 8, self.vector);
         self.save();
     }
 
@@ -111,24 +93,7 @@ const Expression = struct {
         const right = try self.pop();
         if (op != .sqrt) self.w.reference(.local_get, try self.pop());
         self.w.reference(.local_get, right);
-        const wide = self.layout.width == 8;
-        if (self.vector) {
-            simd(self.w, switch (op) {
-                .fadd => if (wide) .f64x2_add else .f32x4_add,
-                .fsub => if (wide) .f64x2_sub else .f32x4_sub,
-                .fmul => if (wide) .f64x2_mul else .f32x4_mul,
-                .fdiv => if (wide) .f64x2_div else .f32x4_div,
-                .sqrt => if (wide) .f64x2_sqrt else .f32x4_sqrt,
-                else => unreachable,
-            });
-        } else self.w.op(switch (op) {
-            .fadd => if (wide) .f64_add else .f32_add,
-            .fsub => if (wide) .f64_sub else .f32_sub,
-            .fmul => if (wide) .f64_mul else .f32_mul,
-            .fdiv => if (wide) .f64_div else .f32_div,
-            .sqrt => if (wide) .f64_sqrt else .f32_sqrt,
-            else => unreachable,
-        });
+        ops.floatArithmetic(self.w, op, self.layout.width == 8, self.vector);
         self.save();
     }
 

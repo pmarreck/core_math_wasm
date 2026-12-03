@@ -21,6 +21,15 @@ export function verify(module: WebAssembly.Module, BatchImpl: typeof Batch, Erro
   equal(scaled[0][0],-0,'typed row negative zero');
   equal(scaled[0][2],6,'typed row scalar tail');
 
+  const frame = batch.registerFrame();
+  const {rf64_0: total, ri64_0: bits} = frame.registers;
+  const step = frame.compile('rf64_0 2.0 fadd wf64_0 ri64_0 bnot wi64_0');
+  total[0] = 4;
+  bits[0] = 42n;
+  step();
+  equal(total[0], 6, 'typed resident float');
+  if (bits[0] !== ~42n) throw new Error('typed resident bigint');
+
   const paths = createPaths(module, BatchImpl);
   try {
     // Test rebinding across changing counts, initial values and offsets.

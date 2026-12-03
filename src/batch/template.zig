@@ -3,12 +3,13 @@ const p = @import("program.zig");
 const flow = @import("flow.zig");
 const wide_float = @import("wide-float.zig");
 const text_stack = @import("text-stack.zig");
+const Access = @import("registers.zig").Access;
 
 const magic = "CMB\x02";
 const header_len = 8;
 const instruction_len = 9;
 const wide_extra = 8;
-const Opcode = enum(u8) { word = 0, int = 1, float = 2, param = 3, repeat = 4, end = 5, control = 6, short = 7, wide = 8 };
+const Opcode = enum(u8) { word = 0, int = 1, float = 2, param = 3, repeat = 4, end = 5, control = 6, short = 7, wide = 8, register = 9 };
 const limits_len = 4;
 pub const max_len = header_len + p.max_params + p.max_instructions * (instruction_len + wide_extra) + limits_len;
 
@@ -29,6 +30,7 @@ pub fn encode(program: *const p.Program, buffer: *[max_len]u8) usize {
             .short => |bits| .{ Opcode.short, @as(u64, bits) },
             .wide => |bits| .{ Opcode.wide, bits },
             .param => |value| .{ Opcode.param, @as(u64, value) },
+            .register => |value| .{ Opcode.register, @as(u64, @as(u6, @bitCast(value))) },
             .control => |operation| switch (operation.word) {
                 .times => .{ Opcode.repeat, @as(u64, 0) },
                 .end => .{ Opcode.end, @as(u64, 0) },
@@ -87,6 +89,7 @@ pub fn decode(program: *p.Program, input: []const u8) p.Status {
         offset += instruction_len;
         instruction.* = switch (opcode) {
             @backingInt(Opcode.word) => .{ .word = std.enums.fromInt(p.Word, bits) orelse return .invalid_template },
+            @backingInt(Opcode.register) => .{ .register = Access.decode(bits) orelse return .invalid_template },
             @backingInt(Opcode.int) => blk: {
                 const value: i64 = @bitCast(bits);
                 if (!types.containsInt(value)) return .invalid_template;

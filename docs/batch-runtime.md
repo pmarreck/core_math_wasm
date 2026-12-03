@@ -215,6 +215,52 @@ Each compiled function owns a fixed 64 KiB linear memory and can be called
 serially for as long as the caller holds it. For digesting raw floats, use
 the same NaN canonicalization as for other Wasm results.
 
+### Run Worth in a register frame
+
+`batch.registerFrame({lanes: 512})` allocates fixed Wasm memory and returns
+typed-array views over it. `batch.registerFrame()` creates one lane.
+Compile source once and call it when the registers have data.
+
+```js
+const frame = batch.registerFrame({lanes: 512});
+const {rf64_0: x, rf64_1: y, rf64_2: sum} = frame.registers;
+const add = frame.compile('rf64_0 rf64_1 fadd wf64_2');
+
+x[17] = 3.5;
+y[17] = 2;
+add();
+console.log(sum[17]); // 5.5
+```
+
+The frame exposes eight columns each for `rf32_0…rf32_7`,
+`rf64_0…rf64_7`, and `ri64_0…ri64_7`. The corresponding JavaScript
+views are `Float32Array`, `Float64Array`, and `BigInt64Array`. Worth
+`r` words load the current lane's value and push it on the appropriate
+stack. The corresponding `w` words pop that stack and write the slot.
+For example, `rf64_2 2.0 fmul wf64_2` updates the sum in place. A later
+read in the same program sees the updated value. Programs compiled on the
+same frame see one another's stores.
+
+The pilot accepts straight-line register access, numeric literals,
+`fadd fsub fmul fdiv sqrt`, integer `band bor bxor bnot`, and stack
+duplication, swapping, and dropping. Start a program with `f32 stacktypes`
+to use the f32 bank. Each program has one float precision and can also
+use the signed `i64` stack. Stores are the program's output and both
+stacks must end empty. Compile-time checks reject unsupported instructions,
+type mismatches, and stack underflow. Register words run in frame programs.
+
+`frame.compile(source, {uniform: ['rf64_1']})` reads that register's
+lane zero for every lane and rejects writes to it within the program.
+The compiler uses standard Wasm SIMD when available and handles remaining
+lanes with scalar code. A program mixing f32 and i64 uses scalar lanes.
+`add.lanes` reports the execution group width. Pass `simd: false` to
+choose scalar execution. A frame holds 1–4096 lanes and runs synchronously
+on little-endian JavaScript hosts.
+
+Read and write the views directly to keep data resident. Each invocation is
+a parameterless Wasm call that processes the full frame without staging
+the inputs or collecting results into a new array.
+
 ## Choosing kernels and rounding
 
 One program can use any linked kernel supported by its stack precision. For
@@ -1107,6 +1153,19 @@ Each column occupies `capacity × sizeof(float)` bytes. Values use
 little-endian order. Store one value at the start of each uniform column.
 `run` returns `ok` on success or `input_limit` if the unsigned count
 exceeds capacity. Read the first `count` values of each result column.
+
+`batch_lower_registers(handle, laneCount, uniformMask, simd)` takes a
+Worth program with an empty positional input schema. It writes a module
+to region 0 and returns its byte length, or zero with a status. Mask bits
+0–7, 8–15, and 16–23 mark uniform f32, f64, and i64 register columns.
+The module imports `frame.memory` and exports parameterless `run()`
+and an immutable i32 `lanes` group-width global.
+
+For layout, round `laneCount` up to a multiple of four to get the column
+stride in elements. Lay out eight columns per bank in order f32, f64,
+i64, using little-endian cells. Allocate fixed memory with initial and
+maximum pages both equal to `ceil(160 × stride / 65536)`. Keep the same
+memory to run multiple generated programs against the same registers.
 
 Status numbers in order from zero are `ok`, `input_limit`, `syntax`,
 `nesting`, `instruction_limit`, `storage_full`, `invalid_handle`, `arity`,

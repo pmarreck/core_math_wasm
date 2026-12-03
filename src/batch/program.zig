@@ -10,6 +10,7 @@ const prelude = @import("prelude.zig");
 const text_literal = @import("text-literal.zig");
 const CompileInfo = @import("compile-info.zig").Info;
 const text_stack = @import("text-stack.zig");
+const registers = @import("registers.zig");
 
 pub const packing = @import("options").packing;
 pub const pack_expressions = packing != .none and builtin.cpu.arch == .wasm32 and
@@ -84,6 +85,7 @@ pub const Instruction = union(enum) {
     param: u8,
     control: flow.Operation,
     wide: u64,
+    register: registers.Access,
 };
 
 pub const Pairing = packed struct(u8) {
@@ -201,7 +203,7 @@ const Compiler = struct {
         const name = (lexer.next() catch return .syntax) orelse return .syntax;
         if (wordFor(name, true) != null or flowWord(name, true) != null or booleanLiteral(name, true) != null or
             prelude.reserved(name) or stacks.reserved(name) or literals.constantName(name, true) != null or literals.isNan(name, true) or
-            qualified.lookup(name) != null) return .syntax;
+            qualified.lookup(name) != null or registers.Access.parse(name) != null) return .syntax;
         const definition = self.dictionary.find(self.input, name) orelse return .syntax;
         var body = text.Lexer.within(self.input, definition.body);
         lexer.cursor = @as(usize, definition.body.end) + 1;
@@ -304,6 +306,7 @@ const Compiler = struct {
             if (index >= self.program.arity) return error.Arity;
             return .{ .param = index };
         }
+        if (registers.Access.parse(token)) |access| return .{ .register = access };
         if (wordFor(token, allow_aliases) orelse qualifiedWord(token)) |word| {
             if (self.atan2_failure == .nan) switch (word) {
                 .atan2 => return .{ .word = .atan2_nan },

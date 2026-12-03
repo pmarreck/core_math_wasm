@@ -24,6 +24,60 @@ const constantBits = {
 
 for (const {Batch, module} of [baseline, safe, simd]) {
   const batch = new Batch(module);
+  for (const simd of [false, true]) {
+    const frame = batch.registerFrame({lanes: 7});
+    const {rf64_0: x, rf64_1: y, rf64_7: result, rf32_0: small,
+      rf32_7: squared, ri64_0: flags, ri64_7: masked} = frame.registers;
+    assert(x instanceof Float64Array);
+    assert(small instanceof Float32Array);
+    assert(flags instanceof BigInt64Array);
+    assert.equal(x.length, 7);
+    assert.equal(x.buffer, flags.buffer);
+
+    const add = frame.compile(': update rf64_0 rf64_1 fadd wf64_0 ; update rf64_0 wf64_7',
+      {simd, uniform: ['rf64_1']});
+    const chain = frame.compile('rf64_7 2.0 fmul wf64_7', {simd});
+    assert.equal(add.lanes, simd ? 2 : 1);
+    x.set([1, 2, 3, 4, 5, 6, 7]);
+    y.fill(99);
+    y[0] = 1.5;
+    add();
+    chain();
+    assert.deepEqual([...x], [2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5]);
+    assert.deepEqual([...result], [5, 7, 9, 11, 13, 15, 17]);
+    y[0] = -1.5;
+    add();
+    assert.deepEqual([...result], [1, 2, 3, 4, 5, 6, 7]);
+
+    const narrow = frame.compile('f32 stacktypes rf32_0 fdup fmul wf32_7', {simd});
+    small.set([-0, 0.1, 0.5, 2, 3, -5, 7]);
+    assert.equal(narrow.lanes, simd ? 4 : 1);
+    narrow();
+    assert.deepEqual(squared, small.map(value => Math.fround(value * value)));
+    flags.set([-1n, 2n, 3n, 4n, -5n, 6n, -9223372036854775808n]);
+    const bits = frame.compile('ri64_0 7 band wi64_7', {simd});
+    assert.equal(bits.lanes, simd ? 2 : 1);
+    bits();
+    assert.deepEqual(masked, flags.map(value => value & 7n));
+
+    const mixed = frame.compile('f32 stacktypes ri64_0 wi64_7 rf32_0 wf32_7', {simd});
+    assert.equal(mixed.lanes, 1);
+    mixed();
+    assert.deepEqual(masked, flags);
+    assert.deepEqual(squared, small);
+    assert(Object.is(squared[0], -0));
+    const isolated = batch.registerFrame({lanes: 7});
+    assert.deepEqual(isolated.registers.rf64_7, new Float64Array(7));
+
+    assert.throws(() => frame.compile('rf64_0 wf64_1', {uniform: ['rf64_1']}), {code:'arg_type'});
+    assert.throws(() => frame.compile('f32 stacktypes rf64_0 wf32_0'), {code:'arg_type'});
+    assert.throws(() => frame.compile('u32 stacktypes ri64_0 wi64_1'), {code:'arg_type'});
+    assert.throws(() => frame.compile('wf64_0'), {code:'underflow'});
+    assert.throws(() => frame.compile('rf64_0'), {code:'result_shape'});
+    assert.throws(() => frame.compile('rf64_0 sin wf64_1'), {code:'not_lowerable'});
+    assert.throws(() => frame.compile('rf64_8 wf64_0'), {code:'syntax'});
+    assert.throws(() => batch.registerFrame({lanes: 0}), {code:'input_limit'});
+  }
   for (const [kind,ArrayType,lanes] of [['f64',Float64Array,2],['f32',Float32Array,4]]) {
     const source = `${kind} stacktypes $0 $2 fsub $1 fmul f. $0 f. $1 sqrt f.`;
     const schema = [kind,kind,kind], outputs = [kind,kind,kind];

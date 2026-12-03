@@ -355,6 +355,45 @@ export class Batch {
     }
   }
 
+  registerFrame({lanes = 1} = {}) {
+    if (typeof this.#wasm.batch_lower_registers !== 'function' || !littleEndian) throw new BatchError(37);
+    if (!Number.isInteger(lanes) || lanes < 1 || lanes > 4096) throw new BatchError(1);
+    const stride = Math.ceil(lanes / 4) * 4;
+    const pages = Math.ceil(stride * 160 / 65536);
+    const memory = new WebAssembly.Memory({initial:pages, maximum:pages});
+    const registers = {};
+    let offset = 0;
+    for (const [kind, ArrayType] of [['f32',Float32Array], ['f64',Float64Array], ['i64',BigInt64Array]]) {
+      for (let i = 0; i < 8; ++i) {
+        registers[`r${kind}_${i}`] = new ArrayType(memory.buffer, offset, lanes);
+        offset += stride * ArrayType.BYTES_PER_ELEMENT;
+      }
+    }
+    const names = Object.keys(registers);
+    const compile = (source, {uniform = [], simd = true} = {}) => {
+      if (!Array.isArray(uniform) || typeof simd !== 'boolean') throw new BatchError(8);
+      let mask = 0;
+      for (const name of uniform) {
+        const index = names.indexOf(name);
+        if (index < 0 || (mask & (1 << index))) throw new BatchError(8);
+        mask |= 1 << index;
+      }
+      const program = this.compile(source);
+      try {
+        const vector = simd && WebAssembly.validate(simdProbe);
+        const size = this.#wasm.batch_lower_registers(this.#entry(program).handle, lanes, mask, Number(vector));
+        if (!size) check(this.#wasm.batch_status());
+        const offset = this.#offsets[0];
+        const module = new WebAssembly.Module(this.#bytes.subarray(offset, offset + size));
+        const {run, lanes: group} = new WebAssembly.Instance(module, {frame:{memory}}).exports;
+        return Object.defineProperty(run, 'lanes', {value:group.value});
+      } finally {
+        this.release(program);
+      }
+    };
+    return Object.freeze({lanes, registers:Object.freeze(registers), compile});
+  }
+
   exportTemplate(program) {
     const size = this.#wasm.batch_export_template(this.#entry(program).handle);
     if (!size) check(this.#wasm.batch_status());
