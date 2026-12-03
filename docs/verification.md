@@ -86,3 +86,14 @@ with Node 24.22.3 on Linux amd64. The prior register-frame baseline took
 6.194 s on the same host. Both exceed the runner's five-second execution
 budget. In the new run, the binary64 suite had the longest correctness
 span at 3.21 s, and the separate benchmark checks took 1.26 s.
+
+Starting the longest checks early and running the benchmark smoke probes
+in the same bounded pool reduced the fresh median from **7.112 s to
+4.820 s** on the Linux Threadripper 3990X with Node 24.22.3. Three alternating
+trials used the same Nix-built artifacts and the same sixteen logical CPUs.
+All 39 spans ran and passed in every trial. The new runs took 4.753–4.974 s.
+The full `./test` entry point also passed in 3.915 s of fresh execution on
+the same host with its default affinity, after five seconds of Nix preparation.
+The pool uses up to twelve processes, limited by the available CPU affinity.
+The benchmark smoke probes check results and report structure. Published
+timings still come from separately run warmed benchmarks.

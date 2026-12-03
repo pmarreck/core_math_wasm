@@ -733,6 +733,49 @@ Times are per batch and use the same hosts and revisions as the rotation
 measurement, with six warmup and eleven timing samples. Small batches spend
 more time validating and staging the columns than computing the projection.
 
+#### Resident contact batches
+
+The [contact benchmark](../bench/contact-crossover.mjs) uses the same
+two-coordinate projection, with a uniform tick added to each contact's
+starting age. It reads both outputs for every contact in the timed loop.
+The resident case loads the five contact columns once and updates the
+tick on each invocation. The refill case copies all five columns into
+the frame on each invocation. The other paths use the same inputs and
+return both columns. All paths matched the ordered JavaScript expression
+bit for bit at every size and phase. The output digests matched across
+hosts and CPU affinities.
+
+```sh
+product=$(nix build .#batch-3d-simd --no-link --print-out-paths)
+node bench/contact-crossover.mjs "$product"
+```
+
+Warmed wall-clock nanoseconds per batch are the median of three fresh
+process medians, each with six warmup and nine timed samples. The Linux
+cohort used one CPU on a Threadripper 3990X with Node 24.22.3. The twelve-CPU
+cohort reached the same clear refill crossover among the tested sizes.
+Apple M4 Max used Node 24.21.0 and default affinity. The package was
+3D Essentials SIMD at `c87bcee`.
+
+| Host | Contacts | Native JS, resident | Scalar frame, resident | SIMD frame, resident | Native JS, refill | SIMD frame, refill |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Linux | 8 | 48 | 32 | 29 | 49 | 102 |
+| Linux | 32 | 137 | 74 | 60 | 140 | 142 |
+| Linux | 64 | 256 | 129 | 100 | 261 | 202 |
+| Linux | 256 | 990 | 474 | 356 | 997 | 565 |
+| Apple M4 Max | 8 | 20 | 17 | 15 | 20 | 51 |
+| Apple M4 Max | 32 | 56 | 40 | 31 | 57 | 80 |
+| Apple M4 Max | 64 | 105 | 74 | 57 | 104 | 114 |
+| Apple M4 Max | 256 | 411 | 293 | 226 | 419 | 386 |
+
+With resident contact columns, frames led native JS from the smallest
+tested batch of one contact, where the frame runs scalar. Refilling
+the columns each tick, the first tested size that won in all three fresh
+processes was 64 on Linux and 256 on M4 Max. At 32 contacts on Linux, the
+refilled frame took 142 ns, copying SIMD rows took 632 ns, and repeated
+direct Worth calls took 1,129 ns. Refresh frequency and the host's existing
+column layout therefore matter for choosing a path on the game workload.
+
 ### Resident register-frame transforms
 
 The [pose example](../examples/register-frame-pose.mjs) rotates and translates

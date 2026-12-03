@@ -15,20 +15,28 @@ assert(vectors.stdout.length > 1000, 'independent oracle must emit actual cases'
 const spans = [{name:'scalar-mpfr-vectors',passed:true,milliseconds:Number(process.hrtime.bigint()-start)/1e6}];
 let failed = false;
 const shortGroups = 3;
+const shortChecks = precision => Array.from({length:shortGroups}, (_, index) => {
+  const group = shortGroups - 1 - index;
+  return [`${precision}-kernels-${group}`, 'short-kernels.mjs',
+    [precision,String(group),String(shortGroups),oracle,nativeReference,upstream,fast,safe,broken,lang,langSafe,langSimd]];
+});
+const [firstBfloat, ...remainingBfloat] = shortChecks('binaryb16');
+// Queue the longest independent checks early. The benchmark probes use smoke
+// mode and assert correctness and report structure, so they can share the pool.
 const checks = [
+  ['binary64-kernels','binary64.mjs',[atan2Vectors,unary64Vectors,nativeReference,upstream,fast,safe,broken,lang,langSafe,langSimd,roundingGuardControl,hypotVectors,rawBinary64,powVectors,atan2piVectors]],
+  ['scalar-rounding-reference','native-rounding.mjs',[`${fast}/lib/core-math.wasm`,nativeReference,oracle,upstream,productError]],
+  ...shortChecks('binary16'),
+  ['binary80-kernels','binary80.mjs',['sample',upstream,binary80Vectors,nativeReference,fast,safe,broken,lang,langSafe,langSimd]],
+  ['binary128-kernels','binary128.mjs',['sample',upstream,binary128Vectors,nativeReference,fast,safe,broken,lang,langSafe,langSimd]],
+  firstBfloat,
+  ['cli-contract','cli.mjs',[cli]],
+  ...remainingBfloat,
+  ['benchmark-paths','benchmark.mjs',[lang,langSimd]],
   ['ReleaseFast','verify.mjs',[`${fast}/lib/core-math.wasm`]],
   ['ReleaseSafe','verify.mjs',[`${safe}/lib/core-math.wasm`]],
   ['unfused-control','verify.mjs',[`${broken}/lib/core-math.wasm`,'broken']],
-  ['scalar-rounding-reference','native-rounding.mjs',[`${fast}/lib/core-math.wasm`,nativeReference,oracle,upstream,productError]],
   ['binary32-shaped-kernels','binary32-shaped.mjs',[upstream,oracle,nativeReference,'sample',fast,safe,broken,lang,langSafe,langSimd]],
-  ...['binary16','binaryb16'].flatMap(precision =>
-    Array.from({length:shortGroups},(_,group) => [
-      `${precision}-kernels-${group}`,'short-kernels.mjs',
-      [precision,String(group),String(shortGroups),oracle,nativeReference,upstream,fast,safe,broken,lang,langSafe,langSimd],
-    ])),
-  ['binary64-kernels','binary64.mjs',[atan2Vectors,unary64Vectors,nativeReference,upstream,fast,safe,broken,lang,langSafe,langSimd,roundingGuardControl,hypotVectors,rawBinary64,powVectors,atan2piVectors]],
-  ['binary128-kernels','binary128.mjs',['sample',upstream,binary128Vectors,nativeReference,fast,safe,broken,lang,langSafe,langSimd]],
-  ['binary80-kernels','binary80.mjs',['sample',upstream,binary80Vectors,nativeReference,fast,safe,broken,lang,langSafe,langSimd]],
   ['structure-and-wasmtime','structure.mjs',[fast]],
   ['source-selected-scalar','selected-package.mjs',[fast,selectedPatrol,selectedPrecision]],
   ['batch-providers','batch-providers.mjs',[langSimd,languageCRounding,languageSelected,cRounding,language3d,language3dSimd,languageWorld,languageWorldSimd]],
@@ -43,14 +51,12 @@ const checks = [
     [`language-${i}`,'language-math.mjs',[product,...(i === 2 ? ['simd'] : [])]],
     [`language-kernels-${i}`,'verify.mjs',[`${product}/lib/core-math.wasm`,'batch']],
   ]),
-  ['benchmark-paths','benchmark.mjs',[lang,langSimd]],
   ['node-typescript','typescript-consumer.mjs',[lang,langSafe,langSimd]],
   ['covariance-program','covariance.mjs',[lang,langSimd]],
   ['widened-integer-division','scaled.mjs',[langSafe]],
   ['template-workers','template-pool.mjs',[lang,langSafe,langSimd]],
   ['rotation-3d','rotation.mjs',[lang,langSimd]],
   ['expression-packing','packing.mjs',[lang,langSimd,languageCRounding]],
-  ['cli-contract','cli.mjs',[cli]],
 ];
 
 function runCheck([name,script,args]) {
@@ -83,14 +89,11 @@ function runCheck([name,script,args]) {
   });
 }
 
-// Run measured paths after the other checks. Correctness cases have independent state.
-const correctness = checks.filter(([name]) => name !== 'benchmark-paths');
 let next = 0;
-async function runCorrectness() {
-  while (next < correctness.length) await runCheck(correctness[next++]);
+async function runChecks() {
+  while (next < checks.length) await runCheck(checks[next++]);
 }
-await Promise.all(Array.from({length:Math.min(8, availableParallelism())},runCorrectness));
-await runCheck(checks.find(([name]) => name === 'benchmark-paths'));
+await Promise.all(Array.from({length:Math.min(12, availableParallelism())},runChecks));
 const milliseconds = Number(process.hrtime.bigint()-start)/1e6;
 console.log(JSON.stringify({fresh:true,passed:!failed,milliseconds,spans}));
 if (milliseconds > 5000) console.error('Test execution exceeded the 5s budget; timings require investigation.');
