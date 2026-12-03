@@ -115,6 +115,8 @@ It supports `f32` and `f64` literals and parameters, float arithmetic
 swapping and dropping, and result emission. Its kernels are `sqrt`,
 `sin cos sincos tan asin acos atan atan2 atan2pi`, `cbrt hypot pow`, and
 `exp expm1 tanh log log2 log10`. The qualified names select the same kernels.
+It also supports the [float controls](#float-comparisons-remainder-and-rounding)
+below.
 Use the baseline or SIMD build. Programs that need loops, checked integer
 arithmetic, wide floats, C rounding, I/O, or other words can use
 `Batch.callable`. Unsupported direct programs report `not_lowerable`.
@@ -130,6 +132,42 @@ paired CORE-MATH kernel inside Wasm.
 `BatchError` with code `unresolved_rounding`, including for `pow`.
 The `nan atan2_failure` prelude keeps NaN as a value for the angle words.
 An ordinary domain NaN, such as `-2.0 0.5 pow`, still returns NaN.
+
+### Float comparisons, remainder, and rounding
+
+These words work in `f64` and `f32` programs, including
+`Batch.compileDirect`, `Batch.callable`, and the CLI. They are available in
+3D Essentials, 3D World for `f64`, and Deluxe.
+
+| Words | Stack effect | Behavior |
+|---|---|---|
+| `f< f<= f> f>= f= f<>` | `( F: a b -- ) ( -- flag )` | IEEE comparisons, with `a` on the left. With either operand NaN, only `f<>` returns true. Both zero signs compare equal. |
+| `fisnan fisfinite` | `( F: x -- ) ( -- flag )` | Test for NaN or for a finite value, respectively. |
+| `fselect` | `( flag -- ) ( F: yes no -- value )` | Select `yes` for nonzero flags or `no` for zero. Both candidates are evaluated before selection. |
+| `fmod` | `( F: dividend divisor -- remainder )` | Signed remainder after truncating the exact quotient toward zero, as in C `fmod` and JS `%`. A zero result keeps the dividend's sign. |
+| `fmin fmax` | `( F: a b -- value )` | Propagate NaN. With two differently signed zeros, min returns negative zero and max returns positive zero. |
+| `fneg fabs` | `( F: x -- value )` | Negate or take the absolute value. |
+| `floor ceil ftrunc` | `( F: x -- rounded )` | Round toward negative infinity, positive infinity, or zero. |
+| `fnearest fround` | `( F: x -- rounded )` | Round to nearest. `fnearest` breaks ties toward even. `fround` breaks ties toward positive infinity, as in JS `Math.round`. |
+
+Flags are `0` for false and all bits set for true (`-1n` on the default
+`i64` stack). Use `fselect` to choose a float or `select` to choose an integer.
+All rounding words leave floats on the float stack and preserve the sign
+of zero, including `-0.5 fround` producing negative zero. `fmod` returns
+NaN for a zero divisor, an infinite dividend, or either operand NaN. A
+finite dividend and an infinite divisor return the dividend. IEEE
+nearest-quotient remainder is a separate operation.
+
+For example, normalize a heading into a signed offset and return whether
+it is negative. This computes the remainder and predicate inside one Wasm
+call.
+
+```js
+const headingOffset = batch.compileDirect(
+  '$0 360.0 fmod fdup f. 0.0 f< .', ['f64'], ['f64', 'i64'],
+);
+console.log(headingOffset(-370)); // [-10, -1n]
+```
 
 ### Apply one Worth program to many rows
 

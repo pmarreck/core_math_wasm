@@ -219,6 +219,60 @@ for (const {Batch, module} of [baseline, safe, simd]) {
   assert.throws(() => batch.compileDirect('sqrt f.', [], ['f64']), {code:'underflow'});
   assert.throws(() => batch.compileDirect('42 1 + .', [], ['i64']), {code:'not_lowerable'});
 
+  // Test the same edge cases through the VM and the independently lowered function.
+  for (const kind of ['f64', 'f32']) {
+    const narrow = kind === 'f32' ? Math.fround : value => value;
+    const prefix = `${kind} stacktypes `;
+    function checkControl(source, inputs, outputs, vectors, expected) {
+      const direct = batch.compileDirect(prefix + source, inputs, outputs);
+      const interpreted = batch.callable(prefix + source, inputs);
+      try {
+        for (const args of vectors) {
+          const result = expected(...args);
+          assert.deepEqual(interpreted(...args), result, source);
+          assert.deepEqual(direct(...args), outputs.length === 1 ? result[0] : result, source);
+        }
+      } finally {
+        interpreted.release();
+      }
+    }
+    const belowHalf = kind === 'f32' ? 0.5 - 2 ** -25 : 0.5 - 2 ** -54;
+    const unary = [
+      -Infinity, -3.5, -2.5, -1.5, -1, -0.5, -belowHalf, -0, 0, belowHalf,
+      0.5, 1.5, 2.5, kind === 'f32' ? 8388609 : 4503599627370497, Infinity, NaN,
+    ].map(x => [x]);
+    for (const [word, operation] of [
+      ['fneg', x => -x], ['fabs', Math.abs], ['floor', Math.floor],
+      ['ceil', Math.ceil], ['ftrunc', Math.trunc], ['fround', Math.round],
+      ['fnearest', x => {
+        const whole = Math.trunc(x);
+        return Math.abs(x - whole) === 0.5 ? (whole % 2 === 0 ? whole : whole + Math.sign(x)) : Math.round(x);
+      }],
+    ]) checkControl(`$0 ${word} f.`, [kind], [kind], unary, x => [operation(x)]);
+    const flag = value => value ? -1n : 0n;
+    checkControl('$0 fisnan . $0 fisfinite .', [kind], ['i64', 'i64'], unary,
+      x => [flag(Number.isNaN(x)), flag(Number.isFinite(x))]);
+    const binary = [
+      [-8, 4], [7, -4], [-7, -4], [-7, 4], [4, 4], [-0, 0], [0, -0],
+      [-0, 2], [2, -0], [-2, Infinity], [Infinity, 2], [Infinity, Infinity],
+      [5, NaN], [NaN, 5], [NaN, NaN], [2, 3], [3, 2],
+      kind === 'f32' ? [narrow(3.4e38), 3 * 2 ** -149] : [Number.MAX_VALUE, 3 * Number.MIN_VALUE],
+      kind === 'f32' ? [-3 * 2 ** -149, 2 ** -149] : [-3 * Number.MIN_VALUE, Number.MIN_VALUE],
+    ];
+    for (const [word, operation] of [['fmod', (x,y) => x % y], ['fmin', Math.min], ['fmax', Math.max]])
+      checkControl(`$0 $1 ${word} f.`, [kind, kind], [kind], binary, (x,y) => [narrow(operation(x,y))]);
+    for (const [word, comparison] of [
+      ['f<', (x,y) => x < y], ['f<=', (x,y) => x <= y], ['f>', (x,y) => x > y],
+      ['f>=', (x,y) => x >= y], ['f=', (x,y) => x === y], ['f<>', (x,y) => x !== y],
+    ]) checkControl(`$0 $1 $0 $1 ${word} dup . fselect f.`, [kind, kind], ['i64', kind], binary,
+      (x,y) => [flag(comparison(x,y)), comparison(x,y) ? x : y]);
+    checkControl('$0 $1 $2 fselect f.', [kind, kind, 'i64'], [kind], [[1,2,0n], [1,2,1n << 40n]],
+      (x,y,condition) => [condition ? x : y]);
+    checkControl('42 7 $0 $1 f< select .', [kind, kind], ['i64'], binary,
+      (x,y) => [x < y ? 42n : 7n]);
+    assert.equal(batch.compileDirect(`u32 ${kind} stacktypes $0 $1 f< .`, [kind,kind], ['u32'])(1,2), 4294967295n);
+  }
+
   assert.deepEqual(run('"ab" . . .'), [2n,97n,98n]);
   const text = 'A\u00e9🙂\0';
   assert.throws(() => batch.compile('UtF16 textmode "bad" echo'), {code:'syntax'});

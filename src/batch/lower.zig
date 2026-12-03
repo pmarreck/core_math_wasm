@@ -24,10 +24,13 @@ const Kernel = enum {
     pow,
     sincos,
     sincos_buffer,
+    fround,
+    fmod,
 
     fn importName(comptime self: Kernel, narrow: bool) []const u8 {
         return switch (self) {
             .sincos_buffer => if (narrow) "cm_sincos32_buffer" else "cm_sincos64_buffer",
+            .fround, .fmod => if (narrow) "cm_" ++ @tagName(self) ++ "32" else "cm_" ++ @tagName(self) ++ "64",
             else => if (narrow) "cr_" ++ @tagName(self) ++ "f" else "cr_" ++ @tagName(self),
         };
     }
@@ -36,7 +39,7 @@ const Kernel = enum {
         return switch (self) {
             .sincos_buffer => 1,
             .sincos => 2,
-            .atan2, .atan2pi, .hypot, .pow => 4,
+            .atan2, .atan2pi, .hypot, .pow, .fmod => 4,
             else => 0,
         };
     }
@@ -175,6 +178,7 @@ const Lowering = struct {
             .atan2pi, .atan2pi_nan => .atan2pi,
             .hypot => .hypot,
             .pow => .pow,
+            .fmod => .fmod,
             else => unreachable,
         };
         const right = try self.floats.pop();
@@ -185,6 +189,46 @@ const Lowering = struct {
         self.store(self.float_kind);
         if (self.float_kind == .float and (op == .atan2 or op == .atan2pi or op == .pow))
             self.guardBinary(kernel, left, right, self.floats.cells[self.floats.len - 1]);
+    }
+
+    fn predicate(self: *Lowering, op: p.Word) Error!void {
+        const right = try self.floats.pop();
+        const w = &self.code;
+        w.op(.i32_const);
+        w.byte(0);
+        switch (op) {
+            .fisnan => {
+                w.reference(.local_get, right);
+                w.reference(.local_get, right);
+                w.op(self.floatOpcode(.f32_ne, .f64_ne));
+            },
+            .fisfinite => {
+                w.reference(.local_get, right);
+                w.op(self.floatOpcode(.f32_abs, .f64_abs));
+                if (self.float_kind == .f32) {
+                    w.op(.f32_const);
+                    w.put(&.{ 0, 0, 0x80, 0x7f }); // +infinity, little endian
+                } else w.f64Constant(std.math.inf(f64));
+                w.op(self.floatOpcode(.f32_lt, .f64_lt));
+            },
+            else => {
+                w.reference(.local_get, try self.floats.pop());
+                w.reference(.local_get, right);
+                w.op(switch (op) {
+                    .@"f<" => self.floatOpcode(.f32_lt, .f64_lt),
+                    .@"f<=" => self.floatOpcode(.f32_le, .f64_le),
+                    .@"f>" => self.floatOpcode(.f32_gt, .f64_gt),
+                    .@"f>=" => self.floatOpcode(.f32_ge, .f64_ge),
+                    .@"f=" => self.floatOpcode(.f32_eq, .f64_eq),
+                    .@"f<>" => self.floatOpcode(.f32_ne, .f64_ne),
+                    else => unreachable,
+                });
+            },
+        }
+        // Wasm comparisons yield 0 or 1. Worth true has all bits set.
+        w.op(.i32_sub);
+        if (self.int_kind == .int) w.op(.i64_extend_i32_s);
+        self.store(self.int_kind);
     }
 
     fn word(self: *Lowering, op: p.Word) Error!void {
@@ -209,7 +253,23 @@ const Lowering = struct {
                     else => {},
                 }
             },
-            .fadd, .fsub, .fmul, .fdiv => {
+            .select, .fselect => {
+                const flag = try self.ints.pop();
+                const kind = if (op == .select) self.int_kind else self.float_kind;
+                const values = self.stack(kind);
+                const no = try values.pop();
+                self.code.reference(.local_get, try values.pop());
+                self.code.reference(.local_get, no);
+                self.code.reference(.local_get, flag);
+                if (self.int_kind == .int) {
+                    self.code.op(.i64_eqz);
+                    self.code.op(.i32_eqz);
+                }
+                self.code.op(.select);
+                self.store(kind);
+            },
+            .@"f<", .@"f<=", .@"f>", .@"f>=", .@"f=", .@"f<>", .fisnan, .fisfinite => try self.predicate(op),
+            .fadd, .fsub, .fmul, .fdiv, .fmin, .fmax => {
                 const right = try self.floats.pop();
                 self.code.reference(.local_get, try self.floats.pop());
                 self.code.reference(.local_get, right);
@@ -218,22 +278,33 @@ const Lowering = struct {
                     .fsub => self.floatOpcode(.f32_sub, .f64_sub),
                     .fmul => self.floatOpcode(.f32_mul, .f64_mul),
                     .fdiv => self.floatOpcode(.f32_div, .f64_div),
+                    .fmin => self.floatOpcode(.f32_min, .f64_min),
+                    .fmax => self.floatOpcode(.f32_max, .f64_max),
                     else => unreachable,
                 });
                 self.store(self.float_kind);
             },
-            .sqrt => {
+            .sqrt, .fneg, .fabs, .floor, .ceil, .ftrunc, .fnearest => {
                 self.code.reference(.local_get, try self.floats.pop());
-                self.code.op(self.floatOpcode(.f32_sqrt, .f64_sqrt));
+                self.code.op(switch (op) {
+                    .sqrt => self.floatOpcode(.f32_sqrt, .f64_sqrt),
+                    .fneg => self.floatOpcode(.f32_neg, .f64_neg),
+                    .fabs => self.floatOpcode(.f32_abs, .f64_abs),
+                    .floor => self.floatOpcode(.f32_floor, .f64_floor),
+                    .ceil => self.floatOpcode(.f32_ceil, .f64_ceil),
+                    .ftrunc => self.floatOpcode(.f32_trunc, .f64_trunc),
+                    .fnearest => self.floatOpcode(.f32_nearest, .f64_nearest),
+                    else => unreachable,
+                });
                 self.store(self.float_kind);
             },
-            inline .sin, .cos, .tan, .asin, .acos, .atan, .exp, .expm1, .log, .log2, .log10, .cbrt, .tanh => |kernel_word| {
+            inline .sin, .cos, .tan, .asin, .acos, .atan, .exp, .expm1, .log, .log2, .log10, .cbrt, .tanh, .fround => |kernel_word| {
                 self.code.reference(.local_get, try self.floats.pop());
                 self.code.reference(.call, self.importKernel(@field(Kernel, @tagName(kernel_word))));
                 self.store(self.float_kind);
             },
             .sincos => try self.pairedTrig(),
-            .atan2, .atan2_nan, .atan2pi, .atan2pi_nan, .hypot, .pow => try self.binaryKernel(op),
+            .atan2, .atan2_nan, .atan2pi, .atan2pi_nan, .hypot, .pow, .fmod => try self.binaryKernel(op),
             else => return error.NotLowerable,
         }
     }

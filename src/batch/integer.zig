@@ -13,7 +13,7 @@ pub fn status(err: Error) p.Status {
     };
 }
 
-fn flag(comptime Int: type, value: bool) Int {
+pub fn flag(comptime Int: type, value: bool) Int {
     return 0 -% @as(Int, @intFromBool(value));
 }
 

@@ -132,6 +132,9 @@ for (const [root, simd, world] of [[geometryProduct,false,false],[geometrySimd,t
   const expected = geometry.run();
   geometry.release(program);
   assert.deepEqual(geometry.compileDirect(geometrySource,schema,schema)(3,4),expected);
+  const clock = geometry.compileDirect('$0 $1 fmod fdup fround f. 0.0 f< .', schema, ['f64','i64']);
+  assert.deepEqual(clock(-360.5, 360), [-0, -1n]);
+  assert.deepEqual(clock(-360, 360), [-0, 0n]);
   if (world) {
     assert.throws(() => geometry.compile('u32 f32 stacktypes 1.0 f.'), {code:'unsupported_stack_type'});
     assert.throws(() => geometry.compile('1.0 cr_log10 f.'), {code:'unsupported_kernel'});
