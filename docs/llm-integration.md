@@ -11,6 +11,7 @@ or another host that can load core Wasm and call its exports.
 | --- | --- |
 | An isolated operation such as `hypot`, `sinpi`, or fused multiply-add | Call the scalar export directly |
 | Several operations share intermediate values, or a loop repeatedly calls Wasm | Compile a Worth program once and reuse it |
+| Repeated independent rows can stay in Wasm memory between runs | Compile a Worth register frame and read its result columns in place |
 | Matrix work or independent jobs to run in parallel | Measure the SIMD batch variant. Use one instance per worker or the Node `TemplatePool` |
 | A shell task, a one-off result, or a quick check of argument conventions | Use the CLI with `--json` |
 
@@ -167,6 +168,62 @@ Before generating Worth code, establish these conventions.
   for compatible builds. Retain source and schema for long-term storage.
   [Node worker pool](batch-runtime.md#node-worker-pool)
 
+## Translate a repeated transform into register-frame Worth
+
+For a 2D rotation and translation, write the reference expression first
+with the operation order you want to preserve.
+
+```js
+const worldX = (tx + x * cos) - y * sin;
+const worldY = (ty + x * sin) + y * cos;
+```
+
+1. Put the reusable `x` and `y` columns in `rf64_0` and `rf64_1`.
+   Map the per-pose values `tx`, `ty`, `cos`, and `sin` to
+   `rf64_2` through `rf64_5`. Declare those pose registers uniform
+   so every lane reads their element zero.
+2. For each product, push its two inputs and use `fmul`. For the
+   subtraction, leave the partial sum below the product being subtracted
+   and use `fsub`. Use a separate store for each of the two results.
+3. Fill the reusable point views once. Compute sine and cosine once per
+   pose with `batch.compileDirect('$0 sincos f. f.', ['f64'], ['f64', 'f64'])`.
+   Update the four uniform values, call the transform, and consume its
+   two output views before the next transform overwrites them.
+
+```js
+const frame = batch.registerFrame({lanes: pointsX.length});
+const r = frame.registers;
+r.rf64_0.set(pointsX);
+r.rf64_1.set(pointsY);
+const transform = frame.compile(`
+  rf64_2 rf64_0 rf64_4 fmul fadd rf64_1 rf64_5 fmul fsub wf64_6
+  rf64_3 rf64_0 rf64_5 fmul fadd rf64_1 rf64_4 fmul fadd wf64_7
+`, {uniform: ['rf64_2', 'rf64_3', 'rf64_4', 'rf64_5']});
+
+r.rf64_2[0] = tx;
+r.rf64_3[0] = ty;
+r.rf64_4[0] = cos;
+r.rf64_5[0] = sin;
+transform();
+const {rf64_6: transformedX, rf64_7: transformedY} = r;
+```
+
+Register-frame programs use `r` words to push values and `w` words to
+pop them into memory. Finish with both stacks empty. The result views
+stay attached to the frame, so another program compiled on that frame can
+read them directly. Use the currently supported straight-line words,
+`f32 stacktypes` for the f32 bank, and `simd: false` for a one-lane
+comparison. A baseline Wasm module supports the same frame API on hosts
+without SIMD. [Register words and limits](batch-runtime.md#run-worth-in-a-register-frame)
+
+At 512 points, the warmed one-CPU example took **0.229 µs** per pose with a
+SIMD register frame, **0.786 µs** in native JavaScript, and **0.862 µs**
+through copying SIMD `compileRows`. One stack-only `compileDirect` call
+per point took **18.87 µs** for the batch. Those gains depend on reusing
+the point columns. Measure input writes and result consumption if the
+surrounding application needs to move them each time.
+[Runnable benchmark](../examples/register-frame-pose.mjs) · [Benchmark conditions](boundary-benchmark.md#resident-register-frame-transforms)
+
 ## Raw core Wasm ABI for any host
 
 Load the module with your engine's core-module API, instantiate it with an
@@ -210,6 +267,12 @@ reads and writes, the declared sizes, and only the specified regions. Pass
 before the next bind or run. Matrix results, bit patterns with high limbs,
 and binary stdout/stderr each have explicit counts and regions.
 [Raw batch ABI and status numbers](batch-runtime.md#raw-wasm-abi)
+
+For a resident frame, compile with an empty positional schema and call
+`batch_lower_registers`. Instantiate the generated module with the
+fixed `frame.memory` import. Write and read the register columns through
+your host's memory API and invoke its parameterless `run` export.
+[Register frame memory layout](batch-runtime.md#raw-wasm-abi)
 
 ## Verify the application result
 

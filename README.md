@@ -48,6 +48,57 @@ single-CPU Linux medians. The optimized kernels preserved the previous
 Wasm replay digests across all three patrols. Switching from Elm to
 CORE-MATH can change exact replay digests. [Benchmark and M4 Max results](docs/boundary-benchmark.md#faster-binary64-hypot-and-exp)
 
+## Rotate and translate resident points with Worth
+
+A register frame lets Worth and JavaScript read and write the same Wasm
+memory through typed columns. Load the `Float64Array` point columns `x`
+and `y` once, compile the transform once, and update the pose as it changes.
+Here `angle` is in radians, and `tx` and `ty` are the translation.
+`wf64_6` and `wf64_7` write the two result columns.
+
+```js
+const frame = batch.registerFrame({lanes: x.length});
+const r = frame.registers;
+r.rf64_0.set(x);
+r.rf64_1.set(y);
+const sincos = batch.compileDirect('$0 sincos f. f.', ['f64'], ['f64', 'f64']);
+const transform = frame.compile(`
+  rf64_2 rf64_0 rf64_4 fmul fadd rf64_1 rf64_5 fmul fsub wf64_6
+  rf64_3 rf64_0 rf64_5 fmul fadd rf64_1 rf64_4 fmul fadd wf64_7
+`, {uniform: ['rf64_2', 'rf64_3', 'rf64_4', 'rf64_5']});
+
+const [sin, cos] = sincos(angle);
+r.rf64_2[0] = tx;
+r.rf64_3[0] = ty;
+r.rf64_4[0] = cos;
+r.rf64_5[0] = sin;
+transform();
+const {rf64_6: worldX, rf64_7: worldY} = r; // Live result views
+```
+
+The SIMD frame took **0.229 µs per pose** for 512 binary64 points on one
+Linux CPU, **3.4× as fast as native JavaScript**. All five paths agreed
+exactly. The warmed timings cover the transform and two output reads, with
+trig coefficients already computed and frame inputs resident.
+
+| 512 points | Time per pose |
+| --- | ---: |
+| Native JavaScript | 0.786 µs |
+| Stack-only `compileDirect`, one call per point | 18.87 µs |
+| Stack-only SIMD `compileRows`, copying columns | 0.862 µs |
+| Scalar register frame | 0.445 µs |
+| SIMD register frame | **0.229 µs** |
+
+```sh
+product=$(nix build .#batch-3d-simd --no-link --print-out-paths)
+node examples/register-frame-pose.mjs "$product"
+node examples/register-frame-pose.mjs "$product" --benchmark
+```
+
+Use `batch-3d` for runtimes without SIMD. The same frame program can run
+one point at a time while keeping its direct access to memory.
+[Runnable example](examples/register-frame-pose.mjs) · [Register API](docs/batch-runtime.md#run-worth-in-a-register-frame) · [Benchmark conditions and the Quiet Depths pilot](docs/boundary-benchmark.md#resident-register-frame-transforms)
+
 ## Scaling across Node workers
 
 In a separate sweep of 256 forecasts, twelve Node workers took **10.2 ms**

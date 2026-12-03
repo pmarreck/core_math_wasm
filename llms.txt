@@ -5,11 +5,14 @@
 Start with the integration guide to choose a scalar call or Worth batch job,
 find the right artifact, and verify your first result. Use the raw ABI in
 any core-Wasm host. JavaScript and TypeScript can also use the shipped adapters.
+Use Worth register frames when inputs and results can stay in Wasm memory
+between calls.
 
 ## Start here
 
 - [LLM integration guide](https://raw.githubusercontent.com/pmarreck/core_math_wasm/yolo/docs/llm-integration.md)
 - [README and runnable examples](https://raw.githubusercontent.com/pmarreck/core_math_wasm/yolo/README.md)
+- [Runnable register-frame rotation and translation benchmark](https://raw.githubusercontent.com/pmarreck/core_math_wasm/yolo/examples/register-frame-pose.mjs)
 
 ## Reference
 

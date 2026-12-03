@@ -732,3 +732,63 @@ float values.
 Times are per batch and use the same hosts and revisions as the rotation
 measurement, with six warmup and eleven timing samples. Small batches spend
 more time validating and staging the columns than computing the projection.
+
+### Resident register-frame transforms
+
+The [pose example](../examples/register-frame-pose.mjs) rotates and translates
+the same binary64 point cloud through 32 poses. Every path uses the same
+ordered multiplies, additions and subtraction and retains both coordinate
+columns. The fixture computes sine and cosine once per pose before timing.
+The register paths populate point columns once, write four uniform values
+per pose, and read result coordinates through the frame views. The
+`compileRows` path copies inputs and outputs using reusable host arrays.
+`compileDirect` runs the positional-argument stack program once per point.
+The JavaScript loop writes to reusable typed arrays.
+
+```sh
+product=$(nix build .#batch-3d-simd --no-link --print-out-paths)
+node examples/register-frame-pose.mjs "$product" --benchmark
+```
+
+The benchmark checks both full output columns for each pose against
+JavaScript before timing. Each timed iteration also consumes two result
+values. Time is wall-clock nanoseconds per pose, including the transform,
+with six warmup and nine measured samples of 8,192 invocations in each
+process. The table reports the median of three process medians on an
+AMD Ryzen Threadripper 3990X with Linux amd64, Node 24.22.1, and
+3D Essentials at `30154ef`.
+
+| Logical CPUs available | Points | Native JS | Direct Worth per point | Copying SIMD rows | Scalar frame | SIMD frame |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 31 | 46 | 1,168 | 477 | 46 | 35 |
+| 1 | 512 | 786 | 18,866 | 862 | 445 | 229 |
+| 12 | 31 | 46 | 1,175 | 485 | 46 | 34 |
+| 12 | 512 | 785 | 18,937 | 867 | 443 | 228 |
+
+All paths use one application thread. At 512 points with one CPU available,
+resident scalar Worth was 1.8× as fast as the JavaScript loop, and resident
+SIMD Worth was 3.4× as fast. The 31-point case exercises the scalar tail.
+
+#### Quiet Depths sonar pilot
+
+Quiet Depths separately tested the same frame API on its production sonar
+projection and rendering pipeline. Its pilot used the game's two scribbler
+strip widths and 48 poses from four recorded patrols. It loaded band
+centers into the frame once per width and wrote the changing pose values
+per scan. Node and packaged Chromium matched 91,392 coordinates and 43,008
+rendered pixel bytes. Deliberately changing resident coordinates changed
+the rendered pixels.
+
+Warmed one-CPU medians with Node 24.22.2 follow. These are nanoseconds per
+projection including the pose writes and two result reads.
+
+| Width | Inline JS | Copying SIMD rows | Scalar frame | SIMD frame |
+| ---: | ---: | ---: | ---: | ---: |
+| 384 | 507 ns | 713 ns | 301 ns | 191 ns |
+| 512 | 647 ns | 813 ns | 376 ns | 222 ns |
+
+The complete 512-sample scan line took 2.119 ms inline, 2.113 ms with a
+scalar frame, and 2.152 ms with a SIMD frame. The SIMD projection saves
+about 0.43 µs within a roughly 2.1 ms scan. Chart-depth evaluation accounted
+for 84.8% of in-scan samples in the baseline CPU profile. The pilot kept the
+existing production renderer and pin.
