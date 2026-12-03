@@ -19,15 +19,13 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## Game workload performance
 
-- [x] Lower paired sincos in Worth register frames and prove exact five-wave heave, pitch, and roll on Linux and M4 Max (context: docs/boundary-benchmark.md#five-wave-hull-response-with-paired-sine-and-cosine; done 2026-12-03 17:31 EST; commit 5a894f8).
+- [x] Lower paired sincos in Worth register frames and prove exact five-wave heave, pitch, and roll on Linux, M4 Max, and Quiet Depths hull poses (context: docs/boundary-benchmark.md#five-wave-hull-response-with-paired-sine-and-cosine; done 2026-12-03 17:31 EST; commit 5a894f8).
 - [x] Record Quiet Depths' bit-identical complete sonar and one-lane terrain results and give missing ELSE errors the closing token and byte offset (context: docs/boundary-benchmark.md#complete-sonar-lines-with-resident-chart-programs; done 2026-12-03 15:02 EST; commit 9370a30).
-- [ ] Explore guarded SIMD if profiling identifies lane-varying guards as a remaining chart bottleneck (context: docs/boundary-benchmark.md#complete-sonar-lines-with-resident-chart-programs).
+- [x] Profile and prototype guarded SIMD: exact sonar lines ran in 0.454 ms versus 0.449 ms with scalar guards on one CPU, so the compiler keeps scalar guards (context: docs/boundary-benchmark.md#guarded-simd-experiment-on-complete-sonar-lines; done 2026-12-03 17:46 EST; commit a44450d).
 
-- [x] Add direct f64 float predicates and in-program selection, signed `fmod`, negate, absolute value, floor, ceil, truncation, and nearest with ties toward +∞ and signed zero for the patrol cutover (context: docs/batch-runtime.md#float-comparisons-remainder-and-rounding; done 2026-12-03 07:43 EST; commit 168a9a1).
-- [x] Lower `to_float` and checked `to_int` in direct Worth with interpreter parity for `i64` and `u32`, including rounding, nonfinite values, overflow, and 3D Essentials verification (context: docs/batch-runtime.md#converting-between-stacks; done 2026-12-03 13:03 EST; commit 0bb9154).
 - [x] Add selectable register banks, ordered CORE-MATH calls, and lazy per-lane guards, with a bit-identical binary64 terrain strip benchmark (context: docs/boundary-benchmark.md#guarded-binary64-terrain-strips; done 2026-12-03 13:03 EST; commit 0bb9154).
 - [x] Measure the resident contact crossover across Linux, Apple Silicon, and recorded game clocks (context: docs/boundary-benchmark.md#resident-contact-batches; done 2026-12-03 17:05 EST; commit 7d210b1).
-- [ ] Keep WebGPU experimental and measure large GPU-resident workloads, including transfers and dispatch; evaluate binary64 replay compatibility separately from production integration.
+- [x] Benchmark WebGPU in a standalone experiment: at one million points the resident binary32 dispatch took 0.60 ms and the round trip took 19 ms; binary64 replay requires software arithmetic (context: docs/webgpu-experiment.md; done 2026-12-03 17:46 EST; commit a44450d).
 
 
 ## Test feedback
