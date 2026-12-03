@@ -5,19 +5,22 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## Integer stack types
 
+- [x] Can Worth wrap integer arithmetic for BAM? Answer: wrap_add, wrap_sub, and wrap_mul use the active width; Linux and M4 Max matched the same BAM trace (context: docs/boundary-benchmark.md#binary-angle-heading-updates; done 2026-12-03 15:02 EST; commit 9370a30).
+
 - [ ] Add a signed `i32` integer stack with checked arithmetic, signed comparisons, and support across the CLI, JavaScript, ABI, and compiled templates (context: docs/batch-runtime.md#program-stack-types).
 
 ## Batching runtime
 
 - [x] Add code-point UTF-16LE strings, BOM controls, bounded format words, and a verified 99-verse example (context: docs/batch-runtime.md#formatted-output; done 2026-12-02 13:19 EST).
 - [x] Name the language Worth and add UTF-8 and UTF-16LE string literals and bounded binary stdout/stderr (context: docs/batch-runtime.md#strings-and-byte-output; done 2026-12-02 11:08 EST).
-- [x] Expose the same qualified kernel names in direct calls, CLI scalar calls, and compiled programs, with float-stack inference and conflict diagnostics (context: docs/batch-runtime.md#qualified-kernel-names; done 2026-12-02 09:16 EST).
-- [x] Pack nearest-even binary32 expressions into four SIMD lanes and measure the compile and execution costs (context: docs/boundary-benchmark.md#four-lane-binary32-packing; done 2026-12-01 21:18 EST).
 
 ## CORE-MATH coverage in priority order
 
 
 ## Game workload performance
+
+- [x] Record Quiet Depths' bit-identical complete sonar and one-lane terrain results and give missing ELSE errors the closing token and byte offset (context: docs/boundary-benchmark.md#complete-sonar-lines-with-resident-chart-programs; done 2026-12-03 15:02 EST; commit 9370a30).
+- [ ] Explore guarded SIMD if profiling identifies lane-varying guards as a remaining chart bottleneck (context: docs/boundary-benchmark.md#complete-sonar-lines-with-resident-chart-programs).
 
 - [x] Give Quiet Depths direct Worth `atan2`, `hypot`, and `pow` with recoverable certification failures and buffered paired results (context: docs/batch-runtime.md#compile-small-programs-to-a-direct-wasm-function; done 2026-12-02 22:18 EST; commit 4216c22).
 - [x] Add direct f64 float predicates and in-program selection, signed `fmod`, negate, absolute value, floor, ceil, truncation, and nearest with ties toward +∞ and signed zero for the patrol cutover (context: docs/batch-runtime.md#float-comparisons-remainder-and-rounding; done 2026-12-03 07:43 EST; commit 168a9a1).
