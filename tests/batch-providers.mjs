@@ -25,6 +25,36 @@ function evaluate(batch, source, schema = [], args = []) {
   }
 }
 
+for (const [kind, width, values, wrap] of [
+  ['u32', 32, [0n, 1n, 0x40000000n, 0x7fffffffn, 0x80000000n, 0xffffffffn], BigInt.asUintN],
+  ['i64', 64, [0n, 1n, -1n, 0x7fffffffffffffffn, -0x8000000000000000n], BigInt.asIntN],
+]) {
+  const source = `${kind} stacktypes $0 $1 wrap_add . $0 $1 WRAP_SUB . $0 $1 Wrap_mul .`;
+  const schema = [kind, kind];
+  const handle = ordinary.compile(source, schema);
+  const template = ordinary.exportTemplate(handle);
+  ordinary.release(handle);
+  const direct = ordinary.compileDirect(source, schema, [kind, kind, kind]);
+  for (const batch of clients) {
+    const installed = batch.installTemplate(template);
+    for (const a of values) for (const b of values) {
+      const expected = [a + b, a - b, a * b].map(value => wrap(width, value));
+      batch.bind(installed, [a, b]);
+      assert.deepEqual(batch.run(), expected);
+      assert.deepEqual(direct(a, b), expected);
+    }
+    batch.release(installed);
+  }
+}
+for (const [word, a, b] of [['+', 0xffffffffn, 1n], ['-', 0n, 1n], ['*', 0x80000000n, 2n]]) {
+  assert.throws(() => evaluate(ordinary, `u32 stacktypes $0 $1 ${word} .`, ['u32', 'u32'], [a, b]), {code:'overflow'});
+}
+const turnError = ordinary.compileDirect('u32 stacktypes $0 $1 wrap_sub .', ['u32', 'u32'], ['u32']);
+const oneDegree = 11930465n, lastDegree = 4283036831n;
+assert.equal(BigInt.asIntN(32, turnError(oneDegree, lastDegree)), 23860930n);
+assert.equal(BigInt.asIntN(32, turnError(lastDegree, oneDegree)), -23860930n);
+assert.equal(BigInt.asIntN(32, turnError(0x80000000n, 0n)), -0x80000000n);
+
 const portable = ordinary.compile('f32 stacktypes $0 sin f.', ['f32']);
 const encoded = ordinary.exportTemplate(portable);
 for (const batch of clients) {

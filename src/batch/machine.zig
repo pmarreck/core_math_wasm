@@ -125,18 +125,21 @@ pub fn Machine(comptime Int: type, comptime Float: type) type {
                     &self.remaining,
                     self.results.count,
                 ),
-                .add, .sub, .mul => {
+                .add, .sub, .mul, .wrap_add, .wrap_sub, .wrap_mul => {
                     if (self.ni < 2) return .underflow;
                     const b = self.popInt();
                     const a = &self.ints[self.ni - 1];
-                    const checked = switch (op) {
+                    const result: struct { Int, u1 } = switch (op) {
                         .add => @addWithOverflow(a.*, b),
                         .sub => @subWithOverflow(a.*, b),
                         .mul => @mulWithOverflow(a.*, b),
+                        .wrap_add => .{ a.* +% b, 0 },
+                        .wrap_sub => .{ a.* -% b, 0 },
+                        .wrap_mul => .{ a.* *% b, 0 },
                         else => unreachable,
                     };
-                    if (checked[1] != 0) return .overflow;
-                    a.* = checked[0];
+                    if (result[1] != 0) return .overflow;
+                    a.* = result[0];
                 },
                 .div, .div_floor, .div_ceil, .div_nearest_even => {
                     if (self.ni < 2) return .underflow;

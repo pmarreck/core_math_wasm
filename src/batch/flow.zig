@@ -1,4 +1,5 @@
 pub const max_depth = 16;
+pub const Error = error{ Syntax, Nesting, ExpectedElse };
 
 // Appended to the existing template wire format. Keep these ordinals stable.
 pub const Word = enum(u8) {
@@ -43,7 +44,7 @@ pub const Linker = struct {
     }
 
     // A null output validates definition structure before it is expanded.
-    pub fn link(self: *Linker, output: anytype, at: u16, word: Word) error{ Syntax, Nesting }!Operation {
+    pub fn link(self: *Linker, output: anytype, at: u16, word: Word) Error!Operation {
         var result: Operation = .{ .word = word };
         switch (word) {
             .times, .@"if", .begin, .do => {
@@ -61,6 +62,7 @@ pub const Linker = struct {
             },
             .end, .then, .until, .repeat, .loop, .@"+loop" => {
                 const block = (try self.current()).*;
+                if (word == .then and block.kind == .@"if") return error.ExpectedElse;
                 const opener: Word = switch (word) {
                     .end => .times,
                     .then => .@"else",

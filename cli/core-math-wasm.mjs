@@ -268,7 +268,7 @@ const guestHints = {
   underflow:'a word needed more operands on its stack. Use i64 arguments such as 5 for integer words and f64 arguments such as 5.0 for float words',
   overflow:'an integer operation or a 256-cell stack exceeded its capacity',
   divide_zero:'an integer divisor was zero',
-  conversion:'to_int requires a finite value in the signed 64-bit range',
+  conversion:'float-to-integer conversion requires a finite input and a rounded value in the active integer range',
   loop_limit:'repeat expects an i64 count from 0 to 65,536. Loops cap at 65,536 iterations and +loop needs a nonzero step',
   work_limit:'the program exhausted its 1,000,000-unit work budget',
   final_shape:'both stacks must finish empty. Use . to emit an integer, f. to emit a float, or drop/fdrop to discard values',

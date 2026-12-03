@@ -59,6 +59,10 @@ for (const {Batch, module} of [baseline, safe, simd]) {
     assert.equal(bits.lanes, simd ? 2 : 1);
     bits();
     assert.deepEqual(masked, flags.map(value => value & 7n));
+    const wrapped = frame.compile('ri64_0 9223372036854775807 wrap_add 7 wrap_mul 5 wrap_sub wi64_7', {simd});
+    assert.equal(wrapped.lanes, simd ? 2 : 1);
+    wrapped();
+    assert.deepEqual(masked, flags.map(value => BigInt.asIntN(64, (value + 9223372036854775807n) * 7n - 5n)));
 
     const mixed = frame.compile('f32 stacktypes ri64_0 wi64_7 rf32_0 wf32_7', {simd});
     assert.equal(mixed.lanes, 1);
@@ -111,6 +115,8 @@ for (const {Batch, module} of [baseline, safe, simd]) {
     }
     assert.throws(() => terrain.compile('ri64_0 wi64_1'), {code:'arg_type'});
     assert.throws(() => terrain.compile('rf64_0 0.0 f< if 3.0 else then wf64_1'), {code:'result_shape'});
+    assert.throws(() => terrain.compile('(雪) : guard true ?? 0.0 wf64_0 ;; ; guard'),
+      {code:'syntax', message:'expected "else" before ";;" at UTF-8 byte 33.'});
   }
   const betweenPages = batch.registerFrame({lanes: 512, banks: ['f64']});
   assert.deepEqual(Object.keys(betweenPages.registers),

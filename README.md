@@ -107,6 +107,11 @@ against **206 µs** for individual CORE-MATH calls with bit-identical
 results. Native JavaScript took **80 µs** and produced some different
 low bits. [Runnable terrain benchmark](docs/boundary-benchmark.md#guarded-binary64-terrain-strips)
 
+In Quiet Depths' complete sonar renderer, a 512-pixel line took **0.444 ms**
+with resident chart stages, down from **2.102 ms** in warmed Chromium.
+The replay matched all 43,008 compared pixel bytes.
+[Replay workload and timings](docs/boundary-benchmark.md#complete-sonar-lines-with-resident-chart-programs)
+
 ## Scaling across Node workers
 
 In a separate sweep of 256 forecasts, twelve Node workers took **10.2 ms**
@@ -295,6 +300,10 @@ or `s>f` to move a signed integer to the float stack. `F>S` and `f>s`
 truncate toward zero. `to_int`, `>i`, and `>u` honor `integer_rounding`.
 [Stack conversions](docs/batch-runtime.md#converting-between-stacks)
 [JavaScript direct-call examples](docs/batch-runtime.md#compile-small-programs-to-a-direct-wasm-function)
+
+Use `wrap_add`, `wrap_sub`, and `wrap_mul` for modular integer arithmetic.
+For example, `u32 stacktypes 4294967295 2 wrap_add .` emits `1`.
+[Binary-angle heading example](docs/batch-runtime.md#wrapping-integer-arithmetic)
 
 `Batch.compileRows` applies a Worth expression to many independent points
 with SIMD lanes and shared parameters such as a rotation's pivot and angle.

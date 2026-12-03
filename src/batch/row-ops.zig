@@ -12,6 +12,22 @@ pub fn memarg(w: *Writer, alignment: u8, offset: usize) void {
     w.uint(offset);
 }
 
+pub fn wrappingArithmetic(w: *Writer, op: Word, narrow: bool, vector: bool) void {
+    if (vector) {
+        simd(w, switch (op) {
+            .wrap_add => .i64x2_add,
+            .wrap_sub => .i64x2_sub,
+            .wrap_mul => .i64x2_mul,
+            else => unreachable,
+        });
+    } else w.op(switch (op) {
+        .wrap_add => if (narrow) .i32_add else .i64_add,
+        .wrap_sub => if (narrow) .i32_sub else .i64_sub,
+        .wrap_mul => if (narrow) .i32_mul else .i64_mul,
+        else => unreachable,
+    });
+}
+
 pub fn constant(w: *Writer, value: f64, wide: bool, vector: bool) void {
     if (wide) {
         w.f64Constant(value);

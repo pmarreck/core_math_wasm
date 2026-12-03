@@ -231,7 +231,7 @@ const Compiler = struct {
                     if (err == error.Arity) return .arity;
                     if (err == error.ArgumentType) return .arg_type;
                     const word = flowWord(token, true) orelse return self.unrecognized(token);
-                    _ = structure.link(null, 0, structure.sourceWord(word, 0)) catch |problem| return compileStatus(problem);
+                    _ = structure.link(null, 0, structure.sourceWord(word, 0)) catch |problem| return self.flowError(problem, token);
                 };
                 break :blk 1;
             };
@@ -288,7 +288,7 @@ const Compiler = struct {
             if (err == error.Arity) return .arity;
             if (err == error.ArgumentType) return .arg_type;
             const word = flowWord(token, allow_aliases) orelse return self.unrecognized(token);
-            const operation = self.linker.link(&self.program.instructions, count, self.linker.sourceWord(word, scope)) catch |problem| return compileStatus(problem);
+            const operation = self.linker.link(&self.program.instructions, count, self.linker.sourceWord(word, scope)) catch |problem| return self.flowError(problem, token);
             break :blk Instruction{ .control = operation };
         };
         if (instruction == .word) instruction.word = optimizeBoolean(instruction.word, self.program.instructions[0..count], self.program.types.trueValue());
@@ -299,6 +299,12 @@ const Compiler = struct {
 
     noinline fn unrecognized(self: *const Compiler, token: []const u8) Status {
         self.info.syntax(self.input, .token, token, null);
+        return .syntax;
+    }
+
+    noinline fn flowError(self: *const Compiler, err: flow.Error, token: []const u8) Status {
+        if (err == error.Nesting) return .nesting;
+        if (err == error.ExpectedElse) self.info.syntax(self.input, .expected_else, token, null);
         return .syntax;
     }
 
@@ -345,13 +351,6 @@ fn conversionAlias(token: []const u8, comptime allow_aliases: bool) ?ConversionA
 fn qualifiedWord(token: []const u8) ?Word {
     const kernel = qualified.lookup(token) orelse return null;
     return std.meta.stringToEnum(Word, kernel.base);
-}
-
-fn compileStatus(err: error{ Syntax, Nesting }) Status {
-    return switch (err) {
-        error.Syntax => .syntax,
-        error.Nesting => .nesting,
-    };
 }
 
 fn flowWord(token: []const u8, comptime allow_aliases: bool) ?flow.Word {

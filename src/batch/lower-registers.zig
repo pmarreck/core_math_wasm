@@ -204,6 +204,13 @@ const Expression = struct {
                     ops.floatArithmetic(w, word, self.layout.float == .f64, self.vector);
                     self.floats.push(self.floats.save(w));
                 },
+                .wrap_add, .wrap_sub, .wrap_mul => {
+                    const right = try self.ints.pop();
+                    w.reference(.local_get, try self.ints.pop());
+                    w.reference(.local_get, right);
+                    ops.wrappingArithmetic(w, word, false, self.vector);
+                    self.ints.push(self.ints.save(w));
+                },
                 .band, .bor, .bxor, .bnot => {
                     const right = try self.ints.pop();
                     if (word != .bnot) w.reference(.local_get, try self.ints.pop());

@@ -118,6 +118,7 @@ swapping and dropping, and result emission. Its kernels are `sqrt`,
 It also supports the [float controls](#float-comparisons-remainder-and-rounding)
 below and [checked conversions](#converting-between-stacks) between
 `i64` or `u32` and `f64` or `f32`.
+It also supports [wrapping integer arithmetic](#wrapping-integer-arithmetic).
 Use the baseline or SIMD build. Programs that need loops, checked integer
 arithmetic, wide floats, C rounding, I/O, or other words can use
 `Batch.callable`. Unsupported direct programs report `not_lowerable`.
@@ -245,12 +246,15 @@ same frame see one another's stores.
 Frame programs accept register access, numeric literals,
 `fadd fsub fmul fdiv sqrt fneg fabs fmin fmax floor ceil ftrunc fnearest`,
 float comparisons and classification, `fselect` and `select`, integer
-`band bor bxor bnot`, and stack duplication, swapping, and dropping.
+`band bor bxor bnot` and `wrap_add wrap_sub wrap_mul`, and stack
+duplication, swapping, and dropping.
 Use `sin cos tan asin acos atan exp expm1` for the linked CORE-MATH
 kernels at the active precision.
 `if … else … then` executes only the chosen arm for each lane. Both arms
-must leave the same number of integer and float values. Start a program
-with `f32 stacktypes` to use the f32 bank. Each program has one float
+must leave the same number of integer and float values. For a conditional
+store with an empty alternative, write `if … else then`. A missing `else`
+before `then` reports the closing token and its zero-based UTF-8 byte offset.
+Start a program with `f32 stacktypes` to use the f32 bank. Each program has one float
 precision and can also use the signed `i64` stack. Stores are the program's output and both
 stacks must end empty. Compile-time checks reject unsupported instructions,
 type mismatches, and stack underflow. Register words run in frame programs.
@@ -692,6 +696,38 @@ const fraction = batch.compileDirect(
 );
 console.log(fraction(4294967295n)); // 0.9999999997671694
 ```
+
+### Wrapping integer arithmetic
+
+`wrap_add`, `wrap_sub`, and `wrap_mul` each have stack effect
+`( a b -- result )`. They compute `a + b`, `a - b`, and `a * b`, keeping the
+low 32 bits on `u32` and the low 64 bits on `i64`. The `i64` stack reads
+those bits as a signed two's-complement value. Plain `+`, `-`, and `*`
+still report `overflow` outside the active integer type's range.
+`compileDirect` lowers each wrapping word to one Wasm integer arithmetic
+instruction. Resident `i64` frames also support these words in SIMD groups.
+[WebAssembly integer numerics](https://webassembly.github.io/spec/core/exec/numerics.html#op-iadd)
+
+For a 32-bit binary angle (BAM), north is `0x00000000`, a quarter-turn is
+`0x40000000`, and a half-turn is `0x80000000`. Store a negative turn step
+as its `u32` bit pattern. Add the step to the heading, then subtract the
+new heading from the target. Interpret the error bits as signed `i32` to
+choose the shortest turn, with an exact half-turn taking the negative sign.
+
+```js
+const update = batch.compileDirect(
+  'u32 stacktypes $0 $1 wrap_add dup . $2 swap wrap_sub .',
+  ['u32', 'u32', 'u32'], ['u32', 'u32'],
+);
+const [heading, errorBits] = update(0xffffffffn, 2n, 0x80000001n);
+console.log(heading, BigInt.asIntN(32, errorBits)); // 1n -2147483648n
+```
+
+The same initial BAM heading and integer inputs reproduce the same heading
+and error bits. A simulation migrating from floating-point headings should
+keep its legacy path for replay compatibility. Converting a heading or a
+floating-point yaw step to BAM quantizes it to multiples of `360° / 2³²`.
+Choose and record the quantization rule for replays using BAM.
 
 ### Booleans, bitwise words, and integer powers
 

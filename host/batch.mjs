@@ -249,6 +249,8 @@ export class Batch {
         return directive === null ? `expected "textmode" after ${after}.` :
           `unrecognized directive ${JSON.stringify(directive)} after ${after}. Expected "textmode".`;
       }
+      if (kind === 3) return `expected "else" before ${JSON.stringify(this.#readReference(info + 4).name)} ` +
+        `at UTF-8 byte ${this.#view.getUint32(info + 4, true)}.`;
     }
   }
 

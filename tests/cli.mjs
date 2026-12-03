@@ -84,6 +84,8 @@ success(['-V'], /^\d+\.\d+\.\d+\n$/);
 success(['0 {0} repeat {1} add end .', '7', '-9'], '-63\n');
 success(['{1} {0} sub . 2.5 f.', '12', '31'], '19\n2.5\n');
 success(['nearest_even integer_rounding {0} {1} div .', '-7', '2'], '-4\n');
+success(['u32 stacktypes {} {} wrap_add . 0 1 wrap_sub . 2147483648 2 wrap_mul .', '4294967295', '1'],
+  '0\n4294967295\n0\n');
 success(['--c-rounding', 'downward c_rounding f32 stacktypes {0} sin f.', '9.313225746154785e-10'],
   `${(1 - 2 ** -24) * 2 ** -30}\n`);
 failure(['downward c_rounding f32 stacktypes 1.0 sin f.'],1,/unsupported_rounding/);
@@ -138,7 +140,7 @@ failure(['{1}', '7'], 2, /program needs argument \$1 \(position 2 after PROGRAM\
 failure(['65537 repeat end 1'], 1, /loop_limit: repeat expects an i64 count from 0 to 65,536/);
 failure(['1 . 8 true && .'], 1, /boolean: expected a canonical Boolean/);
 failure(['1 . 7 8 expect .'], 1, /expectation_failed: expect found unequal integer values/);
-failure(['true if 1 then .'], 1, /Every if needs else and then/);
+failure(['true if 1 then .'], 1, /^core-math-wasm: expected "else" before "then" at UTF-8 byte 10\.\n$/);
 failure(['utf16 textm'], 1, /^core-math-wasm: unrecognized directive "textm" after "utf16"\. Expected "textmode"\.\n$/);
 failure(['Utf8'], 1, /^core-math-wasm: expected "textmode" after "Utf8"\.\n$/);
 failure(['(雪) "ok" echo echp'], 1, /^core-math-wasm: unrecognized token "echp"\.\n$/);

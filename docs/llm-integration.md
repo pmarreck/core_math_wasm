@@ -45,6 +45,13 @@ to the active float precision. `F>S` or `f>s` truncates toward zero. Use
 when the input can be nonfinite or outside the destination range after rounding.
 [Stack conversions](batch-runtime.md#converting-between-stacks)
 
+Use `wrap_add`, `wrap_sub`, and `wrap_mul` when integer arithmetic must
+wrap at the stack's width, for example to update a `u32` binary-angle
+heading. Interpret a wrapping `target - heading` result as signed i32 for
+the shortest steering error. Keep the original state format when old
+replays require exact floating-point results.
+[Binary-angle heading example](batch-runtime.md#wrapping-integer-arithmetic)
+
 ## Build and run a known case
 
 Pin a repository commit or a consumer flake lock before using this in an

@@ -264,6 +264,13 @@ const Lowering = struct {
                 self.store(kind);
             },
             .@"f<", .@"f<=", .@"f>", .@"f>=", .@"f=", .@"f<>", .fisnan, .fisfinite => try self.predicate(op),
+            .wrap_add, .wrap_sub, .wrap_mul => {
+                const right = try self.ints.pop();
+                self.code.reference(.local_get, try self.ints.pop());
+                self.code.reference(.local_get, right);
+                row_ops.wrappingArithmetic(&self.code, op, self.int_kind == .u32, false);
+                self.store(self.int_kind);
+            },
             .to_float => {
                 self.code.reference(.local_get, try self.ints.pop());
                 self.code.op(if (self.int_kind == .u32)

@@ -1,4 +1,4 @@
-pub const SyntaxKind = enum(u32) { token = 1, textmode = 2 };
+pub const SyntaxKind = enum(u32) { token = 1, textmode = 2, expected_else = 3 };
 
 pub const Reference = extern struct {
     start: u32 = 0,
