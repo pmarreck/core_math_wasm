@@ -25,7 +25,85 @@
  # define roundeven_finite(x) __builtin_roundeven (x)
  #else
  /* round x to nearest integer, breaking ties to even */
-@@ -1073,7 +1071,6 @@
+@@ -274,6 +272,25 @@
+   return sh;
+ }
+
++/* Dekker's split and Veltkamp's TwoProduct (Ogita, Rump, Oishi,
++   DOI 10.1137/030601818, algorithms 3.2 and 3.3). The high parts from
++   U1 and U2 are zero or normal, with the nonzero magnitudes in
++   [2^-13, 1]. Neither splitting nor the products can overflow or
++   underflow. The exact residual replaces software FMA in Wasm. */
++static inline double split26(double x, double *lo) {
++  const double t = 0x1.0000002p27 * x; // 2^27 + 1
++  const double hi = t - (t - x);
++  *lo = x - hi;
++  return hi;
++}
++
++static inline double table_product_residue(double x, double y, double product) {
++  double xl, yl;
++  const double xh = split26(x, &xl);
++  const double yh = split26(y, &yl);
++  return (xl * yl) - (((product - xh * yh) - xl * yh) - xh * yl);
++}
++
+ static inline double muldd (double xh, double xl, double ch, double cl, double *l){
+   double ahhh = xh*ch;
+ #if 1
+@@ -288,6 +305,12 @@
+   return ahhh;
+ }
+
++static inline double muldd_table(double xh, double xl, double ch, double cl, double *l) {
++  double hi = xh * ch;
++  *l = (xh*cl + xl*ch) + table_product_residue(xh, ch, hi);
++  return hi;
++}
++
+ /* for each j, 0 <= j < 128, U1[j] contains sh, sl, ch, cl where
+    sh+sl is a double-double approximation of sin(j*pi/2^7) and
+    ch+cl is a double-double approximation of cos(j*pi/2^7).
+@@ -929,7 +952,20 @@
+   // |invpi/2^14 - 1/pi| < 2^-55.496
+   double k = roundeven_finite (invpi * ax);
+   // |2^14*(pih + pil) + pi| < 2^-108.041
+-  double rh = __builtin_fma (k, pih, ax), rl = k * pil; // rh is exact
++  double rh;
++  if (ax < 0x1p12) {
++    /* k has at most 25 bits here. The two parts of pih have at most
++       25 and 28 bits, so both products are exact. For k > 0, ax and
++       -k*pih_hi are within a factor of two, so their difference is
++       exact by Sterbenz's lemma. The final addition rounds the same
++       exact value as FMA. */
++    const double pih_hi = -0x1.921fb5p-13;
++    const double pih_lo = pih - pih_hi;
++    rh = (ax + k * pih_hi) + k * pih_lo;
++  } else {
++    rh = __builtin_fma (k, pih, ax);
++  }
++  const double rl = k * pil;
+
+   double r = rh + rl; // |r| < 2^-13.339 (see sin.pdf)
+   double r2 = r * r;
+@@ -943,12 +979,12 @@
+   double s2h = U2[i2][0], s2l = U2[i2][1];
+   double c2h = U2[i2][2], c2l = U2[i2][3];
+
+-  double s12l, s12h = muldd(s1h,s1l, c2h,c2l, &s12l), tl, th;
+-  th = muldd(c1h,c1l, s2h,s2l, &tl);
++  double s12l, s12h = muldd_table(s1h,s1l, c2h,c2l, &s12l), tl, th;
++  th = muldd_table(c1h,c1l, s2h,s2l, &tl);
+   s12h = fastsum(s12h, s12l, th, tl, &s12l);
+
+-  double c12l, c12h = muldd(c1h,c1l, c2h,c2l, &c12l);
+-  th = muldd(s1h,s1l, s2h,s2l, &tl);
++  double c12l, c12h = muldd_table(c1h,c1l, c2h,c2l, &c12l);
++  th = muldd_table(s1h,s1l, s2h,s2l, &tl);
+   c12h = fastsum(c12h, c12l, -th, -tl, &c12l);
+
+   double sh = r  * ( 1.0 - 0x1.55555553068fp-3 * r2);
+@@ -1073,7 +1109,6 @@
      if (au == 0x7ffull<<53) // +/-Inf
        errno = EDOM;
  #endif

@@ -571,11 +571,19 @@ sampled upstream hard cases and their sign mirrors, edge values and deterministi
 random bit patterns. The Wasm port uses `f64.nearest` for range reduction and
 keeps explicit FMA. The batch words use the same kernels.
 
-The binary64 `sincos` check compares both outputs from each of 167,276 inputs
+The binary64 `sincos` check compares both outputs from each of 167,288 inputs
 against directed MPFR intervals and pinned native C, across all six Wasm
 builds. It covers the pinned hard-case file, sign mirrors, edge cases, and
 random input bit patterns. Template, stack-bound, and CLI checks verify the
 two-result word and its emission order.
+
+The binary64 Wasm port uses exact split products to compute the rounding
+residuals of the bounded table multiplications. For magnitudes below
+`2^12`, it also splits the range reduction into exact products followed
+by one rounded addition. This removes five software FMA calls from the
+common moderate-angle path. The MPFR check includes both signs and the
+adjacent representable inputs at the split cutoff and at the first
+range-reduction midpoint. [Accurate Sum and Dot Product](https://doi.org/10.1137/030601818)
 
 For `acos`, `asin`, and `atan`, the main suite checks sampled upstream rows,
 their sign mirrors, and boundary and random cases against MPFR and the pinned

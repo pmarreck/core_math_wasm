@@ -271,7 +271,8 @@ const paired = readFileSync(join(unary64, 'sincos.txt'), 'utf8').trimEnd().split
 });
 const pairCorpus = readFileSync(join(upstream, 'src/binary64/sincos/sincos.wc'), 'utf8').split('\n');
 const pairRows = pairCorpus.filter(line => /^[^#\s]/u.test(line.trimStart())).length;
-assert.equal(paired.length, 78 + 2 * pairRows + 4096);
+const pairEdgeRows = 90;
+assert.equal(paired.length, pairEdgeRows + 2 * pairRows + 4096);
 const nativePairs = nativeResult('cr_sincos', paired, 1);
 assert.equal(nativePairs.status, 0, nativePairs.stderr.toString());
 assert.equal(nativePairs.stdout.length, 16 * paired.length);
@@ -297,7 +298,7 @@ for (const root of [batch, batchSafe, simd]) {
   const handle = client.compile('$0 sincos f. f.', ['f64']);
   const copy = client.installTemplate(client.exportTemplate(handle));
   client.release(handle);
-  for (const [input, sine, cosine] of [...paired.slice(0, 78), ...paired.filter((_, i) => i % 1021 === 0)]) {
+  for (const [input, sine, cosine] of [...paired.slice(0, pairEdgeRows), ...paired.filter((_, i) => i % 1021 === 0)]) {
     client.bind(copy, [asNumber(input)]);
     const actual = client.run();
     assert.equal(actual.length, 2);

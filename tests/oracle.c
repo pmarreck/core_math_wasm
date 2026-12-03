@@ -157,6 +157,17 @@ static int unary64_vectors(const char *name, const char *path, int full, int mir
       unary64_case(name, f, bits ^ sign);
     }
   }
+  if (pair) {
+    // First range-reduction midpoint (pi / 2^15) and the split reduction cutoff.
+    const uint64_t pair_edges[] = {0x3f1921fb54442d18, 0x40b0000000000000};
+    for (unsigned i = 0; i < sizeof pair_edges / sizeof *pair_edges; ++i) {
+      for (int delta = -1; delta <= 1; ++delta) {
+        const uint64_t bits = pair_edges[i] + delta;
+        unary64_case(name, f, bits);
+        unary64_case(name, f, bits ^ sign);
+      }
+    }
+  }
   char line[256];
   size_t rows = 0;
   while (fgets(line, sizeof line, source)) {
