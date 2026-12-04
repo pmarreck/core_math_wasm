@@ -279,9 +279,26 @@ on little-endian JavaScript hosts. All banks are allocated by default.
 Use `batch.registerFrame({lanes: 512, banks: ['f64']})` to allocate only
 the f64 columns. Programs and uniform declarations must use allocated banks.
 
-Read and write the views directly to keep data resident. Each invocation is
-a parameterless Wasm call that processes the full frame without staging
-the inputs or collecting results into a new array.
+Read and write the views directly to keep data resident. The frame runs
+in one parameterless Wasm call and leaves per-lane results in the columns.
+
+#### Sum resident columns in order
+
+Pass `sum` when compiling a frame program to return one to eight distinct
+f64 column sums from the same call. For example, load the two vectors into
+`rf64_0` and `rf64_1`, then compute their dot product with:
+
+```js
+const dot = frame.compile('rf64_0 rf64_1 fmul wf64_2', {sum: ['rf64_2']});
+const [product] = dot();
+```
+
+The result array follows the order of the names in `sum`. Each accumulator
+starts at positive zero and adds every lane in increasing lane order.
+The fold reads the finished columns, including lanes an `if` left untouched.
+It reads every physical lane even for a column declared `uniform` in the
+program. The per-lane program still ends with both stacks empty and can
+use SIMD. `dump` applies to frame programs compiled without `sum`.
 
 ## Choosing kernels and rounding
 
@@ -1344,6 +1361,14 @@ memory to run multiple generated programs against the same registers.
 0–2 for f32, f64, and i64. Pack only the selected banks in that same order.
 The byte count per stride element is 32 for f32 plus 64 for each selected
 f64 or i64 bank. Uniform mask bits retain their original bank positions.
+
+`batch_lower_registers_sum(handle, laneCount, uniformMask, simd, bankMask, sumColumns)`
+uses that same memory layout. Supply up to eight distinct f64 columns as
+successive four-bit fields in `sumColumns`, starting with the low bits.
+Values 1–8 select `rf64_0…rf64_7`, and unused upper fields are zero.
+For example, `0x12` requests column 1 followed by column 0. The generated
+`run()` returns corresponding Wasm f64 results in that order. It accepts
+the same fixed frame memory and requires the f64 bank for any sums.
 
 Status numbers in order from zero are `ok`, `input_limit`, `syntax`,
 `nesting`, `instruction_limit`, `storage_full`, `invalid_handle`, `arity`,

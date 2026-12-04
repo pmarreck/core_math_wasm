@@ -235,6 +235,12 @@ Use `if … else … then` to skip work or stores per lane. Both arms must
 leave the same stack depths, and frames with branches run in scalar lanes.
 [Register words and limits](batch-runtime.md#run-worth-in-a-register-frame)
 
+If the host only needs totals, pass `sum: ['rf64_6', 'rf64_7']` when
+compiling the frame program. Calling it returns the two column sums in
+that order. Each sum starts at positive zero and follows lane order.
+The column views are still available for later programs.
+[Ordered column sums](batch-runtime.md#sum-resident-columns-in-order)
+
 At 512 points, the warmed one-CPU example took **0.229 µs** per pose with a
 SIMD register frame, **0.786 µs** in native JavaScript, and **0.862 µs**
 through copying SIMD `compileRows`. One stack-only `compileDirect` call

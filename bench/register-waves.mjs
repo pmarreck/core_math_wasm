@@ -8,8 +8,9 @@ if (!product || (mode !== undefined && mode !== 'smoke'))
   throw new Error('usage: node bench/register-waves.mjs PACKAGE [smoke]');
 const {Batch, module} = await loadProduct(product);
 const batch = new Batch(module);
-const {cr_sin:sin, cr_cos:cos} = new WebAssembly.Instance(module).exports;
+const {cr_sin:sin, cr_cos:cos, batch_lower_registers_sum:sumExport} = new WebAssembly.Instance(module).exports;
 const directPair = batch.compileDirect('$0 sincos f. f.', ['f64'], ['f64','f64']);
+const sums = ['rf64_0', 'rf64_1', 'rf64_2'];
 const waves = [
   [0.023, 0, 0.85, 1.1],
   [0, 0.038, 1.1, 0.65],
@@ -18,6 +19,9 @@ const waves = [
   [0, 0.31, -2.3, 0.11],
 ];
 const count = waves.length, pitchArm = 23, radius = 5;
+const foldSource = sums.map((_, col) => '0.0 ' + Array.from({length:count}, (_, lane) =>
+  '$' + (col * count + lane) + ' fadd').join(' ') + ' f.').join(' ');
+const stackFold = batch.compileDirect(foldSource, Array(count * sums.length).fill('f64'), Array(sums.length).fill('f64'));
 const lags = Float64Array.from(waves, ([,,omega]) => 1.25 * omega * 0.95);
 const scales = Float64Array.from(waves, ([,,,amplitude], i) => amplitude * 0.85 / (1 + lags[i] * lags[i]));
 const poses = Array.from({length:384}, (_, i) => {
@@ -50,7 +54,7 @@ function scalar({phases, heave, pitch, roll}, trig) {
   return [h, p, r];
 }
 
-function framePath(trig, simd) {
+function framePath(trig, simd, fold = 'js') {
   const frame = batch.registerFrame({lanes:count, banks:['f64']});
   const {rf64_0:phase, rf64_1:pitchOut, rf64_2:rollOut, rf64_3:lag, rf64_4:scale,
     rf64_5:heaveFactor, rf64_6:pitchFactor, rf64_7:rollFactor} = frame.registers;
@@ -61,14 +65,10 @@ function framePath(trig, simd) {
     rf64_4 rf64_2 rf64_3 rf64_1 fmul fadd fmul fdup
     rf64_6 fmul ${pitchArm}.0 fdiv wf64_1
     rf64_7 fmul ${radius}.0 fdiv wf64_2
-  `, {simd});
+  `, {simd, sum:fold === 'fused' ? sums : undefined});
   assert.equal(run.lanes, simd ? 2 : 1);
-  return ({phases, heave, pitch, roll}) => {
-    phase.set(phases);
-    heaveFactor.set(heave);
-    pitchFactor.set(pitch);
-    rollFactor.set(roll);
-    run();
+  const separateFold = fold === 'separate' ? frame.compile('0 drop', {sum:sums}) : undefined;
+  function fromJS() {
     let h = 0, p = 0, r = 0;
     for (let i = 0; i < count; ++i) {
       h += phase[i];
@@ -76,6 +76,21 @@ function framePath(trig, simd) {
       r += rollOut[i];
     }
     return [h, p, r];
+  }
+  const foldResults = separateFold ?? (fold === 'copied' ? () => stackFold(
+      phase[0], phase[1], phase[2], phase[3], phase[4],
+      pitchOut[0], pitchOut[1], pitchOut[2], pitchOut[3], pitchOut[4],
+      rollOut[0], rollOut[1], rollOut[2], rollOut[3], rollOut[4]) : fromJS);
+  const evaluate = fold === 'fused' ? run : () => {
+    run();
+    return foldResults();
+  };
+  return ({phases, heave, pitch, roll}) => {
+    phase.set(phases);
+    heaveFactor.set(heave);
+    pitchFactor.set(pitch);
+    rollFactor.set(roll);
+    return evaluate();
   };
 }
 
@@ -87,6 +102,11 @@ const paths = Object.entries({
   separateFrame: framePath('rf64_0 sin wf64_1 rf64_0 cos wf64_2', true),
   pairedScalarFrame: framePath(paired, false),
   pairedSIMDFrame: framePath(paired, true),
+  copiedFold: framePath(paired, true, 'copied'),
+  ...(sumExport ? {
+    separateResidentFold: framePath(paired, true, 'separate'),
+    fusedResidentFold: framePath(paired, true, 'fused'),
+  } : {}),
 });
 const hash = createHash('sha256');
 const bits = Buffer.alloc(24);

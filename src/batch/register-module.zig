@@ -18,14 +18,16 @@ const Debug = enum(u8) {
     }
 };
 
-pub fn header(w: *Writer, pages: usize, kernels: []const Kernel, narrow: bool, debug: bool, group: usize) void {
+pub fn header(w: *Writer, pages: usize, kernels: []const Kernel, narrow: bool, debug: bool, group: usize, sums: usize) void {
     const callbacks: []const Debug = if (debug) std.enums.values(Debug) else &.{};
     const paired = std.mem.indexOfScalar(Kernel, kernels, .sincos) != null;
     const first_debug_type = 1 + @as(usize, @intFromBool(kernels.len != 0)) + @intFromBool(paired);
     w.put("\x00asm\x01\x00\x00\x00");
     const types = w.section(.type);
     w.uint(first_debug_type + callbacks.len);
-    w.put(&.{ 0x60, 0, 0 });
+    w.put(&.{ 0x60, 0 });
+    w.uint(sums);
+    for (0..sums) |_| w.byte(@backingInt(wasm.Valtype.f64));
     if (kernels.len != 0) {
         const valtype = @backingInt(if (narrow) wasm.Valtype.f32 else wasm.Valtype.f64);
         w.put(&.{ 0x60, 1, valtype, 1, valtype });

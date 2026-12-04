@@ -4,6 +4,7 @@ const template = @import("batch/template.zig");
 const lower = @import("batch/lower.zig");
 const lower_rows = @import("batch/lower-rows.zig");
 const lower_registers = @import("batch/lower-registers.zig");
+const RegisterSums = @import("batch/register-sums.zig").Sums;
 const registers = @import("batch/registers.zig");
 const vm = @import("batch/vm.zig");
 const packing = @import("batch/packing.zig");
@@ -164,6 +165,10 @@ export fn batch_lower_registers(handle: u32, lanes: u32, uniform: u32, simd: u32
 }
 
 export fn batch_lower_registers_banked(handle: u32, lanes: u32, uniform: u32, simd: u32, banks: u32) usize {
+    return batch_lower_registers_sum(handle, lanes, uniform, simd, banks, 0);
+}
+
+export fn batch_lower_registers_sum(handle: u32, lanes: u32, uniform: u32, simd: u32, banks: u32, sum_columns: u32) usize {
     const slot = resolve(handle) orelse {
         _ = setStatus(.invalid_handle);
         return 0;
@@ -174,11 +179,12 @@ export fn batch_lower_registers_banked(handle: u32, lanes: u32, uniform: u32, si
     }
     const mask = std.math.cast(registers.Mask, uniform);
     const bank_mask = std.math.cast(registers.Banks, banks);
-    if (mask == null or bank_mask == null or banks == 0 or simd > 1) {
+    const sums = RegisterSums.decode(sum_columns);
+    if (mask == null or bank_mask == null or banks == 0 or simd > 1 or sums == null) {
         _ = setStatus(.arg_type);
         return 0;
     }
-    const length = lower_registers.encode(&slot.program, lanes, mask.?, simd != 0, bank_mask.?, &source) catch |err|
+    const length = lower_registers.encode(&slot.program, lanes, mask.?, simd != 0, bank_mask.?, sums.?, &source) catch |err|
         return lowerFailure(err);
     _ = setStatus(.ok);
     return length;

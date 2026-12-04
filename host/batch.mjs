@@ -312,7 +312,7 @@ export class Batch {
         offset += stride * ArrayType.BYTES_PER_ELEMENT;
       }
     }
-    const compile = (source, {uniform = [], simd = true} = {}) => {
+    const compile = (source, {uniform = [], simd = true, sum} = {}) => {
       if (!Array.isArray(uniform) || typeof simd !== 'boolean') throw new BatchError(8);
       let mask = 0;
       for (const name of uniform) {
@@ -320,20 +320,34 @@ export class Batch {
         if (index === undefined || (mask & (1 << index))) throw new BatchError(8);
         mask |= 1 << index;
       }
+      let sumColumns = 0;
+      if (sum !== undefined) {
+        if (!Array.isArray(sum) || sum.length === 0 || sum.length > 8 || new Set(sum).size !== sum.length)
+          throw new BatchError(8);
+        for (const [i, name] of sum.entries()) {
+          if (typeof name !== 'string' || !/^rf64_[0-7]$/.test(name) || !slots.has(name)) throw new BatchError(8);
+          sumColumns |= (Number(name[5]) + 1) << (4 * i);
+        }
+        if (typeof this.#wasm.batch_lower_registers_sum !== 'function') throw new BatchError(37);
+      }
       const program = this.compile(source);
       const {handle, types} = this.#entry(program);
       let module;
       try {
         const vector = simd && WebAssembly.validate(simdProbe);
-        const size = banked ? this.#wasm.batch_lower_registers_banked(handle, lanes, mask, Number(vector), bankMask) :
-          this.#wasm.batch_lower_registers(handle, lanes, mask, Number(vector));
+        const size = sumColumns ? this.#wasm.batch_lower_registers_sum(handle, lanes, mask, Number(vector), bankMask, sumColumns) :
+          banked ? this.#wasm.batch_lower_registers_banked(handle, lanes, mask, Number(vector), bankMask) :
+            this.#wasm.batch_lower_registers(handle, lanes, mask, Number(vector));
         if (!size) check(this.#wasm.batch_status());
         const offset = this.#offsets[0];
         module = new WebAssembly.Module(this.#bytes.subarray(offset, offset + size));
       } finally {
         this.release(program);
       }
-      return instantiateRegisters(module, memory, this.#frameMath(module, types), registers, types);
+      const run = instantiateRegisters(module, memory, this.#frameMath(module, types), registers, types);
+      if (sumColumns > 0 && sumColumns < 16)
+        return Object.defineProperty(() => [run()], 'lanes', {value:run.lanes});
+      return run;
     };
     return Object.freeze({lanes, registers:Object.freeze(registers), compile});
   }

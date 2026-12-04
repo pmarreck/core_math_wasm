@@ -152,6 +152,42 @@ for (const {Batch, module} of [baseline, safe, simd]) {
     assert.equal(conditionalDump(), undefined);
     assert.deepEqual(terrain.registers.rf64_7, new Float64Array(7).fill(9));
   }
+  const sum = batch.registerFrame({lanes: 5, banks: ['f64']});
+  const {rf64_0:xSum, rf64_1:ySum, rf64_2:copySum} = sum.registers;
+  xSum.set([1e20, 1, -1e20, 2, 3]);
+  ySum.fill(-0);
+  for (const simd of [false, true]) {
+    const evaluate = sum.compile('rf64_0 wf64_2', {sum:['rf64_1', 'rf64_2', 'rf64_0'], simd});
+    assert.equal(evaluate.lanes, simd ? 2 : 1);
+    const result = evaluate();
+    assert.deepEqual(result, [0, 5, 5]);
+    assert.deepEqual(copySum, xSum);
+    assert.deepEqual(sum.compile('rf64_0 wf64_2', {sum:['rf64_2'], simd})(), [5]);
+    assert.deepEqual(sum.compile('rf64_0 wf64_2 1.0 wf64_2', {sum:['rf64_2'], simd})(), [5]);
+    xSum[4] = 4;
+    assert.deepEqual(evaluate(), [0, 6, 6]);
+    assert.deepEqual(result, [0, 5, 5]);
+    xSum[4] = 3;
+  }
+  assert.deepEqual(sum.compile('0 drop', {sum:['rf64_1']})(), [0]);
+  assert.deepEqual(sum.compile('rf64_1 wf64_2', {sum:['rf64_2']})(), [0]);
+  copySum.fill(2);
+  assert.deepEqual(sum.compile('rf64_0 0.0 f< if 7.0 wf64_2 else then', {sum:['rf64_2']})(), [15]);
+  assert.throws(() => sum.compile('dump', {sum:['rf64_0']}), {code:'not_lowerable'});
+  for (const columns of [[], ['rf32_0'], ['rf64_8'], ['rf64_0','rf64_0']])
+    assert.throws(() => sum.compile('0 drop', {sum:columns}), {code:'arg_type'});
+  const wideSum = batch.registerFrame({lanes:4095});
+  const wideInput = wideSum.registers.rf64_7;
+  wideInput.set([1e20, 1, -1e20, 2, 3]);
+  wideInput[wideInput.length - 1] = -1;
+  assert.deepEqual(wideSum.compile('0 drop', {sum:['rf64_7']})(), [4]);
+  assert.deepEqual(wideSum.compile('rf64_7 wf64_6', {sum:['rf64_6']})(), [4]);
+  assert.deepEqual(wideSum.compile('-0.0 wf64_6', {sum:['rf64_6']})(), [0]);
+  assert.deepEqual(wideSum.compile('rf64_7 wf64_6 1.0 wf64_6', {sum:['rf64_6']})(), [4095]);
+  const all = batch.registerFrame({banks:['f64']});
+  const columns = Object.keys(all.registers);
+  for (const [i, name] of columns.entries()) all.registers[name][0] = i;
+  assert.deepEqual(all.compile('0 drop', {sum:columns})(), [0, 1, 2, 3, 4, 5, 6, 7]);
   const betweenPages = batch.registerFrame({lanes: 512, banks: ['f64']});
   assert.deepEqual(Object.keys(betweenPages.registers),
     Array.from({length: 8}, (_, i) => 'rf64_' + i));

@@ -902,6 +902,43 @@ and rendering. Its packaged pose check also passed five cutoff and
 signed-zero cases. The game's broader release checks were in progress
 when these timings were reported.
 
+#### Ordered sums from resident registers
+
+The paired wave benchmark also compares three ways to sum its three
+result columns. The host can add the five lanes of each column directly,
+pass all 15 values to `compileDirect`, or return three ordered sums from
+the frame itself. A separate Wasm fold over the same memory measures
+the cost of a second host call. All four match the same 384-pose digest.
+
+```sh
+product=$(nix build .#batch-3d-simd --no-link --print-out-paths)
+node bench/register-waves.mjs "$product"
+node bench/register-sums.mjs "$product"
+```
+
+These are nanoseconds per five-wave aggregate, including the register
+refills and consuming all three results. Each row is the median of
+three process medians with six warmup and nine measured samples.
+
+| Host | JS fold | 15-argument Worth fold | Separate resident fold | Same-call resident fold |
+| --- | ---: | ---: | ---: | ---: |
+| Linux, one CPU available | 311 ns | 471 ns | 326 ns | 314 ns |
+| Linux, twelve CPUs available | 322 ns | 470 ns | 330 ns | 313 ns |
+| Apple M4 Max | 127 ns | 174 ns | 131 ns | 126 ns |
+
+At five lanes, adding across two columns with `f64x2.add` produced
+312 ns on one Linux CPU and 126 ns on M4 Max. The measured difference
+was small, so short folds use unrolled scalar addition. Above eight
+lanes, a program with one unconditional store to each summed column
+can add the value as it is written. Each accumulator follows lane order.
+
+In the resident arithmetic sweep, the program computed three columns
+and returned their totals. At 512 lanes on one Linux CPU, summing while
+storing took 488 ns, versus 857 ns for summing from JS and 1,402 ns for
+a second pass in the same Wasm call. M4 Max took 319 ns, 434 ns, and
+827 ns, respectively. The arithmetic and range tests also cover the
+scalar tail, positive zero, cancellation, and multiple writes.
+
 #### Complete sonar lines with resident chart programs
 
 Quiet Depths later tested the complete chart stages against its packaged

@@ -7,6 +7,7 @@
   "batch_lower_rows",
   "batch_lower_registers",
   "batch_lower_registers_banked",
+  "batch_lower_registers_sum",
   "batch_install_template",
   "batch_release",
   "batch_bind",

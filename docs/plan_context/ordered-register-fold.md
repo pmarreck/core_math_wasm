@@ -12,9 +12,9 @@ selected column order. For `[1e20, 1, -1e20, 2, 3]` it returns 5, and five
 negative zero lanes produce positive zero. The wave response can run in SIMD
 pairs with a scalar tail. The fold keeps the original addition association.
 
-Prototype a reusable Wasm reducer that imports the existing frame memory.
-It should read the lanes there and return the three sums in one call.
-Measure against the deployed JavaScript fold and the 15-argument Worth
-control, including result handling. If the extra Wasm call matters, compare
-a frame variant that folds before returning its outputs. Retain exact output
-checks on the 384 poses, both edge cases, and lane counts with odd tails.
+Use `frame.compile(source, {sum: ['rf64_0', 'rf64_1', 'rf64_2']})` to return
+the ordered sums from the frame call. The existing program supplies the
+column values through its ordinary register stores. The benchmark compares
+the same-call form, a second resident call, the 15-argument Worth fold, and
+the JavaScript fold on the same five-wave fixture.
+[Ordered sum results](../boundary-benchmark.md#ordered-sums-from-resident-registers)

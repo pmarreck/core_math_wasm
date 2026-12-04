@@ -4,6 +4,7 @@ const regs = @import("registers.zig");
 const ops = @import("row-ops.zig");
 const module = @import("register-module.zig");
 const Kernel = @import("lower-kernels.zig").Kernel;
+const Sums = @import("register-sums.zig").Sums;
 const Writer = @import("wasm-writer.zig").Writer;
 const wasm = std.wasm;
 
@@ -74,6 +75,8 @@ const Layout = struct {
     has_int: bool = false,
     imports: []const Kernel = &.{},
     debug: bool = false,
+    fold_stores: Sums = .{},
+    sum_first: usize = 0,
 };
 
 const Expression = struct {
@@ -136,6 +139,7 @@ const Expression = struct {
             .i64 => .i64_store,
         });
         ops.memarg(self.w, if (bank == .f32) 2 else 3, access.offset(self.layout.stride, self.layout.banks));
+        self.layout.fold_stores.foldStore(self.w, access, value, self.layout.sum_first, self.vector);
         cached.* = value;
     }
 
@@ -400,7 +404,7 @@ fn range(
     if (repeated) w.op(.end);
 }
 
-pub fn encode(program: *const p.Program, lanes: usize, uniform: regs.Mask, use_simd: bool, banks: regs.Banks, buffer: []u8) Error!usize {
+pub fn encode(program: *const p.Program, lanes: usize, uniform: regs.Mask, use_simd: bool, banks: regs.Banks, sums: Sums, buffer: []u8) Error!usize {
     if (program.arity != 0 or program.count > max_instructions or program.types.c_rounding != .nearest_even)
         return error.NotLowerable;
     const float: regs.Bank = switch (program.types.precision) {
@@ -408,6 +412,7 @@ pub fn encode(program: *const p.Program, lanes: usize, uniform: regs.Mask, use_s
         .f64 => .f64,
         else => return error.NotLowerable,
     };
+    if (sums.count != 0 and banks & regs.Bank.f64.bit() == 0) return error.ArgumentType;
     const instructions = program.instructions[0..program.count];
     var layout: Layout = .{
         .float = float,
@@ -466,6 +471,7 @@ pub fn encode(program: *const p.Program, lanes: usize, uniform: regs.Mask, use_s
         },
         else => {},
     };
+    if (layout.debug and sums.count != 0) return error.NotLowerable;
     if (layout.has_int and program.types.intKind() != .int) return error.ArgumentType;
     layout.imports = imports_buffer[0..import_count];
     const narrow = float == .f32 and layout.has_float;
@@ -479,13 +485,15 @@ pub fn encode(program: *const p.Program, lanes: usize, uniform: regs.Mask, use_s
     const locals_per_stack = (instructions.len + pairs) * (1 + branches);
     const pair_temporary: usize = @intFromBool(vector_rows != 0 and pairs != 0);
     const first = first_value + pair_temporary;
+    const fold_stores = sums.canFoldStores(lanes, instructions, branches);
+    const sum_locals = if (fold_stores) sums.count else @as(usize, @intFromBool(sums.needsLocal(lanes)));
 
     var w: Writer = .{ .buffer = buffer };
-    module.header(&w, pages, layout.imports, narrow, layout.debug, group);
+    module.header(&w, pages, layout.imports, narrow, layout.debug, group, sums.count);
     const code = w.section(.code);
     w.byte(1);
     const body = w.sized();
-    w.uint(1 + pair_temporary + (if (scalar_rows > 0) buckets else 0) + @intFromBool(vector_rows > 0 and buckets > 0));
+    w.uint(1 + pair_temporary + (if (scalar_rows > 0) buckets else 0) + @intFromBool(vector_rows > 0 and buckets > 0) + @intFromBool(sum_locals > 0));
     w.put(&.{ 1, @backingInt(wasm.Valtype.i32) });
     if (pair_temporary != 0) locals(&w, 1, if (narrow) .f32 else .f64);
     if (scalar_rows > 0) {
@@ -494,8 +502,15 @@ pub fn encode(program: *const p.Program, lanes: usize, uniform: regs.Mask, use_s
     }
     if (vector_rows > 0 and buckets > 0) locals(&w, locals_per_stack * buckets, .v128);
     const vector_first = first + if (scalar_rows > 0) locals_per_stack * buckets else @as(usize, 0);
+    const sum_acc = vector_first + if (vector_rows > 0) locals_per_stack * buckets else @as(usize, 0);
+    if (sum_locals > 0) locals(&w, sum_locals, .f64);
+    if (fold_stores) layout.fold_stores = sums;
+    layout.sum_first = sum_acc;
     try range(&w, layout, instructions, 0, vector_rows, group, vector_first, locals_per_stack);
     try range(&w, layout, instructions, vector_rows, scalar_rows, 1, first, locals_per_stack);
+    if (fold_stores) {
+        for (sum_acc..sum_acc + sums.count) |acc| w.reference(.local_get, acc);
+    } else try sums.emit(&w, banks, layout.stride, lanes, row, sum_acc);
     w.op(.end);
     w.finish(body);
     w.finish(code);

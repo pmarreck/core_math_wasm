@@ -29,10 +29,18 @@ export interface RegisterProgram {
   (): WorthDump | undefined;
   readonly lanes: 1 | 2 | 4;
 }
+type RegisterFrameOptions<K extends RegisterBank> = {uniform?: readonly (keyof RegisterColumns<K>)[]; simd?: boolean};
+type FloatSumColumn<K extends RegisterBank> = Extract<keyof RegisterColumns<K>, `rf64_${Slot}`>;
+export interface RegisterSumProgram<C extends readonly string[]> {
+  (): { -readonly [I in keyof C]: number };
+  readonly lanes: 1 | 2 | 4;
+}
 export interface RegisterFrame<K extends RegisterBank = RegisterBank> {
   readonly lanes: number;
   readonly registers: RegisterColumns<K>;
-  compile(source: string, options?: {uniform?: readonly (keyof RegisterColumns<K>)[]; simd?: boolean}): RegisterProgram;
+  compile<const C extends readonly FloatSumColumn<K>[]>(source: string,
+    options: RegisterFrameOptions<K> & {sum: C}): RegisterSumProgram<C>;
+  compile(source: string, options?: RegisterFrameOptions<K>): RegisterProgram;
 }
 
 declare const handle: unique symbol;

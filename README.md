@@ -104,6 +104,9 @@ register frame cut a complete heave, pitch, and roll sample from **1.907 µs
 to 0.851 µs** on one Linux CPU. All 384 poses matched the game's scalar
 calculation bit for bit. [Benchmark and runnable wave example](docs/boundary-benchmark.md#five-wave-hull-response-with-paired-sine-and-cosine)
 
+Pass `sum` when compiling a register frame to return column totals in the
+same call. Each sum follows lane order. [Ordered sums](docs/batch-runtime.md#sum-resident-columns-in-order)
+
 Register frames also support a lazy `if … else … then` per lane and use
 the same CORE-MATH kernels as direct scalar calls. A chart-depth example
 combines ordered trig, exponential attenuation, and a conditional shelf

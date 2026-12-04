@@ -36,6 +36,10 @@ export function verify(module: WebAssembly.Module, BatchImpl: typeof Batch, Erro
   const repeat = only64.compile('rf64_0 exp wf64_1', {uniform:['rf64_0']});
   repeat();
   equal(only64.registers.rf64_1[0], 1, 'typed f64-only resident kernel');
+  const fold = only64.compile('rf64_1 wf64_2', {sum:['rf64_2','rf64_0']});
+  const [newSum, existingSum]: [number,number] = fold();
+  equal(newSum, 1, 'typed first resident sum');
+  equal(existingSum, 0, 'typed second resident sum');
   const snapshot = only64.compile('rf64_1 dump')();
   equal(snapshot?.registers.rf64_1?.[0] ?? NaN, 1, 'typed register snapshot');
   const dump = batch.callable('5 dump');
