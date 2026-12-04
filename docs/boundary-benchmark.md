@@ -922,9 +922,9 @@ three process medians with six warmup and nine measured samples.
 
 | Host | JS fold | 15-argument Worth fold | Separate resident fold | Same-call resident fold |
 | --- | ---: | ---: | ---: | ---: |
-| Linux, one CPU available | 311 ns | 471 ns | 326 ns | 314 ns |
-| Linux, twelve CPUs available | 322 ns | 470 ns | 330 ns | 313 ns |
-| Apple M4 Max | 127 ns | 174 ns | 131 ns | 126 ns |
+| Linux, one CPU available | 366 ns | 529 ns | 358 ns | 340 ns |
+| Linux, twelve CPUs available | 350 ns | 498 ns | 373 ns | 339 ns |
+| Apple M4 Max | 127 ns | 175 ns | 132 ns | 127 ns |
 
 At five lanes, adding across two columns with `f64x2.add` produced
 312 ns on one Linux CPU and 126 ns on M4 Max. The measured difference
@@ -932,12 +932,29 @@ was small, so short folds use unrolled scalar addition. Above eight
 lanes, a program with one unconditional store to each summed column
 can add the value as it is written. Each accumulator follows lane order.
 
-In the resident arithmetic sweep, the program computed three columns
-and returned their totals. At 512 lanes on one Linux CPU, summing while
-storing took 488 ns, versus 857 ns for summing from JS and 1,402 ns for
-a second pass in the same Wasm call. M4 Max took 319 ns, 434 ns, and
-827 ns, respectively. The arithmetic and range tests also cover the
-scalar tail, positive zero, cancellation, and multiple writes.
+In the resident arithmetic benchmark, the program computed three columns
+and returned their totals. At 512 lanes, the JavaScript fold and same-call
+Worth fold took 899 and 545 ns on one Linux CPU, and 445 and 328 ns on M4
+Max. At five lanes with only cheap arithmetic, JavaScript took 64 ns
+versus 106 ns for the same-call fold on Linux. The arithmetic and range
+tests also cover the scalar tail, positive zero, cancellation, and
+multiple writes.
+
+Quiet Depths tested the same one-call option in its five-wave hull
+calculation. The producer and register refills were identical, and the
+fold returned heave, pitch slope, and roll slope. From three fresh Node
+24.22.2 processes per cohort, its median full wave sample took 1.060 µs
+with the JavaScript fold and 1.021 µs with the same-call fold on one CPU.
+With twelve CPUs available, the medians were 1.008 and 1.012 µs. The times
+include all 384 checked poses. In the packaged renderer, including request
+decoding and pose return, medians went from 4.873 to 5.053 µs and from
+4.581 to 4.671 µs respectively, with overlapping run-to-run spread.
+
+The 384 sets of sums and poses matched exactly, and the installed site
+matched its separate frozen 389-pose digest. The worker matched the
+previous release on 25,080 replay calls and canonical worlds. Chromium
+and Linux WebKit matched the same 25,080 Node replay calls, and WebKit
+resumed offline. Quiet Depths adopted the fold in its candidate build.
 
 #### Complete sonar lines with resident chart programs
 
