@@ -41,9 +41,12 @@ export function readPair(buffer, offset, tag) {
     () => [view.getFloat32(0,true),view.getFloat32(4,true)];
 }
 
-export function directCallable({run, status}, schema, results, readResult) {
+export function directCallable({run, status, status_if_zero}, schema, results, readResult) {
   const unsigned = results.includes(cellTags.u32);
-  const finish = status ? output => {
+  const finish = status_if_zero ? output => {
+    if (output === 0) check(status_if_zero.value);
+    return output;
+  } : status ? output => {
     check(status.value);
     return readResult ? readResult() : output;
   } : readResult;

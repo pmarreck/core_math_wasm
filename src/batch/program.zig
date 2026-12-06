@@ -419,6 +419,13 @@ inline fn wordFor(token: []const u8, comptime allow_aliases: bool) ?Word {
         '^' => .bxor,
         else => null,
     };
+    if (token.len == 2 and (token[0] == 'f' or token[0] == 'F')) return switch (token[1]) {
+        '+' => .fadd,
+        '-' => .fsub,
+        '*' => .fmul,
+        '/' => .fdiv,
+        else => null,
+    };
     const aliases = comptime blk: {
         @setEvalBranchQuota(4000);
         break :blk std.StaticStringMap(Word).initComptime(.{

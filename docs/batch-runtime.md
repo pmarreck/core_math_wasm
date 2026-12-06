@@ -649,7 +649,7 @@ Stack effects are shown with the top on the right. Lower items stay in place.
 | `dup swap drop` | Integer `a → a a`, `a b → b a`, `a → empty` respectively |
 | `.` | Pops one integer and appends it to the result array |
 | `expect` | Integer `( actual expected -- actual )`. Requires equal values |
-| `fadd fsub fmul fdiv` | Float `a b → result`, with `a` the left operand |
+| `fadd fsub fmul fdiv` (aliases `f+ f- f* f/`) | Float `a b → result`, with `a` the left operand |
 | `fdup fswap fdrop` | Float `a → a a`, `a b → b a`, `a → empty` respectively |
 | `f.` | Pops one float and appends it to the result array |
 | `to_float` | Pops one integer and pushes one float |
@@ -1319,6 +1319,11 @@ entry and stores `unresolved_rounding` if a certification fails. On a
 nonzero status, discard the native results or the prior pair-buffer
 contents. Managed JavaScript calls check the status and throw a
 `BatchError` with its code.
+
+A guarded direct call with one `i32` result can also export
+`status_if_zero` as an alias of `status`. This export certifies that
+a failure returns zero. Check the global when `run` returns zero.
+A successful result may also be zero.
 
 `batch_lower_rows(handle, resultCount, uniformMask, simd)` writes an
 import-free module to region 0. The result tags must all match the f32 or

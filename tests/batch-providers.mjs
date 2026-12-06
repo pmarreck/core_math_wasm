@@ -92,6 +92,42 @@ const divideI32 = ordinary.compileDirect('i32 stacktypes $0 $1 / .', signedTypes
 assert.throws(() => divideI32(-2147483648, -1), {code:'overflow'});
 assert.throws(() => divideI32(1, 0), {code:'divide_zero'});
 assert.equal(divideI32(-3, 2), -1);
+const arithmetic4 = 'i32 stacktypes $0 $1 * $2 + $3 - .';
+const kind4 = Array(4).fill('i32');
+const checked4 = ordinary.compileDirect(arithmetic4, kind4, ['i32']);
+for (const args of [[1073741824,2,0,0], [2147483647,1,1,0], [-2147483648,1,0,1]]) {
+  assert.throws(() => checked4(...args), {code:'overflow'});
+  assert.equal(checked4(1,2,3,5), 0);
+  assert.equal(checked4(1,2,3,4), 1);
+}
+assert.throws(() => checked4(1,2,3), {code:'arity'});
+assert.throws(() => checked4(1,2,3,4.5), {code:'arg_type'});
+const wrapped5 = ordinary.compileDirect('i32 stacktypes $0 $1 wrap_mul $2 wrap_add $3 wrap_sub $4 wrap_add .',
+  Array(5).fill('i32'), ['i32']);
+assert.equal(wrapped5(65536,65536,3,4,5), 4);
+assert.throws(() => wrapped5(1,2,3,4,2147483648), {code:'arg_type'});
+assert.throws(() => wrapped5(1,2,3,4,5,6), {code:'arity'});
+
+const rawArithmetic = new WebAssembly.Instance(regular.module).exports;
+const rawSource = new TextEncoder().encode(arithmetic4);
+const rawBytes = new Uint8Array(rawArithmetic.memory.buffer);
+const rawAt = rawArithmetic.batch_buffer(0), rawTags = rawArithmetic.batch_buffer(1);
+rawBytes.set(rawSource, rawAt);
+rawBytes.fill(9, rawTags, rawTags + kind4.length);
+const rawHandle = rawArithmetic.batch_compile(rawSource.length, kind4.length);
+assert.notEqual(rawHandle, 0);
+const rawSize = rawArithmetic.batch_lower(rawHandle, 1);
+assert.notEqual(rawSize, 0);
+const zeroStatus = new WebAssembly.Instance(new WebAssembly.Module(rawBytes.subarray(rawAt, rawAt + rawSize))).exports;
+assert(zeroStatus.status_if_zero instanceof WebAssembly.Global);
+zeroStatus.status_if_zero.value = 42;
+assert.equal(zeroStatus.status.value, 42);
+assert.equal(zeroStatus.run(1073741824,2,0,0), 0);
+assert.equal(zeroStatus.status.value, 11);
+assert.equal(zeroStatus.status_if_zero.value, 11);
+assert.equal(zeroStatus.run(1,2,3,5), 0);
+assert.equal(zeroStatus.status.value, 0);
+assert.equal(rawArithmetic.batch_release(rawHandle), 0);
 const roundI32 = ordinary.compileDirect('i32 stacktypes nearest_even integer_rounding $0 to_i .', ['f64'], ['i32']);
 assert.equal(roundI32(-2.5), -2);
 assert.throws(() => roundI32(2147483647.5), {code:'conversion'});

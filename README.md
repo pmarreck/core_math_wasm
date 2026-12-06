@@ -243,8 +243,8 @@ one result per line. Use `--json` for a typed result array and any row-major
 matrix output. JSON encodes `i64` and `u32` values as decimal strings to preserve all bits.
 It also uses strings for `NaN`, infinities, and negative zero. `--data FILE`
 accepts a JSON number array, and `-` reads from stdin in place of a filename
-or the program. Run `--help` for seeded random inputs and `--about` for the
-platform and build revision.
+or the program. Run `core-math-wasm worth --help` for Worth examples and
+seeded random inputs. `--about` shows the platform and build revision.
 
 Use `--show-program` to inspect the program with placeholders resolved and
 the inferred argument types on stderr. Result output stays on stdout.

@@ -2,13 +2,36 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
-const help = `Usage: core-math-wasm [OPTIONS] 'PROGRAM' [ARG ...]
-       core-math-wasm [OPTIONS] - [ARG ...]
+const commonOptions = `  -h, --help                Show help
+      --about               Show version, description, platform, and build
+  -V, --version             Show the release version
+      --json                Write results as JSON`;
+
+const help = `Usage: core-math-wasm [OPTIONS] [worth] 'PROGRAM' [ARG ...]
+       core-math-wasm [OPTIONS] [worth] - [ARG ...]
        core-math-wasm [OPTIONS] --scalar SYMBOL [ARG ...]
+
+Worth is the default subcommand. Run core-math-wasm worth --help for language examples and options.
+
+${commonOptions}
+      --scalar SYMBOL       Call a named CORE-MATH export directly
+      --                    End option parsing
+`;
+
+const worthHelp = `Usage: core-math-wasm worth [OPTIONS] 'PROGRAM' [ARG ...]
+       core-math-wasm worth [OPTIONS] - [ARG ...]
 
 Run a Worth program, the bounded Forth-like language for CORE-MATH.
 Use spaces, tabs, or line breaks between words.
-Use {0}, {1}, ... to select zero-based arguments, or {} for successive arguments.
+Use {0}, {1}, ... to select zero-based arguments. Each {} takes the next argument from left to right.
+Use / with integers and f/ (fdiv) with floats. The first operand is the dividend.
+
+Examples
+  core-math-wasm '{} {} / .' 5 9           # 0, the integer quotient
+  core-math-wasm '{} {} f/ f.' 5.0 9.0     # 0.5555555555555556 (5.0 / 9.0)
+  core-math-wasm worth '{1} {0} f/ f.' 5.0 9.0  # 1.8 (9.0 / 5.0)
+  core-math-wasm '{} {} dump' 5.0 9.0      # inspect the stack before dividing
+
 The defaults are i64 for integers and f64 for decimals with a point or exponent.
 Use i32 or u32 with stacktypes for signed or unsigned 32-bit integers.
 For example, u32 f32 stacktypes also selects binary32 floats.
@@ -21,6 +44,7 @@ The policy value accepts nan, NAN, and NaN.
 Define inline words with : name ... ; and add comments in parentheses.
 Built-in words accept lowercase, uppercase, and an initial capital. Your definitions use exact case.
 Use if ... else ... then (or ?? ... :: ... ;;) to branch on an integer flag.
+Use f+, f-, f*, and f/ as aliases for fadd, fsub, fmul, and fdiv.
 Use . to emit an integer and f. to emit a float. Finish with both stacks empty.
 Use dump to stop immediately and inspect stacks, emitted values, and byte streams.
 Use "text\\n" echo to write bytes. Use fd2 (>&2) for stderr and fd1 (>&1) for stdout.
@@ -28,14 +52,10 @@ Text output defaults to UTF-8. Use utf16 textmode for UTF-16LE.
 Use printf in UTF-8 mode or wprintf in UTF-16 mode to format stack values.
 Use - as PROGRAM to read UTF-8 or BOM-marked UTF-16LE source from stdin.
 
-  -h, --help                Show this help
-      --about               Show version, description, platform, and build
-  -V, --version             Show the release version
-      --json                Write values, matrix output, and any byte output or dump as JSON
+${commonOptions}
       --register-frame      Run a one-lane Worth register program and show its dump
       --show-program        Print the program with CLI placeholders resolved and argument types to stderr
       --source-encoding ENC Set stdin source encoding (auto, utf8, or utf16le)
-      --scalar SYMBOL       Call a named export directly, for example cr_sincosf
       --c-rounding          Enable per-program C rounding modes for binary32
       --data FILE           Read a JSON array of f64 inputs, or - for stdin
       --seed N              Set the unsigned 64-bit PRNG seed (0 when omitted)
@@ -62,6 +82,7 @@ const aliases = new Map([['-h', '--help'], ['-V', '--version']]);
 function parseOptions(args) {
   const options = new Map();
   const positionals = [];
+  let explicitWorth = false;
   for (let i = 0; i < args.length; ++i) {
     const arg = args[i];
     if (arg === '--') {
@@ -69,6 +90,7 @@ function parseOptions(args) {
       break;
     }
     if (!arg.startsWith('--') && !aliases.has(arg)) {
+      if (positionals.length === 0) explicitWorth = arg === 'worth';
       positionals.push(arg);
       continue;
     }
@@ -90,7 +112,7 @@ function parseOptions(args) {
     options.set(name, value);
     if (equals < 0) ++i;
   }
-  return {options, positionals};
+  return {options, positionals, explicitWorth: explicitWorth && !options.has('--scalar')};
 }
 
 const integer = /^[+-]?[0-9]+$/u;
@@ -308,7 +330,7 @@ const guestHints = {
   syntax:'check words, quoted strings, comments, definitions, and control blocks. Every if needs else and then',
   nesting:'a program can nest at most 16 control blocks',
   instruction_limit:'a program can compile at most 4,096 instructions after expanding definitions',
-  underflow:'a word needed more operands on its stack. Use i64 arguments such as 5 for integer words and f64 arguments such as 5.0 for float words',
+  underflow:"a word needed more operands on its stack. Integers like 5 and floats like 5.0 go on separate stacks. For float division, use '5.0 9.0 f/ f.'",
   overflow:'an integer operation or a 256-cell stack exceeded its capacity',
   divide_zero:'an integer divisor was zero',
   conversion:'float-to-integer conversion requires a finite input and a rounded value in the active integer range',
@@ -340,10 +362,10 @@ function showProgram(source, types) {
 }
 
 async function main(regular, directed, version, argv) {
-  const {options, positionals} = parseOptions(argv);
+  const {options, positionals, explicitWorth} = parseOptions(argv);
   const product = options.has('--c-rounding') ? directed : regular;
   if (options.has('--help')) {
-    process.stdout.write(help);
+    process.stdout.write(explicitWorth ? worthHelp : help);
     return;
   }
   if (options.has('--version')) {
@@ -358,8 +380,8 @@ async function main(regular, directed, version, argv) {
     return;
   }
   if (options.has('--scalar')) return runScalar(product, options, positionals);
-  const [programText, ...args] = positionals;
-  if (programText === undefined) throw new UsageError('expected PROGRAM (see --help)');
+  const [programText, ...args] = explicitWorth ? positionals.slice(1) : positionals;
+  if (programText === undefined) throw new UsageError('expected PROGRAM (see core-math-wasm worth --help)');
   const frame = options.has('--register-frame');
   if (frame && (args.length || ['--data', '--seed', '--stream', '--secure-seed'].some(option => options.has(option)))) {
     throw new UsageError('--register-frame accepts a program with no positional arguments, data, or seed options');

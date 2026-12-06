@@ -1089,3 +1089,41 @@ The `i32` call includes public argument validation and the host's signed-bit
 conversion of the inputs. All entries are medians of three fresh process
 medians. The 3D Essentials SIMD module grew from 589,325 to 624,252 bytes
 with the additional signed integer stack.
+
+### Four-input direct arithmetic
+
+The [direct integer benchmark](../bench/integer-direct.mjs) computes
+`a * b + c - d` on 4,096 signed inputs within the exact range of every
+path. It checks each result against a BigInt reference before timing.
+Every timed path produced checksum `456471749`.
+
+```sh
+product=$(nix build .#batch-3d-simd --no-link --print-out-paths)
+node bench/integer-direct.mjs "$product"
+```
+
+Times are warmed nanoseconds per result, including input reads and
+checksum work. Each entry is the median of three fresh process medians
+with six warmup and nine measured samples each. Linux used Node 24.22.3
+on an AMD Ryzen Threadripper 3990X. The M4 Max used Node 24.21.0 and
+default affinity. All paths use one application thread. The prior adapter
+is from `b0ce510`.
+
+| Host | Native JS | Raw Wasm `f64` / wrapping `i32` | Worth `f64` | Worth wrapping `i32`, prior → current | Worth checked `i32`, prior → current |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Linux, one CPU available | 9.24 | 13.44 / 11.27 | 16.23 | 32.89 → 17.35 | 51.87 → 17.86 |
+| Linux, twelve CPUs available | 9.43 | 13.57 / 11.46 | 16.40 | 33.28 → 17.55 | 52.74 → 18.00 |
+| Apple M4 Max | 4.40 | 5.86 / 5.25 | 7.64 | 22.67 → 11.48 | 26.69 → 9.92 |
+
+The raw wrapping body uses `i32.mul`, `i32.add`, and `i32.sub`. Worth's
+JavaScript adapter validates each signed argument. Fixed-arity adapters
+for four and five arguments avoid the generic argument loop. A guarded
+single-`i32` result reads its status global only for a zero result, since
+all failures return zero. The benchmark includes a successful zero, and
+the test suite exercises overflow at each of the three operations.
+
+In a separate replay of the Quiet Depths timing fixture, Node 26.14.0 on
+one Linux CPU measured 7.02 ns for JavaScript, 14.25 ns for Worth `f64`,
+and 10.87 ns for Worth wrapping `i32`. The same fixture measured 27.33 ns
+for wrapping `i32` on Quiet Depths' former `aaef564` pin. All 2,048 inputs
+and every timed checksum matched in three fresh processes per build.

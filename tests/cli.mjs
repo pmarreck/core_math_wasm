@@ -40,7 +40,15 @@ function failure(args, status, message, input) {
   });
 }
 
-success(['--help'], /Usage:[\s\S]*\{0\}[\s\S]*--secure-seed/);
+success(['--help'], /Usage:[\s\S]*\[worth\][\s\S]*--scalar[\s\S]*core-math-wasm worth --help/);
+success(['worth', '--help'], /Usage:[\s\S]*\{0\}[\s\S]*'\{\} \{\} f\/ f\.' 5\.0 9\.0[\s\S]*'\{1\} \{0\} f\/ f\.'[\s\S]*--secure-seed/);
+success(['--help', 'worth'], /Usage: core-math-wasm worth/);
+success(['worth', '{} {} f/ f.', '5.0', '9.0'], '0.5555555555555556\n');
+success(['{} {} / .', '5', '9'], '0\n');
+success(['{} {} f/ f.', '5.0', '9.0'], '0.5555555555555556\n');
+success(['{1} {0} f/ f.', '5.0', '9.0'], '1.8\n');
+success(['5.0 9.0 f+ f. 5.0 9.0 F- f. 5.0 9.0 f* f. 5.0 9.0 F/ f.'], '14\n-4\n45\n0.5555555555555556\n');
+failure(['{} {} / .', '5.0', '9.0'], 1, /underflow:[^\n]*5\.0 9\.0 f\/ f\./);
 success(['--scalar', 'cr_sincosf', '0'], '0\n1\n');
 success(['--scalar', 'cm_sqrt64', '2'], '1.4142135623730951\n');
 success(['--scalar', 'cm_sqrt32', '2'], '1.4142135381698608\n');

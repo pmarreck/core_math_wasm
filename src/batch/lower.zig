@@ -423,12 +423,18 @@ const Lowering = struct {
             w.finish(globals);
         }
         const exports = w.section(.@"export");
-        w.byte(if (self.guarded) 2 else 1);
+        const status_if_zero = self.guarded and self.outputs.len == 1 and self.outputs[0] == @backingInt(p.Kind.i32);
+        w.byte(1 + @as(u8, @intFromBool(self.guarded)) + @intFromBool(status_if_zero));
         w.name("run");
         w.byte(@backingInt(wasm.ExternalKind.function));
         w.uint(self.import_count);
         if (self.guarded) {
             w.name("status");
+            w.put(&.{ @backingInt(wasm.ExternalKind.global), 1 });
+        }
+        if (status_if_zero) {
+            // A guarded failure returns zero. Expose the promise without changing status.
+            w.name("status_if_zero");
             w.put(&.{ @backingInt(wasm.ExternalKind.global), 1 });
         }
         w.finish(exports);

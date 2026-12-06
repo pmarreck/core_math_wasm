@@ -49,5 +49,15 @@ export function directI32Callable(run, arity, finish) {
       const out = run(i32(a), i32(b), i32(c));
       return finish ? finish(out) : out;
     };
+    case 4: return function (a,b,c,d) {
+      if (arguments.length !== 4) throw new BatchError(7);
+      const out = run(i32(a), i32(b), i32(c), i32(d));
+      return finish ? finish(out) : out;
+    };
+    case 5: return function (a,b,c,d,e) {
+      if (arguments.length !== 5) throw new BatchError(7);
+      const out = run(i32(a), i32(b), i32(c), i32(d), i32(e));
+      return finish ? finish(out) : out;
+    };
   }
 }
