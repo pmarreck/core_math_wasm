@@ -112,6 +112,11 @@ compiler checks result types and requires empty stacks at the end. The
 returned function lives as long as the caller holds it and uses no Worth
 handle after compilation.
 
+The JavaScript host selects fixed-arity wrappers for one to five `i32`
+arguments, `i64` arguments, or floating-point arguments. The wrappers still
+validate each argument, including the signed 64-bit range for `i64`.
+Mixed integer and floating-point signatures use the general wrapper.
+
 The direct compiler accepts up to 128 compiled instructions and 64 results.
 It supports `f32` and `f64` literals and parameters, float arithmetic
 (`fadd fsub fmul fdiv`), integer literals and parameters, stack duplication,

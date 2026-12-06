@@ -1127,3 +1127,38 @@ one Linux CPU measured 7.02 ns for JavaScript, 14.25 ns for Worth `f64`,
 and 10.87 ns for Worth wrapping `i32`. The same fixture measured 27.33 ns
 for wrapping `i32` on Quiet Depths' former `aaef564` pin. All 2,048 inputs
 and every timed checksum matched in three fresh processes per build.
+
+### Two-argument floats and short `i64` signatures
+
+The [direct signature benchmark](../bench/direct-signatures.mjs) uses
+`compileDirect` from each packaged build. It compares every result for
+2,048 input rows against a JavaScript `Math.fround`, `Number`, or `BigInt`
+reference and checks the checksum in every timed sample. The two-input
+workloads add their arguments. The four-input `i64` workload wraps
+`a * b + c - d` at 64 bits.
+
+```sh
+product=$(nix build .#batch-3d-simd --no-link --print-out-paths)
+node bench/direct-signatures.mjs "$product" f64
+```
+
+Pass `f32`, `f64`, `i64-2`, or `i64-4` to choose a workload, and an optional
+baseline package path to interleave both builds. The baseline below is
+`4d1ba9c`. Times are warmed nanoseconds per call, including the input reads
+and checksum. Each value is the median of three fresh process medians,
+with six warmup and nine measured samples per process. The Linux system
+was a Threadripper 3990X with Node 26.14.0. The M4 Max used Node 24.21.0
+with default affinity. Each run used one application thread.
+
+| Workload | Linux, one CPU | Linux, twelve CPUs available | Apple M4 Max |
+| --- | ---: | ---: | ---: |
+| `f32` add | 35.0 → 22.5 | 32.0 → 20.8 | 15.2 → 10.3 |
+| `f64` add | 33.0 → 22.1 | 35.4 → 21.5 | 15.2 → 10.5 |
+| `i64` wrapping add | 72.5 → 48.7 | 68.8 → 53.6 | 29.9 → 21.4 |
+| `i64` wrapping multiply, add, subtract | 89.2 → 58.5 | 92.3 → 62.9 | 40.0 → 25.6 |
+
+The packaged guest Wasm was byte-identical before and after on both
+hosts. The new wrappers improve the JavaScript call boundary. One shared
+wrapper with a runtime-selected validator nearly doubled `i32` latency in
+an interleaved integer and float benchmark on Node 26. The implementation
+uses separate validators with fixed call sites for each argument type.

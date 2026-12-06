@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {loadProduct, loadTemplatePool} from '../integration/product.mjs';
+import {verifyDirectSignatures} from './direct-signatures.mjs';
 
 const [regularProduct, directedProduct, selectedProduct, scalarProduct, geometryProduct, geometrySimd, worldProduct, worldSimd] = process.argv.slice(2);
 const [regular, directed, selected] = await Promise.all([regularProduct,directedProduct,selectedProduct].map(loadProduct));
@@ -9,6 +10,7 @@ const scalar = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(join
 
 const clients = [regular,directed,selected].map(({Batch,module})=>new Batch(module));
 const [ordinary, rounded, compact] = clients;
+verifyDirectSignatures(ordinary);
 const angle = 2 ** -30;
 const buffer = new DataView(new ArrayBuffer(4));
 function f32(bits) {
@@ -244,6 +246,7 @@ for (const [root, simd, world] of [[geometryProduct,false,false],[geometrySimd,t
   const {Batch,module} = await loadProduct(root);
   assert.deepEqual(batchExports(module),batchExports(regular.module));
   const geometry = new Batch(module);
+  if (!world) verifyDirectSignatures(geometry);
   const program = geometry.installTemplate(geometryTemplate);
   geometry.bind(program,[3,4]);
   const expected = geometry.run();

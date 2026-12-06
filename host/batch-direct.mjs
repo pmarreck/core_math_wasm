@@ -1,4 +1,4 @@
-import {BatchError, cellTags, check, directI32Callable, i32, littleEndian} from './batch-abi.mjs';
+import {BatchError, cellTags, check, directI32Callable, directI64Callable, i32, i64, littleEndian} from './batch-abi.mjs';
 
 export function directFloat(value) {
   if (typeof value !== 'number') throw new BatchError(8);
@@ -10,6 +10,11 @@ function directFloatCallable(run, arity, finish) {
     case 1: return function (a) {
       if (arguments.length !== 1) throw new BatchError(7);
       const output = run(directFloat(a));
+      return finish ? finish(output) : output;
+    };
+    case 2: return function (a,b) {
+      if (arguments.length !== 2) throw new BatchError(7);
+      const output = run(directFloat(a),directFloat(b));
       return finish ? finish(output) : output;
     };
     case 3: return function (a,b,c) {
@@ -58,6 +63,10 @@ export function directCallable({run, status, status_if_zero}, schema, results, r
     const fixed = directI32Callable(run, schema.length, finish);
     if (fixed) return fixed;
   }
+  if (!unsigned && schema.every(kind => kind === cellTags.i64)) {
+    const fixed = directI64Callable(run, schema.length, finish);
+    if (fixed) return fixed;
+  }
   return (...args) => {
     if (args.length !== schema.length) throw new BatchError(7);
     for (let i = 0; i < args.length; ++i) {
@@ -66,14 +75,10 @@ export function directCallable({run, status, status_if_zero}, schema, results, r
         if (typeof value !== 'number') throw new BatchError(8);
         if (Number.isNaN(value)) args[i] = NaN;
       } else if (kind === cellTags.i32) i32(value);
-      else if (typeof value !== 'bigint') {
-        throw new BatchError(8);
-      } else if (kind === cellTags.u32) {
-        if (BigInt.asUintN(32, value) !== value) throw new BatchError(8);
+      else if (kind === cellTags.u32) {
+        if (typeof value !== 'bigint' || BigInt.asUintN(32, value) !== value) throw new BatchError(8);
         args[i] = Number(value);
-      } else if (BigInt.asIntN(64, value) !== value) {
-        throw new BatchError(8);
-      }
+      } else i64(value);
     }
     const raw = run(...args);
     const out = finish ? finish(raw) : raw;

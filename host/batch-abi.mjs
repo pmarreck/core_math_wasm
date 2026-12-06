@@ -32,6 +32,11 @@ export function i32(value) {
   return value;
 }
 
+export function i64(value) {
+  if (typeof value !== 'bigint' || BigInt.asIntN(64, value) !== value) throw new BatchError(8);
+  return value;
+}
+
 export function directI32Callable(run, arity, finish) {
   switch (arity) {
     case 1: return function (a) {
@@ -57,6 +62,38 @@ export function directI32Callable(run, arity, finish) {
     case 5: return function (a,b,c,d,e) {
       if (arguments.length !== 5) throw new BatchError(7);
       const out = run(i32(a), i32(b), i32(c), i32(d), i32(e));
+      return finish ? finish(out) : out;
+    };
+  }
+}
+
+export function directI64Callable(run, arity, finish) {
+  // Keep a separate call site for each validator. Sharing a wrapper across
+  // integer and float validators regresses calls when their workloads mix.
+  switch (arity) {
+    case 1: return function (a) {
+      if (arguments.length !== 1) throw new BatchError(7);
+      const out = run(i64(a));
+      return finish ? finish(out) : out;
+    };
+    case 2: return function (a,b) {
+      if (arguments.length !== 2) throw new BatchError(7);
+      const out = run(i64(a), i64(b));
+      return finish ? finish(out) : out;
+    };
+    case 3: return function (a,b,c) {
+      if (arguments.length !== 3) throw new BatchError(7);
+      const out = run(i64(a), i64(b), i64(c));
+      return finish ? finish(out) : out;
+    };
+    case 4: return function (a,b,c,d) {
+      if (arguments.length !== 4) throw new BatchError(7);
+      const out = run(i64(a), i64(b), i64(c), i64(d));
+      return finish ? finish(out) : out;
+    };
+    case 5: return function (a,b,c,d,e) {
+      if (arguments.length !== 5) throw new BatchError(7);
+      const out = run(i64(a), i64(b), i64(c), i64(d), i64(e));
       return finish ? finish(out) : out;
     };
   }
