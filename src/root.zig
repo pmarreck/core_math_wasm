@@ -6,12 +6,11 @@ comptime {
     @setEvalBranchQuota(1000 + 32 * options.kernel_symbols.len);
     for (options.kernel_symbols) |symbol| {
         if (std.mem.eql(u8, symbol, "cr_atan2")) _ = @import("atan2-fallback.zig");
+        if (std.mem.eql(u8, symbol, "cr_atan2l")) _ = @import("wasm/extended-angle.zig");
         if (std.mem.endsWith(u8, symbol, "_bf16")) _ = @import("wasm/small-kernels.zig");
     }
     for (options.support_symbols) |symbol| {
         if (std.mem.startsWith(u8, symbol, "cm_sincos")) _ = @import("sincos.zig");
-        if (std.mem.eql(u8, symbol, "cm_binary128_buffer")) _ = @import("wasm/wide-kernels.zig");
-        if (std.mem.eql(u8, symbol, "cm_binary80_buffer")) _ = @import("wasm/extended-kernels.zig");
         if (std.mem.eql(u8, symbol, "cm_fma32")) @export(&cm_fma32, .{ .name = symbol });
         if (std.mem.eql(u8, symbol, "cm_fma64")) @export(&cm_fma64, .{ .name = symbol });
     }

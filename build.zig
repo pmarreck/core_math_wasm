@@ -37,7 +37,7 @@ pub fn build(b: *std.Build) void {
     options.addOption(bool, "uncertified_atan2", guard_control);
     options.addOption(Packing, "packing", b.option(Packing, "packing", "SIMD guest expression packing strategy") orelse .short);
     const root = b.createModule(.{
-        .root_source_file = b.path(if (batch) "src/batch-root.zig" else if (c_rounding) "src/wasm/directed-rounding.zig" else "src/root.zig"),
+        .root_source_file = b.path(if (batch) "src/batch-root.zig" else if (c_rounding) "src/directed-root.zig" else "src/root.zig"),
         .target = target,
         .optimize = optimize,
         .strip = true,
@@ -56,10 +56,12 @@ pub fn build(b: *std.Build) void {
         options.addOption([]const []const u8, "all_kernel_precisions", precisions);
     }
     const scalar_support = if (batch) &.{} else scalarSupportExports(b, selected.value, selective);
-    const support = if (batch)
+    const base_support = if (batch)
         (std.json.parseFromSlice([][]const u8, b.allocator, @embedFile("batch-exports.json"), .{}) catch @panic("invalid batch-exports.json")).value
     else
         scalar_support;
+    const arithmetic = @import("src/wasm/scalar-arithmetic.zig");
+    const support = std.mem.concat(b.allocator, []const u8, &.{ base_support, &arithmetic.names }) catch @panic("out of memory");
     const extras = if (c_rounding) directedExports(b, options, selected.value, support) else support;
     const names = b.allocator.alloc([]const u8, selected.value.len + extras.len) catch @panic("out of memory");
     for (selected.value, names[0..selected.value.len]) |kernel, *name| name.* = kernel.symbol;
@@ -149,11 +151,9 @@ fn scalarSupportExports(b: *std.Build, kernels: []const Kernel, selective: bool)
         .{ "cr_sincos", "", "cm_sincos64_buffer" },
         .{ "cr_sincosf", "", "cm_sincos32_buffer" },
         .{ "cr_sincosf16", "cr_sincos_bf16", "cm_sincos16_buffer" },
-        .{ "binary128", "", "cm_binary128_buffer" },
-        .{ "binary80", "", "cm_binary80_buffer" },
     };
     var names: std.ArrayList([]const u8) = .empty;
-    names.appendSlice(b.allocator, &.{ "cm_sqrt32", "cm_sqrt64" }) catch @panic("out of memory");
+    names.appendSlice(b.allocator, &.{ "cm_sqrt32", "cm_sqrt64", "cm_binary80_buffer", "cm_binary128_buffer" }) catch @panic("out of memory");
     if (!selective) names.appendSlice(b.allocator, &.{ "cm_fma32", "cm_fma64" }) catch @panic("out of memory");
     inline for (buffers) |entry| {
         for (kernels) |kernel| {

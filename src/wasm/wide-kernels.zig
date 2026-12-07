@@ -1,11 +1,5 @@
 const link = @import("kernel-link.zig");
 
-var scalar_result: [2]u64 = undefined;
-
-export fn cm_binary128_buffer() usize {
-    return @intFromPtr(&scalar_result);
-}
-
 pub fn sqrt(value: f128) f128 {
     return unary("cr_sqrtq", value);
 }

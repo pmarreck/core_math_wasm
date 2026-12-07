@@ -53,6 +53,14 @@ success(['--scalar', 'cr_sincosf', '0'], '0\n1\n');
 success(['--scalar', 'cm_sqrt64', '2'], '1.4142135623730951\n');
 success(['--scalar', 'cm_sqrt32', '2'], '1.4142135381698608\n');
 success(['--scalar', 'cm_sqrt64', 'NaN'], 'NaN\n');
+success(['--scalar', 'cm_sub_f64', '5', '2.5'], '2.5\n');
+success(['--scalar', 'cm_div_i32', '-7', '3'], '-2\n');
+success(['--scalar', 'cm_add_i64', '9223372036854775807', '1'], '-9223372036854775808\n');
+success(['--scalar', 'cm_div_u64', '18446744073709551615', '3'], '6148914691236517205\n');
+success(['--json', '--scalar', 'cm_sub_u32', '0', '1'], {values:[{kind:'u32',value:'4294967295'}],output:[]});
+success(['--scalar', 'cm_add_b16', '0x3c00', '0x4000'], '0x4200\n');
+success(['--scalar', 'cm_mul_b128', '0x40000000000000000000000000000000', '0x40008000000000000000000000000000'], '0x40018000000000000000000000000000\n');
+failure(['--scalar', 'cm_add_u64', '-1', '2'], 2, /argument 0 must be a u64 integer/);
 success(['--json', 'f32 stacktypes NaN f. {} sqrt f.', 'NAN'],
   {values:[{kind:'f32',value:'NaN'},{kind:'f32',value:'NaN'}], output:[]});
 success(['b80 stacktypes 2.0 sqrt f. sqrt2 f.'], '0x3fffb504f333f9de6484\n0x3fffb504f333f9de6484\n');

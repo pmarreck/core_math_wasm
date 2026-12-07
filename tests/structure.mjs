@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
+import {verifyArithmeticLowering} from './scalar-arithmetic.mjs';
 
 const [product] = process.argv.slice(2);
 const modulePath = path.join(product,'lib/core-math.wasm');
@@ -16,6 +17,7 @@ const sqrtFunction = wat.match(/\(export "cm_sqrt64" \(func (\d+)\)\)/u)?.[1];
 assert(sqrtFunction, 'scalar square-root export');
 assert.match(wat, new RegExp(String.raw`\(func \(;${sqrtFunction};\) [^\n]+\n\s+local\.get 0\n\s+f64\.sqrt\)`),
   'direct square root lowers to a single numeric instruction');
+verifyArithmeticLowering(wat);
 assert(llvm.includes('@llvm.fma.f32') && llvm.includes('@llvm.fma.f64'), 'inspect actual LLVM FMA lowering');
 assert(!/\b(?:fadd|fmul) fast\b/.test(llvm), 'strict FP lowering');
 const memory = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(modulePath))).exports.memory;
@@ -52,6 +54,8 @@ const cases = [
   ['cr_hypot',['3','4'],'5'],
   ['cr_rsqrt',['16'],'0.25'],
   ['cm_sqrt64',['4'],'2'],
+  ['cm_add_f64',['1.25','2.5'],'3.75'],
+  ['cm_div_i32',['-7','3'],'-2'],
   ['cr_pow',['2','10'],'1024'],
   ['cm_fma64',['1.0000000000000002','0.9999999999999998','-1'],'-4.930380657631324e-32'],
 ];

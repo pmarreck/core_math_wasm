@@ -100,6 +100,60 @@ multiply/add nor using relaxed multiply-add satisfies this contract. The
 packaged LLVM IR and Wasm text are retained for inspection; numerical runtime
 checks remain required because lowering alone does not prove correct results.
 
+## Direct arithmetic exports
+
+Every scalar and Worth package exports `cm_{add,sub,mul,div}_TYPE` for
+each type below. These functions take the left operand first. They need
+no Worth source, compiled handle, or initialization.
+
+| Types | Core Wasm signature | Result |
+| --- | --- | --- |
+| `f32`, `f64` | `(TYPE, TYPE) -> TYPE` | One native float operation, rounded to nearest with ties to even |
+| `i32`, `u32` | `(i32, i32) -> i32` | Signed or unsigned 32-bit integer |
+| `i64`, `u64` | `(i64, i64) -> i64` | Signed or unsigned 64-bit integer |
+| `b16`, `bf16` | `(i32, i32) -> i32` | Encoded float in the low 16 bits, with zero upper bits |
+| `b80`, `b128` | `(i64, i64, i64, i64, i32) -> ()` | Two little-endian limbs written to the result address |
+
+Integer add, subtract, and multiply wrap modulo the type width. Integer
+division truncates toward zero. A zero divisor traps, as does dividing a
+signed minimum by `-1`. Floating-point operations use the same rounding
+in all packages, including the directed-rounding package. Float division
+follows IEEE rules for signed zeros, infinities, and NaNs. NaN signs and
+payloads are unspecified.
+
+Pass two encoded operands to `b16` or `bf16`. The upper 16 input bits are
+ignored. For `b80` and `b128`, pass `left_low`, `left_high`, `right_low`,
+`right_high`, and an aligned 16-byte result cell in the library's own
+linear memory. `cm_binary80_buffer()` and `cm_binary128_buffer()` provide
+cells for serial callers. A `b80` high limb holds only the sign and
+exponent in its low 16 bits. Unsupported x87 encodings trap and result
+padding is written as zero. `b128` uses all 128 bits.
+
+For a Roc wasm32 platform, forward a hosted math function to the same
+import module used for the other scalar kernels. For example, a hosted
+`add! : F64, F64 => F64` can use this Zig platform function:
+
+```zig
+extern "core_math" fn cm_add_f64(a: f64, b: f64) f64;
+
+export fn platform_add(a: f64, b: f64) callconv(.c) f64 {
+    return cm_add_f64(a, b);
+}
+```
+
+Bind `platform_add` to `Math.add!` in the platform's `hosted` block and
+instantiate the Roc module with `core_math: mathInstance.exports`.
+The native float and integer functions return their values directly.
+The standalone scalar package exports each native operation body directly.
+The Worth package links formatting libc, which adds a linker-generated
+call wrapper around its exports.
+
+The CLI and `bindKernel` also accept these names. In JavaScript, pass
+`number` for `i32`, `f32`, and `f64`, `bigint` for `u32`, `i64`, and `u64`,
+and `{kind, bits}` for the encoded float formats. When using raw Wasm
+exports from JavaScript, unsigned results use signed `i32` or `i64`
+carriers. Interpret those bits as unsigned in the caller.
+
 ## Binary64 atan2
 
 `cr_atan2(y, x)` accepts and returns binary64 directly. On the batch float
@@ -979,8 +1033,8 @@ navigationMath = core-math-wasm.lib.mkScalar {
 `symbols` accepts a nonempty list in any order. Unknown or repeated symbols
 are evaluation errors. `profile` defaults to `"ReleaseFast"` and also accepts
 `"ReleaseSafe"`. The resulting package puts the module in `lib/core-math.wasm`.
-It validates the exact function exports, linear memory, both `cm_sqrt` helpers, and the
-result-buffer helpers needed by the selected kernels. Private link dependencies and their
+It validates the exact function exports, linear memory, both `cm_sqrt` helpers,
+direct arithmetic exports, and result-buffer helpers. Private link dependencies and their
 license notices are included automatically. `share/core-math/provenance.json`
 records the public selection, complete link closure, upstream pin, and toolchain.
 

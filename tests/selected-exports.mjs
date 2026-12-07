@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {arithmeticNames} from './scalar-arithmetic.mjs';
 
 const [root, batchExports] = process.argv.slice(2);
 const share = join(root, 'share/core-math');
@@ -17,6 +18,9 @@ assert.deepEqual(WebAssembly.Module.imports(wasm), []);
 const buffers = new Set(provenance.batching ? JSON.parse(readFileSync(batchExports)) : []);
 buffers.add('cm_sqrt64');
 buffers.add('cm_sqrt32');
+buffers.add('cm_binary80_buffer');
+buffers.add('cm_binary128_buffer');
+for (const symbol of arithmeticNames) buffers.add(symbol);
 if (provenance.cRounding) {
   buffers.add('cm_fesetround');
   buffers.add('cm_fegetround');
@@ -25,8 +29,6 @@ if (provenance.cRounding) {
   }
 }
 for (const {symbol, precision, results} of kernels) {
-  if (precision === 'binary80') buffers.add('cm_binary80_buffer');
-  if (precision === 'binary128') buffers.add('cm_binary128_buffer');
   if (results === 2) {
     const width = precision === 'binary64' ? 64 : precision === 'binary32' ? 32 : 16;
     assert(symbol.startsWith('cr_sincos'));

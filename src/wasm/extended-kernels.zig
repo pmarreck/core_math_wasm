@@ -4,12 +4,6 @@ comptime {
     _ = @import("extended-angle.zig");
 }
 
-var scalar_result: [2]u64 = undefined;
-
-export fn cm_binary80_buffer() usize {
-    return @intFromPtr(&scalar_result);
-}
-
 inline fn fromLimbs(limbs: [2]u64) f80 {
     return @bitCast((@as(u80, @truncate(limbs[1])) << 64) | limbs[0]);
 }

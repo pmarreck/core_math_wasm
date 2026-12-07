@@ -29,8 +29,8 @@
         inherit version;
         src = pkgs.lib.fileset.toSource {
           root = ./.;
-          fileset = pkgs.lib.fileset.unions ([ ./LICENSE ./build.zig ./build.zig.zon ./kernels.json ./batch-exports.json ./tests/inventory.mjs ./tests/selected-exports.mjs ./src/wasm ./src/atan2-fallback.zig ./src/sincos.zig ]
-            ++ (if lang then [ ./src/batch-root.zig ./src/batch ./host ] else [ ./src/root.zig ./src/batch/short-float.zig ./src/batch/bfloat.zig ./host/scalar.mjs ./host/scalar.d.mts ]));
+          fileset = pkgs.lib.fileset.unions ([ ./LICENSE ./build.zig ./build.zig.zon ./kernels.json ./batch-exports.json ./tests/inventory.mjs ./tests/selected-exports.mjs ./tests/scalar-arithmetic.mjs ./src/wasm ./src/atan2-fallback.zig ./src/sincos.zig ]
+            ++ (if lang then [ ./src/batch-root.zig ./src/batch ./host ] else [ ./src/root.zig ./src/directed-root.zig ./src/batch/short-float.zig ./src/batch/bfloat.zig ./src/batch/wide-float.zig ./src/batch/wide-arithmetic.zig ./host/scalar.mjs ./host/scalar.d.mts ]));
         };
         nativeBuildInputs = [ pkgs.zig_0_17 pkgs.nodejs pkgs.wabt ];
         strictDeps = true;

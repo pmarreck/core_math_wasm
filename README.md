@@ -158,6 +158,14 @@ sine and cosine using binary32. [Qualified names and JavaScript binding](docs/ba
 ./bin/linux-amd64/core-math-wasm '{0} cr_sincosf f. f.' 0.5
 ```
 
+Direct exports such as `cm_add_f64` and `cm_div_i32` also handle basic
+arithmetic. Call them through `--scalar` or import them from another Wasm
+module. [Arithmetic exports and Roc binding](docs/scalar-contract.md#direct-arithmetic-exports)
+
+```sh
+./bin/linux-amd64/core-math-wasm --scalar cm_add_f64 1.25 2.5
+```
+
 Worth can label numeric results and write a separate diagnostic stream.
 
 ```sh

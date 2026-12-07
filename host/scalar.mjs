@@ -7,6 +7,7 @@ const buffers = {
   b80:'cm_binary80_buffer', b128:'cm_binary128_buffer',
 };
 const bits = new DataView(new ArrayBuffer(8));
+const arithmeticName = /^cm_(?:add|sub|mul|div)_(f32|f64|i32|u32|i64|u64|b16|bf16|b80|b128)$/u;
 
 /** Get IEEE bits for replay, choosing the positive quiet encoding for NaN. */
 export function canonicalF64Bits(value) {
@@ -33,10 +34,17 @@ export function bindKernel(instance, inventory, symbol) {
     if (symbol === 'cm_sqrt64') return {kind:'f64', arity:1, call:kernel};
     if (symbol === 'cm_sqrt32') return {kind:'f32', arity:1, call:kernel};
   }
-  if (!entry || typeof kernel !== 'function') throw new RangeError(`unknown or unlinked CORE-MATH kernel ${symbol}`);
-  const kind = precisions[entry.precision];
-  const arity = entry.arity ?? 1;
-  const results = entry.results ?? 1;
+  const arithmetic = arithmeticName.exec(symbol)?.[1];
+  if ((!entry && !arithmetic) || typeof kernel !== 'function') throw new RangeError(`unknown or unlinked CORE-MATH kernel ${symbol}`);
+  const kind = arithmetic ?? precisions[entry.precision];
+  const arity = arithmetic ? 2 : entry.arity ?? 1;
+  const results = entry?.results ?? 1;
+  if (kind === 'i32' || kind === 'i64') return {kind, arity, call:kernel};
+  if (kind === 'u32') {
+    const carrier = value => Number(BigInt.asUintN(32, value));
+    return {kind, arity, call:(a,b) => BigInt(kernel(carrier(a), carrier(b)) >>> 0)};
+  }
+  if (kind === 'u64') return {kind, arity, call:(a,b) => BigInt.asUintN(64, kernel(a,b))};
   const native = kind === 'f64' || kind === 'f32';
   if (native && results === 1) return {kind, arity, call:kernel};
 

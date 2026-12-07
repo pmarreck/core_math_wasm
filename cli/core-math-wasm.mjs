@@ -312,6 +312,14 @@ async function runScalar(product, options, args) {
   const {kind, arity, call} = kernel;
   if (args.length !== arity) throw new UsageError(`${symbol} expects ${arity} ${kind} argument${arity === 1 ? '' : 's'}, got ${args.length}`);
   const inputs = args.map((token, index) => {
+    if (kind[0] === 'i' || kind[0] === 'u') {
+      if (integer.test(token)) {
+        const value = BigInt(token);
+        const range = kind[0] === 'i' ? BigInt.asIntN : BigInt.asUintN;
+        if (range(Number(kind.slice(1)), value) === value) return kind === 'i32' ? Number(value) : value;
+      }
+      throw new UsageError(`argument ${index} must be a ${kind} integer`);
+    }
     if (kind in hexDigits) {
       const width = hexDigits[kind];
       if (token.length === width + 2 && /^0[xX][0-9a-fA-F]+$/u.test(token)) return {kind, bits:BigInt(token)};

@@ -22,6 +22,8 @@ assert.equal(wasm.cm_fegetround(),0);
 assert.equal(wasm.cm_sinf_bits(0x30800000)>>>0,0x30800000);
 assert.equal(wasm.cm_fesetround(1),0);
 assert.equal(wasm.cm_sinf_bits(0x30800000)>>>0,0x307fffff);
+assert.equal(wasm.cm_sub_f32(1, 2 ** -25), 1, 'direct binary32 arithmetic still rounds to nearest');
+assert.equal(wasm.cm_sub_f64(1, 2 ** -54), 1, 'direct binary64 arithmetic still rounds to nearest');
 assert.equal(wasm.cm_fesetround(4),1);
 assert.equal(wasm.cm_fesetround(-1),1);
 assert.equal(wasm.cm_fegetround(),1);

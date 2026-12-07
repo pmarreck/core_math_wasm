@@ -7,11 +7,12 @@ export interface KernelInfo {
 
 type EncodedFloat = {readonly kind: 'b16' | 'bf16' | 'b80' | 'b128'; readonly bits: bigint};
 type Float = number | EncodedFloat;
+type Scalar = Float | bigint;
 
 export function bindKernel(instance: WebAssembly.Instance, inventory: readonly KernelInfo[], symbol: string): {
-  readonly kind: 'f64' | 'f32' | EncodedFloat['kind'];
+  readonly kind: 'f64' | 'f32' | 'i32' | 'u32' | 'i64' | 'u64' | EncodedFloat['kind'];
   readonly arity: number;
-  readonly call: (...args: Float[]) => Float | [Float, Float];
+  readonly call: (...args: Scalar[]) => Scalar | [Float, Float];
 };
 export function canonicalF64Bits(value: number): bigint;
 export function canonicalF32Bits(value: number): number;
