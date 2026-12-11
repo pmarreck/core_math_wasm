@@ -154,6 +154,23 @@ and `{kind, bits}` for the encoded float formats. When using raw Wasm
 exports from JavaScript, unsigned results use signed `i32` or `i64`
 carriers. Interpret those bits as unsigned in the caller.
 
+### Why use one math provider?
+
+For finite results and infinities, WebAssembly already fixes the result bits
+of scalar `f32` and `f64` addition, subtraction, multiplication, division, and
+square root given the same operand bits and instruction sequence. NaN results
+follow separate rules. Use the canonical bit helpers above if a replay digest
+includes NaNs.
+[WebAssembly floating-point semantics](https://webassembly.github.io/spec/core/exec/numerics.html#floating-point-operations)
+
+Routing arithmetic through one pinned Core Math Wasm build gives every caller
+one versioned ABI and one documented place to check rounding, special values,
+integer overflow, and kernel coverage. For a replay or simulation, you can
+audit the same math imports across clients and use the library's conformance
+suite to check basic arithmetic and library kernels. The application still
+controls operand conversions and evaluation order. Each scalar import call
+also has a cost to account for in hot loops.
+
 ## Binary64 atan2
 
 `cr_atan2(y, x)` accepts and returns binary64 directly. On the batch float
