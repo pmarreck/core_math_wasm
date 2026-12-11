@@ -355,6 +355,14 @@ per point. Timings include staging the inputs and copying the results.
 ./bm                 # raw JSON on stdout and a Markdown report under .evidence/
 ```
 
+On a Linux amd64 builder with Nix's experimental `ca-derivations` feature
+enabled, `./build --content-addressed` builds the ReleaseFast scalar package
+at `.nix-out/wasm32-freestanding/ReleaseFastCA`. Nix hashes the compiled
+payload before the packaging step stamps the Git revision. When a build
+input changes but produces the same payload, Nix can reuse downstream
+outputs in that store. Run `./test --content-addressed` to test that scalar
+package with the full suite.
+
 The import-free scalar module uses pinned upstream C sources and Zig 0.17.1.
 It covers all 193 kernels at the pinned CORE-MATH revision.
 [Build a source-selected scalar module](docs/scalar-contract.md#selective-scalar-packaging)

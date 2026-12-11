@@ -21,17 +21,53 @@
         startSet = map (key: { inherit key; }) symbols;
         operator = entry: map (key: { inherit key; }) (bySymbol.${entry.key}.wasmDependencies or []);
       });
-      mkModule = { profile ? "ReleaseFast", broken ? false, lang ? false, simd ? false, packing ? "short", roundingGuards ? false, selection ? null, cRounding ? false, floatStacks ? "full", preset ? null }: let
+      mkModule = { profile ? "ReleaseFast", broken ? false, lang ? false, simd ? false, packing ? "short", roundingGuards ? false, selection ? null, cRounding ? false, floatStacks ? "full", preset ? null, contentAddressed ? false }: let
         selected = if selection == null then kernels else map (symbol: bySymbol.${symbol}) selection;
         linked = if selection == null then kernels else linkClosure selection;
-      in pkgs.stdenvNoCC.mkDerivation {
         pname = "core-math-wasm${if lang && cRounding then "-batch-c-rounding" else if cRounding then "-c-rounding" else if broken then "-unfused-control" else if simd then "-batch-simd" else if lang then "-batch" else ""}${pkgs.lib.optionalString (selection != null && (lang || !cRounding)) "-selected"}${pkgs.lib.optionalString (simd && packing != "short") "-packing-${packing}"}${pkgs.lib.optionalString roundingGuards "-rounding-guard-control"}";
-        inherit version;
         src = pkgs.lib.fileset.toSource {
           root = ./.;
           fileset = pkgs.lib.fileset.unions ([ ./LICENSE ./build.zig ./build.zig.zon ./kernels.json ./batch-exports.json ./tests/inventory.mjs ./tests/selected-exports.mjs ./tests/scalar-arithmetic.mjs ./src/wasm ./src/atan2-fallback.zig ./src/sincos.zig ]
             ++ (if lang then [ ./src/batch-root.zig ./src/batch ./host ] else [ ./src/root.zig ./src/directed-root.zig ./src/batch/short-float.zig ./src/batch/bfloat.zig ./src/batch/wide-float.zig ./src/batch/wide-arithmetic.zig ./host/scalar.mjs ./host/scalar.d.mts ]));
         };
+        finishPackage = ''
+          cat > "$out/share/core-math/provenance.json" <<'EOF'
+          ${builtins.toJSON {
+            upstreamRevision = core-math.rev;
+            upstreamNarHash = core-math.narHash;
+            zig = pkgs.zig_0_17.version;
+            inherit profile;
+            batching = lang;
+            batchPreset = if !lang then null else if preset != null then preset else if selection == null then "deluxe" else "custom";
+            worthFloatStacks = if !lang then null else [ "f64" ] ++ pkgs.lib.optional (floatStacks != "f64") "f32"
+              ++ pkgs.lib.optionals (floatStacks == "full") [ "b16" "bf16" "b80" "b128" ];
+            formattingLibc = if lang then formatLibc.version else null;
+            inherit cRounding;
+            simd128 = simd;
+            expressionPacking = if simd && lang then packing else "none";
+            target = "wasm32-freestanding";
+            selectedKernels = if selection == null then null else selection;
+            linkedKernels = if selection == null then null else map (k: k.symbol) linked;
+            revision = if self ? rev && self ? revCount then "r${toString self.revCount}-${builtins.substring 0 6 self.rev}" else "unavailable";
+            commit = self.rev or null;
+            dirty = !(self ? rev);
+          }}
+          EOF
+          ${pkgs.lib.optionalString (selection != null) ''node '${src}/tests/selected-exports.mjs' "$out" '${src}/batch-exports.json' ''}
+        '';
+        package = if !contentAddressed then pkgs.lib.id else payload:
+          # Keep the Git revision out of the compiled payload's content hash.
+          pkgs.runCommand "${pname}-${version}" {
+            nativeBuildInputs = pkgs.lib.optional (selection != null) pkgs.nodejs;
+          } ''
+            mkdir -p "$out"
+            cp -R --preserve=mode '${payload}/.' "$out"
+            chmod u+w "$out/share/core-math"
+            ${finishPackage}
+          '';
+      in package (pkgs.stdenvNoCC.mkDerivation ({
+        pname = if contentAddressed then "${pname}-payload" else pname;
+        inherit version src;
         nativeBuildInputs = [ pkgs.zig_0_17 pkgs.nodejs pkgs.wabt ];
         strictDeps = true;
         dontConfigure = true;
@@ -105,32 +141,14 @@
           node tests/inventory.mjs '${core-math}' selected-kernels.json "$out/share/core-math/upstream-inventory.json" kernels.json
           wasm-validate "$out/lib/core-math.wasm"
           wasm2wat "$out/lib/core-math.wasm" > "$out/share/core-math/module.wat"
-          cat > "$out/share/core-math/provenance.json" <<'EOF'
-          ${builtins.toJSON {
-            upstreamRevision = core-math.rev;
-            upstreamNarHash = core-math.narHash;
-            zig = pkgs.zig_0_17.version;
-            inherit profile;
-            batching = lang;
-            batchPreset = if !lang then null else if preset != null then preset else if selection == null then "deluxe" else "custom";
-            worthFloatStacks = if !lang then null else [ "f64" ] ++ pkgs.lib.optional (floatStacks != "f64") "f32"
-              ++ pkgs.lib.optionals (floatStacks == "full") [ "b16" "bf16" "b80" "b128" ];
-            formattingLibc = if lang then formatLibc.version else null;
-            inherit cRounding;
-            simd128 = simd;
-            expressionPacking = if simd && lang then packing else "none";
-            target = "wasm32-freestanding";
-            selectedKernels = if selection == null then null else selection;
-            linkedKernels = if selection == null then null else map (k: k.symbol) linked;
-            revision = if self ? rev && self ? revCount then "r${toString self.revCount}-${builtins.substring 0 6 self.rev}" else "unavailable";
-            commit = self.rev or null;
-            dirty = !(self ? rev);
-          }}
-          EOF
-          ${pkgs.lib.optionalString (selection != null) ''node tests/selected-exports.mjs "$out" batch-exports.json''}
+          ${pkgs.lib.optionalString (!contentAddressed) finishPackage}
           runHook postInstall
         '';
-      };
+      } // pkgs.lib.optionalAttrs contentAddressed {
+        __contentAddressed = true;
+        outputHashMode = "recursive";
+        outputHashAlgo = "sha256";
+      }));
       selectSymbols = symbols: let
         selection = pkgs.lib.sort builtins.lessThan symbols;
         unknown = builtins.filter (symbol: !(builtins.hasAttr symbol bySymbol)) selection;
@@ -161,9 +179,9 @@
           else if symbols == null then null else selectSymbols symbols;
         };
     in { inherit version kernels mkModule mkScalar mkBatch; };
-    make = pkgs: let
+    make = pkgs: { contentAddressedScalar ? false }: let
       inherit (wasm pkgs) version kernels mkModule mkScalar mkBatch;
-      module = mkModule {};
+      module = mkModule { contentAddressed = contentAddressedScalar; };
       safe = mkModule { profile = "ReleaseSafe"; };
       broken = mkModule { broken = true; };
       language = mkModule { lang = true; };
@@ -421,7 +439,7 @@
   in {
     lib.mkScalar = { system, ... }@args: (wasm (import nixpkgs { inherit system; })).mkScalar (builtins.removeAttrs args [ "system" ]);
     lib.mkBatch = { system, ... }@args: (wasm (import nixpkgs { inherit system; })).mkBatch (builtins.removeAttrs args [ "system" ]);
-    packages = each (pkgs: let p = make pkgs; in {
+    packages = each (pkgs: let p = make pkgs {}; in {
       default = p.module;
       safe = p.safe;
       test-suite = p.suite;
@@ -449,8 +467,13 @@
       check-upstream-binary80 = p.upstreamBinary80;
       check-upstream-unary64 = p.upstreamBinary64;
     });
+    # These experimental packages are evaluated only when explicitly selected.
+    legacyPackages = each (pkgs: let p = make pkgs { contentAddressedScalar = true; }; in {
+      scalar-ca = p.module;
+      test-suite-ca = p.suite;
+    });
     checks = each (pkgs: { complete = pkgs.runCommand "core-math-wasm-check" {} ''
-      ${(make pkgs).suite}/bin/test-suite
+      ${(make pkgs {}).suite}/bin/test-suite
       touch "$out"
     ''; });
     devShells = each (pkgs: { default = pkgs.mkShell {

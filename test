@@ -1,12 +1,22 @@
 #!/usr/bin/env bash
 set -u
 cd -- "$(dirname -- "$0")" || exit 1
+nix_options=()
+case "${1:-}" in
+  '') target=test-suite; test_link=.nix-out/tests ;;
+  --content-addressed)
+    target=test-suite-ca
+    test_link=.nix-out/tests-ca
+    nix_options=(--extra-experimental-features ca-derivations)
+    ;;
+  *) printf 'Usage: ./test [--content-addressed]\n' >&2; exit 2 ;;
+esac
 printf 'Preparing exact test artifacts through Nix...\n' >&2
 start=$SECONDS
 mkdir -p .nix-out || exit 1
-nix build .#test-suite --out-link .nix-out/tests || exit "$?"
+nix build "${nix_options[@]}" ".#$target" --out-link "$test_link" || exit "$?"
 prepared=$SECONDS
-.nix-out/tests/bin/test-suite
+"$test_link/bin/test-suite"
 status=$?
 printf 'Preparation: %ss; fresh test execution: %ss\n' "$((prepared-start))" "$((SECONDS-prepared))" >&2
 exit "$status"

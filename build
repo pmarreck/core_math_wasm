@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 set -u
 cd -- "$(dirname -- "$0")" || exit 1
+nix_options=()
 case "${1:-}" in
   '') profile=ReleaseFast; output=default ;;
+  --content-addressed)
+    profile=ReleaseFastCA
+    output=scalar-ca
+    nix_options=(--extra-experimental-features ca-derivations)
+    ;;
   --safe) profile=ReleaseSafe; output=safe ;;
   --batch) profile=Batch; output=batch ;;
   --batch-safe) profile=BatchSafe; output=batch-safe ;;
@@ -16,7 +22,7 @@ case "${1:-}" in
     mkdir -p .nix-out/linux-amd64 || exit 1
     exec nix build .#core-math-wasm --out-link .nix-out/linux-amd64/release
     ;;
-  *) printf 'Usage: ./build [--safe|--batch|--batch-safe|--batch-simd|--batch-c-rounding|--cli]\n' >&2; exit 2 ;;
+  *) printf 'Usage: ./build [--content-addressed|--safe|--batch|--batch-safe|--batch-simd|--batch-c-rounding|--cli]\n' >&2; exit 2 ;;
 esac
 mkdir -p .nix-out/wasm32-freestanding || exit 1
-exec nix build ".#$output" --out-link ".nix-out/wasm32-freestanding/$profile"
+exec nix build "${nix_options[@]}" ".#$output" --out-link ".nix-out/wasm32-freestanding/$profile"
