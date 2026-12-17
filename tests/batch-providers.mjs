@@ -3,8 +3,10 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {loadProduct, loadTemplatePool} from '../integration/product.mjs';
 import {verifyDirectSignatures} from './direct-signatures.mjs';
+import {arithmeticNames, arithmeticNamesFor, verifyArithmetic} from './scalar-arithmetic.mjs';
 
-const [regularProduct, directedProduct, selectedProduct, scalarProduct, geometryProduct, geometrySimd, worldProduct, worldSimd] = process.argv.slice(2);
+const [regularProduct, directedProduct, selectedProduct, scalarProduct, geometryProduct, geometrySimd, worldProduct, worldSimd,
+  geometryStackArithmetic, worldStackArithmetic] = process.argv.slice(2);
 const [regular, directed, selected] = await Promise.all([regularProduct,directedProduct,selectedProduct].map(loadProduct));
 const scalar = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(join(scalarProduct,'lib/core-math.wasm')))).exports;
 
@@ -235,16 +237,30 @@ const wideTemplate = ordinary.exportTemplate(extended);
 ordinary.release(extended);
 const worldSymbols = ['asin','atan','atan2','cbrt','cos','exp','expm1','hypot','pow','sin','sincos','tanh'];
 const geometrySymbols = [...worldSymbols,'acos','log','log2','log10','tan'];
-for (const [root, simd, world] of [[geometryProduct,false,false],[geometrySimd,true,false],[worldProduct,false,true],[worldSimd,true,true]]) {
+const geometryProfiles = [
+  [geometryStackArithmetic, true, false, 'stacks'],
+  [worldStackArithmetic, false, true, 'stacks'],
+  [geometryProduct, false, false, 'all'],
+  [geometrySimd, true, false, 'all'],
+  [worldProduct, false, true, 'all'],
+  [worldSimd, true, true, 'all'],
+];
+for (const [root, simd, world, arithmetic] of geometryProfiles) {
   const provenance = JSON.parse(readFileSync(join(root,'share/core-math/provenance.json')));
   assert.equal(provenance.batchPreset,world ? '3d-world' : '3d-essentials');
   assert.equal(provenance.simd128,simd);
-  assert.deepEqual(provenance.worthFloatStacks,world ? ['f64'] : ['f64','f32']);
+  const floatTypes = world ? ['f64'] : ['f64', 'f32'];
+  assert.deepEqual(provenance.worthFloatStacks, floatTypes);
   const kernels = world ? worldSymbols.map(name=>`cr_${name}`) :
     geometrySymbols.flatMap(name=>[`cr_${name}`,`cr_${name}f`]);
   assert.deepEqual(provenance.selectedKernels,kernels.sort());
   const {Batch,module} = await loadProduct(root);
   assert.deepEqual(batchExports(module),batchExports(regular.module));
+  const exports = WebAssembly.Module.exports(module).map(entry => entry.name);
+  const expectedArithmetic = arithmeticNamesFor(arithmetic === 'stacks' ? floatTypes : undefined);
+  assert.deepEqual(exports.filter(name => arithmeticNames.includes(name)).sort(), expectedArithmetic.sort());
+  assert.equal(provenance.directArithmetic, arithmetic);
+  if (arithmetic === 'stacks') verifyArithmetic(new WebAssembly.Instance(module).exports, floatTypes);
   const geometry = new Batch(module);
   if (!world) verifyDirectSignatures(geometry);
   const program = geometry.installTemplate(geometryTemplate);

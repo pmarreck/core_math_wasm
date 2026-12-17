@@ -3,6 +3,8 @@ const short = @import("../batch/short-float.zig");
 const wide = @import("../batch/wide-float.zig");
 const wide_arithmetic = @import("../batch/wide-arithmetic.zig");
 
+pub const FloatStacks = enum { full, standard, f64 };
+
 const Operation = enum { add, sub, mul, div };
 const Kind = enum {
     f32,
@@ -15,6 +17,14 @@ const Kind = enum {
     bf16,
     b80,
     b128,
+
+    fn included(self: Kind, stacks: FloatStacks) bool {
+        return switch (self) {
+            .i32, .u32, .i64, .u64, .f64 => true,
+            .f32 => stacks != .f64,
+            .b16, .bf16, .b80, .b128 => stacks == .full,
+        };
+    }
 
     fn nativeType(comptime self: Kind) type {
         return switch (self) {
@@ -36,25 +46,42 @@ fn symbol(comptime kind: Kind, comptime op: Operation) []const u8 {
     return "cm_" ++ @tagName(op) ++ "_" ++ @tagName(kind);
 }
 
-pub const names = blk: {
-    var result: [kinds.len * operations.len][]const u8 = undefined;
-    for (kinds, 0..) |kind, i| for (operations, 0..) |op, j| {
-        result[i * operations.len + j] = symbol(kind, op);
+pub fn names(stacks: FloatStacks) []const []const u8 {
+    return switch (stacks) {
+        inline else => |selection| namesFor(selection),
     };
-    break :blk result;
-};
+}
 
-pub fn exportAll() void {
-    for (kinds) |kind| for (operations) |op| {
-        const entry = switch (kind) {
-            .b16 => &Short(.b16, op).run,
-            .bf16 => &Short(.bf16, op).run,
-            .b80 => &Wide(f80, op).run,
-            .b128 => &Wide(f128, op).run,
-            else => &Native(kind.nativeType(), op).run,
-        };
-        @export(entry, .{ .name = symbol(kind, op) });
+fn namesFor(comptime stacks: FloatStacks) []const []const u8 {
+    const selected = comptime blk: {
+        var buffer: [kinds.len * operations.len][]const u8 = undefined;
+        var count: usize = 0;
+        for (kinds) |kind| {
+            if (!kind.included(stacks)) continue;
+            for (operations) |op| {
+                buffer[count] = symbol(kind, op);
+                count += 1;
+            }
+        }
+        break :blk buffer[0..count].*;
     };
+    return &selected;
+}
+
+pub fn exportFunctions(comptime stacks: FloatStacks) void {
+    for (kinds) |kind| {
+        if (!kind.included(stacks)) continue;
+        for (operations) |op| {
+            const entry = switch (kind) {
+                .b16 => &Short(.b16, op).run,
+                .bf16 => &Short(.bf16, op).run,
+                .b80 => &Wide(f80, op).run,
+                .b128 => &Wide(f128, op).run,
+                else => &Native(kind.nativeType(), op).run,
+            };
+            @export(entry, .{ .name = symbol(kind, op) });
+        }
+    }
 }
 
 fn floatOperation(comptime op: Operation, a: anytype, b: @TypeOf(a)) @TypeOf(a) {

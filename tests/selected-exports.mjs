@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {arithmeticNames} from './scalar-arithmetic.mjs';
+import {arithmeticNamesFor} from './scalar-arithmetic.mjs';
 
 const [root, batchExports] = process.argv.slice(2);
 const share = join(root, 'share/core-math');
@@ -20,7 +20,9 @@ buffers.add('cm_sqrt64');
 buffers.add('cm_sqrt32');
 buffers.add('cm_binary80_buffer');
 buffers.add('cm_binary128_buffer');
-for (const symbol of arithmeticNames) buffers.add(symbol);
+assert(['all', 'stacks'].includes(provenance.directArithmetic));
+const arithmeticFloats = provenance.directArithmetic === 'stacks' ? provenance.worthFloatStacks : undefined;
+for (const symbol of arithmeticNamesFor(arithmeticFloats)) buffers.add(symbol);
 if (provenance.cRounding) {
   buffers.add('cm_fesetround');
   buffers.add('cm_fegetround');

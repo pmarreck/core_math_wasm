@@ -102,9 +102,12 @@ checks remain required because lowering alone does not prove correct results.
 
 ## Direct arithmetic exports
 
-Every scalar and Worth package exports `cm_{add,sub,mul,div}_TYPE` for
-each type below. These functions take the left operand first. They need
-no Worth source, compiled handle, or initialization.
+Scalar packages and Worth packages built with `directArithmetic = "all"`
+export `cm_{add,sub,mul,div}_TYPE` for every type below. Worth packages built
+with `directArithmetic = "stacks"` export those operations for their enabled
+float stack types and all four integer types. These functions take the left
+operand first. They need no Worth source, compiled handle, or initialization.
+[Select a profile and arithmetic policy](batch-runtime.md#choosing-kernels-and-rounding)
 
 | Types | Core Wasm signature | Result |
 | --- | --- | --- |

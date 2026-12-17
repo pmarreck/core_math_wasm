@@ -9,12 +9,17 @@ const operations = {
 const nativeFloats = ['f32','f64'];
 const integers = ['i32','u32','i64','u64'];
 const formats = {b16:[11,15,false], bf16:[8,127,false], b80:[64,16383,true], b128:[113,16383,false]};
+const allFloats = [...nativeFloats, ...Object.keys(formats)];
 const symbol = (op, kind) => `cm_${op}_${kind}`;
-export const arithmeticNames = [...nativeFloats, ...integers, ...Object.keys(formats)]
-  .flatMap(kind => Object.keys(operations).map(op => symbol(op, kind)));
 
-export function verifyArithmetic(wasm) {
-  for (const kind of nativeFloats) {
+export function arithmeticNamesFor(floatTypes = allFloats) {
+  return [...integers, ...floatTypes].flatMap(kind => Object.keys(operations).map(op => symbol(op, kind)));
+}
+
+export const arithmeticNames = arithmeticNamesFor();
+
+export function verifyArithmetic(wasm, floatTypes = allFloats) {
+  for (const kind of nativeFloats.filter(kind => floatTypes.includes(kind))) {
     const round = kind === 'f32' ? Math.fround : n => n;
     const tiny = kind === 'f32' ? 2 ** -149 : Number.MIN_VALUE;
     const huge = kind === 'f32' ? Math.fround(3.4028234663852886e38) : Number.MAX_VALUE;
@@ -48,6 +53,7 @@ export function verifyArithmetic(wasm) {
 
   const view = new DataView(wasm.memory.buffer);
   for (const [kind, [precision,bias,explicit]] of Object.entries(formats)) {
+    if (!floatTypes.includes(kind)) continue;
     const fractionBits = BigInt(precision - 1);
     const exponent = BigInt(precision - Number(!explicit));
     const normal = (e, fraction = 0n) => (BigInt(e + bias) << exponent) | fraction | (explicit ? 1n << fractionBits : 0n);

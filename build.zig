@@ -1,6 +1,7 @@
 const std = @import("std");
+const arithmetic = @import("src/wasm/scalar-arithmetic.zig");
 const Packing = enum { none, generic, short };
-const FloatStacks = enum { full, standard, f64 };
+const FloatStacks = arithmetic.FloatStacks;
 const Kernel = struct {
     symbol: []const u8,
     source: []const u8,
@@ -31,7 +32,11 @@ pub fn build(b: *std.Build) void {
     options.addOption(bool, "c_rounding", c_rounding);
     options.addOption(bool, "batch", batch);
     options.addOption(bool, "selected_batch", batch and selective);
-    options.addOption(FloatStacks, "float_stacks", b.option(FloatStacks, "float-stacks", "Worth float stacks included in the module") orelse .full);
+    const float_stacks = b.option(FloatStacks, "float-stacks", "Worth float stacks included in the module") orelse .full;
+    const stack_arithmetic = b.option(bool, "stack-arithmetic", "Match arithmetic exports to Worth float stacks") orelse false;
+    const arithmetic_stacks = if (batch and stack_arithmetic) float_stacks else .full;
+    options.addOption(FloatStacks, "float_stacks", float_stacks);
+    options.addOption(FloatStacks, "arithmetic_float_stacks", arithmetic_stacks);
     options.addOption(bool, "broken_fma", b.option(bool, "broken-fma", "Unfused test control") orelse false);
     const guard_control = b.option(bool, "rounding-guard-control", "Expose rounding guard outcomes in the test control") orelse false;
     options.addOption(bool, "uncertified_atan2", guard_control);
@@ -60,8 +65,7 @@ pub fn build(b: *std.Build) void {
         (std.json.parseFromSlice([][]const u8, b.allocator, @embedFile("batch-exports.json"), .{}) catch @panic("invalid batch-exports.json")).value
     else
         scalar_support;
-    const arithmetic = @import("src/wasm/scalar-arithmetic.zig");
-    const support = std.mem.concat(b.allocator, []const u8, &.{ base_support, &arithmetic.names }) catch @panic("out of memory");
+    const support = std.mem.concat(b.allocator, []const u8, &.{ base_support, arithmetic.names(arithmetic_stacks) }) catch @panic("out of memory");
     const extras = if (c_rounding) directedExports(b, options, selected.value, support) else support;
     const names = b.allocator.alloc([]const u8, selected.value.len + extras.len) catch @panic("out of memory");
     for (selected.value, names[0..selected.value.len]) |kernel, *name| name.* = kernel.symbol;

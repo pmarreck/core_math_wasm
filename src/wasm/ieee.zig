@@ -1,5 +1,8 @@
+const arithmetic = @import("scalar-arithmetic.zig");
+const options = @import("options");
+
 comptime {
-    @import("scalar-arithmetic.zig").exportAll();
+    arithmetic.exportFunctions(@field(arithmetic.FloatStacks, @tagName(options.arithmetic_float_stacks)));
 }
 
 var binary80_result: [2]u64 align(16) = undefined;

@@ -21,7 +21,7 @@
         startSet = map (key: { inherit key; }) symbols;
         operator = entry: map (key: { inherit key; }) (bySymbol.${entry.key}.wasmDependencies or []);
       });
-      mkModule = { profile ? "ReleaseFast", broken ? false, lang ? false, simd ? false, packing ? "short", roundingGuards ? false, selection ? null, cRounding ? false, floatStacks ? "full", preset ? null, contentAddressed ? false }: let
+      mkModule = { profile ? "ReleaseFast", broken ? false, lang ? false, simd ? false, packing ? "short", roundingGuards ? false, selection ? null, cRounding ? false, floatStacks ? "full", directArithmetic ? "all", preset ? null, contentAddressed ? false }: let
         selected = if selection == null then kernels else map (symbol: bySymbol.${symbol}) selection;
         linked = if selection == null then kernels else linkClosure selection;
         pname = "core-math-wasm${if lang && cRounding then "-batch-c-rounding" else if cRounding then "-c-rounding" else if broken then "-unfused-control" else if simd then "-batch-simd" else if lang then "-batch" else ""}${pkgs.lib.optionalString (selection != null && (lang || !cRounding)) "-selected"}${pkgs.lib.optionalString (simd && packing != "short") "-packing-${packing}"}${pkgs.lib.optionalString roundingGuards "-rounding-guard-control"}";
@@ -41,6 +41,7 @@
             batchPreset = if !lang then null else if preset != null then preset else if selection == null then "deluxe" else "custom";
             worthFloatStacks = if !lang then null else [ "f64" ] ++ pkgs.lib.optional (floatStacks != "f64") "f32"
               ++ pkgs.lib.optionals (floatStacks == "full") [ "b16" "bf16" "b80" "b128" ];
+            inherit directArithmetic;
             formattingLibc = if lang then formatLibc.version else null;
             inherit cRounding;
             simd128 = simd;
@@ -107,6 +108,7 @@
           zig build "''${zig_jobs[@]}" -Doptimize=${profile} -Dbroken-fma=${if broken then "true" else "false"} \
             -Dbatch=${if lang then "true" else "false"} -Dsimd=${if simd then "true" else "false"} \
             ${pkgs.lib.optionalString (floatStacks != "full") "-Dfloat-stacks=${floatStacks}"} \
+            ${pkgs.lib.optionalString (directArithmetic == "stacks") "-Dstack-arithmetic=true"} \
             ${pkgs.lib.optionalString (selection != null) "-Dselected-scalar=true"} \
             ${pkgs.lib.optionalString roundingGuards "-Drounding-guard-control=true"} \
             ${pkgs.lib.optionalString cRounding "-Dc-rounding=true"} \
@@ -164,13 +166,14 @@
         mkModule { profile = validateProfile profile; selection = selectSymbols symbols; };
       worldKernels = [ "asin" "atan" "atan2" "cbrt" "cos" "exp" "expm1" "hypot" "pow" "sin" "sincos" "tanh" ];
       geometryKernels = worldKernels ++ [ "acos" "log" "log2" "log10" "tan" ];
-      mkBatch = { symbols ? null, profile ? "ReleaseFast", simd ? true, cRounding ? false, preset ? null }:
+      mkBatch = { symbols ? null, profile ? "ReleaseFast", simd ? true, cRounding ? false, preset ? null, directArithmetic ? "all" }:
         assert pkgs.lib.assertMsg (builtins.elem preset [ null "3d-essentials" "3d-world" "deluxe" ]) "unknown Worth preset";
         assert pkgs.lib.assertMsg (preset == null || symbols == null) "choose either a Worth preset or explicit symbols";
         assert pkgs.lib.assertMsg (preset != "3d-world" || !cRounding) "3d-world only supports the f64 float stack";
+        assert pkgs.lib.assertMsg (builtins.elem directArithmetic [ "all" "stacks" ]) "directArithmetic must be all or stacks";
         mkModule {
           lang = true;
-          inherit simd cRounding preset;
+          inherit simd cRounding preset directArithmetic;
           profile = validateProfile profile;
           floatStacks = if preset == "3d-world" then "f64" else if preset == "3d-essentials" then "standard" else "full";
           selection = if preset == "3d-world" then selectSymbols (map (name: "cr_${name}") worldKernels)
@@ -191,6 +194,8 @@
       language3dSimd = mkBatch { preset = "3d-essentials"; };
       languageWorld = mkBatch { preset = "3d-world"; simd = false; };
       languageWorldSimd = mkBatch { preset = "3d-world"; };
+      language3dStackArithmetic = mkBatch { preset = "3d-essentials"; directArithmetic = "stacks"; };
+      languageWorldStackArithmetic = mkBatch { preset = "3d-world"; simd = false; directArithmetic = "stacks"; };
       languageCRounding = mkBatch { cRounding = true; };
       languageSelected = mkBatch {
         cRounding = true;
@@ -422,7 +427,8 @@
             '${nativeReference}/bin/core-math-native-reference' '${atan2Vectors}' '${unary64Vectors}' '${roundingGuardControl}' '${hypotVectors}' '${rawBinary64}' '${powVectors}' \
             '${oracle}/bin/product-error' '${atan2piVectors}' '${oracle}/bin/binary128-vectors' '${oracle}/bin/binary80-vectors' \
             '${selectedPatrol}' '${selectedPrecision}' '${cRounding}' '${languageCRounding}' '${languageSelected}' \
-            '${language3d}' '${language3dSimd}' '${languageWorld}' '${languageWorldSimd}' || exit "$?"
+            '${language3d}' '${language3dSimd}' '${languageWorld}' '${languageWorldSimd}' \
+            '${language3dStackArithmetic}' '${languageWorldStackArithmetic}' || exit "$?"
         '';
       };
       checkCRounding = pkgs.writeShellApplication {

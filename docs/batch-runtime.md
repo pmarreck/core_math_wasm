@@ -328,17 +328,30 @@ Quiet Depths. Use 3D World once the worker's loader requests only its
 simulation kernels. Profiles report their exact kernel inventory and
 `worthFloatStacks` in the package metadata.
 
-With the row compiler, the ReleaseFast 3D Essentials artifacts are 537 kB
-baseline and 553 kB SIMD. The 3D World artifacts are 380 kB baseline and
-389 kB SIMD. With gzip at level 9, the corresponding sizes are 216, 221,
-159, and 162 kB. These sizes count only the Wasm binary and use decimal units.
-
 Use `lib.mkBatch` with `preset = "3d-essentials"`, `"3d-world"`, or
 `"deluxe"` to select a named profile for another Nix host. For a custom
 build, pass `symbols` instead. Omitting both selects Deluxe.
 The options `simd` and `cRounding` select standard Wasm SIMD and software C
 rounding for binary32. They default to `true` and `false`, respectively.
 The f64-only 3D World profile supports nearest-even rounding.
+
+Set `directArithmetic = "stacks"` to expose the four `cm_{add,sub,mul,div}_TYPE`
+operations for the profile's float stacks and for `i32`, `u32`, `i64`, and
+`u64`. 3D Essentials exports these operations for `f32` and `f64`. 3D World
+exports them for `f64`. With `directArithmetic = "all"`, the default, the
+package exports arithmetic for all ten types. The package records the policy
+as `directArithmetic` in `provenance.json`.
+
+ReleaseFast Wasm binary sizes in bytes, measured with gzip level 9.
+
+| Profile | Direct arithmetic | Raw bytes | Gzip bytes |
+| --- | --- | ---: | ---: |
+| 3D Essentials baseline | `all` | 627,088 | 238,352 |
+| 3D Essentials SIMD | `all` | 648,142 | 243,041 |
+| 3D Essentials SIMD | `stacks` | 633,791 | 237,713 |
+| 3D World baseline | `all` | 452,736 | 179,739 |
+| 3D World baseline | `stacks` | 438,128 | 174,066 |
+| 3D World SIMD | `all` | 464,405 | 183,622 |
 
 ```nix
 navigationMath = core-math-wasm.lib.mkBatch {
