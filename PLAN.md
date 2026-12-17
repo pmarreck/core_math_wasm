@@ -34,3 +34,5 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 - At the next benchmark or gate review, move the four elapsed growth verdicts and 40 elapsed absolute verdicts in ./bm to verified work counts, scoped CPU time or retired instructions. Keep the same workloads and every adjacent size ratio, and establish separate baselines by CPU and measurement scope. Keep wall time as the hang watchdog. (owner: core_math_wasm, context: profiling.json, impact: 5, exposure: 10, upfront: 5, carrying: 2, id: 01a2843b83a47c7ea40d54428d484797)
 
 ## Rounding and replay
+
+- Qualify CORE-MATH 2c5c3189 as the next pin. The current scalar Wasm disagrees with MPFR on both signs of two finite asinpi cases. Rebase the atan2 and hypot Wasm patches, add the upstream regressions and check changed result bits before publishing. (owner: core_math_wasm, context: https://gitlab.inria.fr/core-math/core-math/-/commit/2e3bf617e581663cd97d1266acd2d2263c4e78c2, impact: 10, exposure: 1, upfront: 5, carrying: 2, id: 01a28440166c71bcbac2ad4a5b538a54)
