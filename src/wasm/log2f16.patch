@@ -1,10 +1,33 @@
 --- a/upstream/src/binary16/log2/log2f16.c
 +++ b/upstream/src/binary16/log2/log2f16.c
-@@ -31 +30,0 @@
+@@ -29,5 +29,4 @@
+ #include <errno.h>
+ #endif
 -#include <math.h> // only used during performance tests
-@@ -38 +36,0 @@
+
+ // Warning: clang also defines __GNUC__
+@@ -36,5 +35,4 @@
+ #endif
+
 -#pragma STDC FENV_ACCESS ON
-@@ -604,4 +601,0 @@
+
+ typedef union {_Float16 f; uint16_t u;} b16u16_u;
+@@ -589,5 +587,5 @@
+     // x + nan.f raises invalid if x = -sNaN
+     // but for x a qNaN (u >= 0xfe00), we should not raise invalid
+-    return (u == 0x8000) ? 1.0f16 / x : (u >= 0xfe00) ? x : x + nan.f;
++    return (u == 0x8000) ? ((_Float16)1.0f) / x : (u >= 0xfe00) ? x : x + nan.f;
+   }
+   if ((u >> 10) == 0x1f) return inf.f + x; // NaN or Inf
+@@ -597,11 +595,7 @@
+       errno = ERANGE; // case x = +0
+ #endif
+-    return (i2==0) ? -1.0f16 / x : T3[i2].f;
++    return (i2==0) ? -((_Float16)1.0f) / x : T3[i2].f;
+   }
+   return T1[i1].f + T2[i2].f;
+ }
+
 -// dummy function since GNU libc does not provide it
 -_Float16 log2f16 (_Float16 x) {
 -  return (_Float16) log2f ((float) x);

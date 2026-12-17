@@ -1,10 +1,14 @@
 --- a/upstream/src/binary32/compound/compoundf.c
 +++ b/upstream/src/binary32/compound/compoundf.c
-@@ -36 +35,0 @@
+@@ -34,18 +34,8 @@
+ */
+
 -#include <stdio.h>
-@@ -38 +36,0 @@
+ #include <stdint.h>
 -#include <stdlib.h>
-@@ -42,8 +39,0 @@
+ #ifdef CORE_MATH_SUPPORT_ERRNO
+ #include <errno.h>
+ #endif
 -#include <math.h> // needed to define compoundf since it is not in glibc
 -#include <fenv.h> // for fegetexceptflag, fesetexceptflag
 -#ifdef __x86_64__
@@ -13,7 +17,16 @@
 -#else
 -#define FLAG_T fexcept_t
 -#endif
-@@ -61,22 +50,0 @@
+
+ // Warning: clang also defines __GNUC__
+@@ -54,31 +44,7 @@
+ #endif
+
+-#pragma STDC FENV_ACCESS ON
+-
+ typedef union {float f; uint32_t u;} b32u32_u;
+ typedef union {double f; uint64_t u;} b64u64_u;
+
 -static FLAG_T
 -get_flag (void)
 -{
@@ -36,28 +49,61 @@
 -#endif
 -}
 -
-@@ -108 +76 @@
+ static inline int is_signalingf(float x) {
+   b32u32_u u = {.f = x};
+@@ -106,5 +72,5 @@
+    https://gcc.gnu.org/gcc-10/changes.html,
+    and in clang 17 */
 -#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__))
 +#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__) || defined(__wasm__))
-@@ -520 +488 @@
+ # define roundeven_finite(x) __builtin_roundeven (x)
+ #else
+@@ -518,5 +484,5 @@
+ // (assume midpoint=0 initially)
+ static int
 -is_exact_or_midpoint (float x, float y, int *midpoint)
 +is_exact_or_midpoint (float x, float y)
-@@ -578 +545,0 @@
+ {
+   /* All cases such that (1+x)^y might be exact are:
+@@ -576,5 +542,4 @@
+     if (y == 0 || y == 1)
+     {
 -      *midpoint = m > 0x1000000u;
-@@ -601 +567,0 @@
+       return 1;
+     }
+@@ -599,5 +564,4 @@
+       return 0;
+     // since m is odd, x^y is an odd multiple of 2^(e*y)
 -    *midpoint = my > 0x1000000u;
-@@ -654 +620 @@
+     return e * y_int >= -149;
+   }
+@@ -652,5 +616,5 @@
+     e = e / 2;
+     double dm = (double) m;
 -    double s = __builtin_round (__builtin_sqrt (dm));
 +    double s = __builtin_roundeven (__builtin_sqrt (dm));
-@@ -689,2 +655 @@
+     if (s * s != dm)
+       return 0;
+@@ -687,9 +651,7 @@
+    and the relative error between h+l and y*log2(1+x) is < 2^-91.120.
+    x and y are the original inputs of compound. */
 -static float exp2_2 (double h, double l, float x, float y, int exact,
 -                     FLAG_T flag)
 +static float exp2_2 (double h, double l, float x, float y, int exact)
-@@ -693 +657,0 @@
+ {
+   if (y == 1.0f) {
 -    set_flag (flag); // restore flags
-@@ -775 +738,0 @@
+     float res = 1.0f + x;
+ #ifdef CORE_MATH_SUPPORT_ERRNO
+@@ -773,5 +735,4 @@
+       int vtz = __builtin_ctzll (v.u);
+       int wtz = __builtin_ctzll (w.u);
 -      set_flag (flag); // restore flags
-@@ -785,6 +748 @@
+       return (vtz >= wtz) ? v.f : w.f;
+     }
+@@ -783,10 +744,5 @@
+     // we assume this can hold only when 1+x is exactly representable
+
 -    if (left != right) {
 -        printf ("Rounding test of accurate path failed for compound(%a,%a)\n",
 -                (double) x, (double) y);
@@ -65,37 +111,61 @@
 -        exit (1);
 -    }
 +    if (left != right) return __builtin_nanf ("");
-@@ -908 +866 @@
+   }
+
+@@ -906,5 +862,5 @@
+ // x,y=0x1.07ffcp+0,-0x1.921a8ap+4: 47 identical bits after round bit
+ static double
 -accurate_path (float x, float y, int exact, FLAG_T flag)
 +accurate_path (float x, float y, int exact)
-@@ -928 +886 @@
+ {
+   /* for x = 2^e with e large and x^y exact, (1+x)^y rounds to the same
+@@ -948,5 +904,5 @@
+      error bounded by (1+2^-91.123)*(1+2^-100.445)-1 < 2^-91.120. */
+
 -  return exp2_2 (h, l, x, y, exact, flag);
 +  return exp2_2 (h, l, x, y, exact);
-@@ -1012,0 +971,3 @@
+ }
+
+@@ -1034,4 +990,7 @@
+ float cr_compoundf (float x, float y)
+ {
 +#ifdef CORE_MATH_WASM_TEST_ROUNDING_GUARDS
 +  if (x == 1.0f && y == 2.0f) return __builtin_nanf ("");
 +#endif
-@@ -1034 +994,0 @@
+   /* Rules from IEEE 754-2019 for compound (x, n) with n integer:
+      (a) compound (x, 0) is 1 for x >= -1 or quiet NaN
+@@ -1055,5 +1014,4 @@
+   b64u64_u tx = {.f = xd}, ty = {.f = yd};
+
 -  volatile FLAG_T flag = get_flag ();
-@@ -1088,2 +1048 @@
+   double l;
+   if (__builtin_expect (ax < 0x62000000u, 0)) { // |x| < 2^-29
+@@ -1109,28 +1067,13 @@
+     return (t.u >> 63) ? 1.0f - 0x1p-26f : 1.0f + 0x1p-26f;
+
 -  int midpoint = 0;
 -  int exact = is_exact_or_midpoint (x, y, &midpoint);
 +  int exact = is_exact_or_midpoint (x, y);
-@@ -1093,3 +1051,0 @@
+
+   float res = exp2_1 (t.f);
+   if (__builtin_expect (res != -1.0f, 1))
 -  {
 -    if (exact && !midpoint)
 -      set_flag (flag); // restore flags
-@@ -1097 +1052,0 @@
+     return res;
 -  }
-@@ -1099,4 +1053,0 @@
+
 -  /* we restore the flags, since exp2_1() might yield a spurious overflow,
 -     for example for x,y=0x1.59ff68p+71,0x1.cab692p+0.
 -     or x,y=0x1.59ff68p+71,0x1.cab692p+0 */
 -    set_flag (flag); // restore flags
-@@ -1105 +1056 @@
+
+   // fast path failed
 -  return accurate_path (x, y, exact, flag);
 +  return accurate_path (x, y, exact);
-@@ -1108,6 +1058,0 @@
+ }
+
 -#ifndef SKIP_C_FUNC_REDEF // icx provides this function
 -/* just to compile since glibc does not contain this function */
 -float compoundf(float x, float y){

@@ -1,10 +1,27 @@
 --- a/upstream/src/binary16/atanh/atanhf16.c
 +++ b/upstream/src/binary16/atanh/atanhf16.c
-@@ -31 +30,0 @@
+@@ -29,5 +29,4 @@
+ #include <errno.h>
+ #endif
 -#include <math.h> // only used for performance tests
-@@ -38 +36,0 @@
+
+ // Warning: clang also defines __GNUC__
+@@ -36,5 +35,4 @@
+ #endif
+
 -#pragma STDC FENV_ACCESS ON
-@@ -318,4 +315,0 @@
+
+ typedef union {float f; uint32_t u;} b32u32_u;
+@@ -263,5 +261,5 @@
+       /* according to IEEE 754, atanh(x) should raise "division by zero"
+          for |x| = 1 */
+-      return (au == u) ? 1.0f16 / 0.0f16 : -1.0f16 / 0.0f16;
++      return (au == u) ? __builtin_inff () : -__builtin_inff ();
+     }
+     if (au > 0x7f800000u) // NaN
+@@ -317,6 +315,2 @@
+ }
+
 -// dummy function since GNU libc does not provide it
 -_Float16 atanhf16 (_Float16 x) {
 -  return (_Float16) atanhf ((float) x);

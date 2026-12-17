@@ -2,7 +2,7 @@
   description = "Zig-built CORE-MATH WebAssembly library";
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/78cc855faf4382e44b781c23bf9f456b924ef0e2";
   inputs.core-math = {
-    url = "git+https://gitlab.inria.fr/core-math/core-math.git?rev=4531625f19bbc37c122cb3a6d3084c00db98a70a&shallow=1";
+    url = "git+https://gitlab.inria.fr/core-math/core-math.git?rev=2c5c3189da16e4942e4ccbb6dd35abc46a6abc8a&shallow=1";
     flake = false;
   };
   inputs.profiling = {

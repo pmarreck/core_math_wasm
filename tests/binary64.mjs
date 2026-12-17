@@ -29,21 +29,15 @@ function nativeResult(symbol, inputs, arity) {
 }
 
 const pairKey = ([y, x]) => [y, x].map(bits => bits.toString(16).padStart(16, '0')).join(' ');
-// The unchanged native kernel terminates on these inputs. Verify the guard
-// explicitly, then require a certified result from every Wasm build below.
+// These cases reached the native rounding guard before upstream added its
+// exception table. The test-only Wasm control still exercises the guard.
 const guardFile = new URL('./atan2-native-guards.txt', import.meta.url);
 const guards = new Set(readFileSync(guardFile, 'utf8').trim().split('\n'));
-const nativeCases = cases.filter(pair => !guards.has(pairKey(pair)));
 const guardCases = new Map(cases.filter(pair => guards.has(pairKey(pair))).map(pair => [pairKey(pair), pair]));
 assert.equal(guardCases.size, guards.size);
-for (const [key, pair] of guardCases) {
-  const result = nativeResult('cr_atan2', [pair], 2);
-  assert.equal(result.status, 1, key);
-  assert.match(result.stdout.toString(), /Unexpected worst-case found/u, key);
-}
-const reference = nativeResult('cr_atan2', nativeCases, 2);
+const reference = nativeResult('cr_atan2', cases, 2);
 assert.equal(reference.status, 0, `${reference.stderr}\n${reference.stdout.subarray(-160)}`);
-assert.equal(reference.stdout.length, nativeCases.length * 8);
+assert.equal(reference.stdout.length, cases.length * 8);
 
 const view = new DataView(new ArrayBuffer(8));
 function asNumber(bits) {
@@ -65,7 +59,7 @@ function same(actual, expected, message) {
 const scalarPaths = [fast, safe, broken, batch, batchSafe, simd].map(root => ({root,
   wasm:new WebAssembly.Instance(new WebAssembly.Module(readFileSync(join(root, 'lib/core-math.wasm')))).exports,
 }));
-for (const [i, pair] of nativeCases.entries()) {
+for (const [i, pair] of cases.entries()) {
   same(reference.stdout.readBigUInt64LE(i * 8), pair[2], () => `native C atan2(${pairKey(pair)})`);
 }
 for (const pair of cases) {
@@ -94,10 +88,9 @@ for (const root of [batch, batchSafe, simd]) {
   client.bind(short);
   assert.throws(() => client.run(), {code:'underflow'});
 }
-console.log(`Binary64 atan2 matches MPFR on ${cases.length} rows across all six Wasm builds. Pinned native C matches on ${nativeCases.length} rows and hits its rounding guard on ${guards.size} distinct inputs.`);
+console.log(`Binary64 atan2 matches MPFR and pinned native C on ${cases.length} rows across all six Wasm builds`);
 
-// The control disables refinement after the real upstream guard. This lets us
-// exercise the failure policy even though the shipping fallback solves these cases.
+// The control skips the upstream lookup and Wasm refinement at the real guard.
 const {Batch: GuardBatch, module: guardModule} = await loadProduct(guardControl);
 const {TemplatePool} = await loadTemplatePool(guardControl);
 const guardExports = new WebAssembly.Instance(guardModule, {}).exports;
@@ -235,7 +228,7 @@ const adapter = new WebAssembly.Module(readFileSync(adapterPath));
 const hypotCorpus = readFileSync(join(upstream,'src/binary64/hypot/hypot.wc'),'utf8');
 const hypotCount = hypotCorpus.split('\n').filter(line => /^[^#\s]/u.test(line.trimStart())).length;
 await verifyBinary('hypot',hypotVectors,hypotCount+4096,60);
-await verifyBinary('pow',powVectors,5462,256);
+await verifyBinary('pow',powVectors,5463,256);
 const atan2piRows = readFileSync(join(upstream,'src/binary64/atan2pi/atan2pi.wc'),'utf8')
   .split('\n').filter(line => /^[^#\s]/u.test(line.trimStart())).length;
 const atan2piSamples = Math.min(128,atan2piRows) + Math.floor((atan2piRows-1)/1021);
@@ -247,7 +240,7 @@ const rowCounts = {sin:8300, cos:6598, acos:4946, asin:4918, atan:4594, tan:6580
   exp:6642, exp2:4580, expm1:4672, log:4694, log2:4494, log10:4558, log1p:5110,
   acosh:6626, asinh:6730, atanh:4490, cosh:4500, sinh:4998, tanh:4490, erf:4558, exp10:4558,
   exp2m1:4900, exp10m1:4876, log2p1:6904, log10p1:6930, erfc:4662,
-  sinpi:4574, cospi:4530, tanpi:4622, asinpi:4544, acospi:4590, atanpi:4654,
+  sinpi:4574, cospi:4530, tanpi:4622, asinpi:4552, acospi:4590, atanpi:4654,
   lgamma:7598, tgamma:5498};
 for (const {symbol, mpfr:word} of unary) {
   const vectors = readFileSync(join(unary64, `${word}.txt`), 'utf8').trimEnd().split('\n').map(line => {
@@ -270,7 +263,8 @@ for (const {symbol, mpfr:word} of unary) {
     const {Batch, module} = await loadProduct(root);
     const client = new Batch(module);
     const handle = client.compile(`$0 ${word} f.`, ['f64']);
-    for (const [input, expected] of [...vectors.slice(0, 78), ...vectors.filter((_, i) => i % 257 === 0)]) {
+    const edgeCount = word === 'asinpi' ? 86 : 78;
+    for (const [input, expected] of [...vectors.slice(0, edgeCount), ...vectors.filter((_, i) => i % 257 === 0)]) {
       client.bind(handle, [asNumber(input)]);
       const actual = client.run();
       assert.equal(actual.length, 1);

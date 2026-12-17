@@ -95,7 +95,7 @@ pub fn build(b: *std.Build) void {
         if (kernel.zigPort) continue;
         const flags: []const []const u8 = if (guard_control and std.mem.eql(u8, kernel.symbol, "cr_pow"))
             &pow_guard_flags
-        else if (guard_control and (std.mem.eql(u8, kernel.symbol, "cr_atan2pi") or std.mem.eql(u8, kernel.symbol, "cr_compoundf")))
+        else if (guard_control and (std.mem.eql(u8, kernel.symbol, "cr_atan2") or std.mem.eql(u8, kernel.symbol, "cr_atan2pi") or std.mem.eql(u8, kernel.symbol, "cr_compoundf")))
             &binary_guard_flags
         else if (kernel.nearestFenv)
             &nearest_flags

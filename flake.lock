@@ -3,16 +3,16 @@
     "core-math": {
       "flake": false,
       "locked": {
-        "lastModified": 1796063837,
-        "narHash": "sha256-E5aNeIy3zis13JXYdGG+0vsoVwNYLWIs1CAfkZJacdo=",
+        "lastModified": 1797491033,
+        "narHash": "sha256-K1JV5N8XEnCQ6uJcNGOQAlV2A1IFzBGxWh42/JZqPLA=",
         "ref": "refs/heads/master",
-        "rev": "4531625f19bbc37c122cb3a6d3084c00db98a70a",
+        "rev": "2c5c3189da16e4942e4ccbb6dd35abc46a6abc8a",
         "shallow": true,
         "type": "git",
         "url": "https://gitlab.inria.fr/core-math/core-math.git"
       },
       "original": {
-        "rev": "4531625f19bbc37c122cb3a6d3084c00db98a70a",
+        "rev": "2c5c3189da16e4942e4ccbb6dd35abc46a6abc8a",
         "shallow": true,
         "type": "git",
         "url": "https://gitlab.inria.fr/core-math/core-math.git"

@@ -1,6 +1,6 @@
 --- a/upstream/src/binary64/pow/pow.c
 +++ b/upstream/src/binary64/pow/pow.c
-@@ -55,8 +55,6 @@
+@@ -55,7 +55,5 @@
  */
 
 -#include <stdio.h> // needed in case of rounding-test failure
@@ -8,8 +8,48 @@
 -#include <stdlib.h> // for exit
  #ifdef CORE_MATH_SUPPORT_ERRNO
  #include <errno.h>
- #endif
-@@ -1507,6 +1505,9 @@
+@@ -71,11 +69,4 @@
+ #include "pow.h"
+
+-// Warning: clang also defines __GNUC__
+-#if defined(__GNUC__) && !defined(__clang__)
+-#pragma GCC diagnostic ignored "-Wunknown-pragmas"
+-#endif
+-
+-#pragma STDC FENV_ACCESS ON
+-
+ #ifndef POW_ITERATION
+ #define POW_ITERATION 15
+@@ -99,28 +90,4 @@
+ }
+
+-// return non-zero if underflow is set, where flag is the result of get_flag()
+-// without calling fegetexceptflag again
+-static int
+-test_underflow (FLAG_T flag)
+-{
+-#if defined(__x86_64__)
+-  return flag & _MM_EXCEPT_UNDERFLOW;
+-#else
+-  return flag & FE_UNDERFLOW;
+-#endif
+-}
+-
+-// clear underflow
+-static void
+-clear_underflow (void)
+-{
+-#if defined(__x86_64__)
+-  FLAG_T flag = _mm_getcsr ();
+-  if (flag & _MM_EXCEPT_UNDERFLOW) _mm_setcsr (flag ^ _MM_EXCEPT_UNDERFLOW);
+-#else
+-  feclearexcept (FE_UNDERFLOW);
+-#endif
+-}
+-
+ static void
+ set_flag (FLAG_T flag)
+@@ -1531,4 +1498,7 @@
  // Correctly rounded power function
  double cr_pow (double x, double y) {
 +#ifdef CORE_MATH_WASM_TEST_POW_GUARD
@@ -17,10 +57,22 @@
 +#endif
    double s = 1.0; /* sign of the result */
    double x0 = x; // original value of x
+@@ -1754,5 +1724,4 @@
 
-   f64_u _x = {.f = x};
-@@ -1977,10 +1978,11 @@
-                       in [1, 2) */
+   FLAG_T flag = get_flag ();
+-  int u0 = test_underflow (flag);
+
+   // approximate log(x)
+@@ -1809,8 +1778,4 @@
+     set_flag (flag);
+
+-  // restore underflow flag
+-  if (!u0 && res_h == res_h && __builtin_fabs (res_h) >= 0x1p-1022)
+-    clear_underflow ();
+-
+   if (__builtin_expect (res_min == res_max, 1)) {
+     /* when res_min * ex is in the subnormal range, exp_1() returns NaN
+@@ -2007,8 +1972,9 @@
      return (qR.sgn == 0x0) ? 1.0 + 0x1p-100 : 1.0 - 0x1p-100;
 
 -  printf ("Unexpected worst-case found.\n");
@@ -34,7 +86,6 @@
 +  return __builtin_nan ("");
 
  #else
-   return -0.0;
 --- a/upstream/src/binary64/pow/pow.h
 +++ b/upstream/src/binary64/pow/pow.h
 @@ -29,8 +29,8 @@

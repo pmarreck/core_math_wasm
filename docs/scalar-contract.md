@@ -3,7 +3,7 @@
 This increment wraps upstream CORE-MATH rather than rewriting its algorithms.
 `kernels.json` is the build/export selection. Zig compiles the selected C sources
 from official upstream revision
-`4531625f19bbc37c122cb3a6d3084c00db98a70a`; `flake.lock` pins its NAR content hash.
+`2c5c3189da16e4942e4ccbb6dd35abc46a6abc8a`. The lockfile records its NAR content hash.
 The official Git transport succeeded; no mirror or access-control bypass is used.
 Nixpkgs revision `78cc855faf4382e44b781c23bf9f456b924ef0e2` supplies Zig 0.17.1.
 
@@ -176,12 +176,13 @@ also has a cost to account for in hot loops.
 `cr_atan2(y, x)` accepts and returns binary64 directly. On the batch float
 stack, `atan2` consumes `( y x )` and pushes the angle in radians. The two
 inputs reach the same kernel in both APIs. The Wasm build keeps the upstream
-numeric path and explicit FMA, with C exception-flag and `errno` bookkeeping
-removed. When its rounding guard is reached for a tiny angle with positive
-`x`, the module encloses the angle using integer arithmetic and the alternating
-Taylor series. It returns only when both bounds round to the same binary64
-result. The guard returns NaN for inputs outside that domain or if the bounds
-still disagree. A NaN from two finite operands means rounding could not be
+numeric path, explicit FMA and the exception table for hard rounding cases.
+At the rounding guard, it checks that table first. For a tiny angle left
+unresolved with positive `x`, the Wasm fallback encloses the angle using
+integer arithmetic and the alternating Taylor series. It returns the rounded
+angle when both bounds round to the same binary64 result. The guard returns
+NaN for inputs outside that domain or if the bounds still disagree. A NaN
+from two finite operands means rounding could not be
 certified. Hosts can check `Number.isNaN(angle)` for finite inputs and decide
 how to handle the individual calculation. NaN inputs still propagate NaN.
 The native reference builds the unchanged pinned C with its C floating-point
@@ -194,10 +195,11 @@ continue with NaN on the float stack, start the program with
 `nan atan2_failure`. The prelude option applies to every binary64 `atan2`
 and `atan2pi` in the compiled template.
 
-The full upstream replay matched directed MPFR results for 238,256 cases,
-including the declared sign and operand symmetries. A separate test artifact
-disables refinement after the upstream guard. It exercises the scalar NaN,
-both batch policies, and a second sweep on the same workers after an error.
+The full upstream replay matched MPFR on 238,272 inputs, including the
+declared sign and operand symmetries. A separate test artifact bypasses the
+exception table and refinement at the upstream guard. It exercises the
+scalar NaN, both batch policies, and a second sweep on the same workers
+after an error.
 
 On one Linux amd64 CPU with Node 24.22.3, a warmed test of 262,144 calls
 took 18.99 ms before the change and 18.91 ms after it at the scalar ABI.
@@ -628,13 +630,22 @@ scalar results. Node/V8 exercises the full vectors; Wasmtime exercises smoke
 cases including a cancellation case. WABT validates the module and exposes its
 Wasm instructions. These tools have distinct roles; none ships as a math import.
 
-The binary64 `atan2` test compares every upstream `atan2.wc` pair and 4,096
-deterministic random pairs against directed MPFR intervals at nearest-even.
-It also compares the pinned native C when it produces a result. A separate
-assertion invokes unchanged native C on the 25 distinct inputs that trigger
-its rounding guard, covering 26 corpus rows. Every Wasm build must match MPFR
-on those inputs and the recorded bearing. The corpus includes signed zeros,
-subnormals, infinities and NaNs.
+The binary64 `atan2` test compares the pinned native C and all six Wasm
+builds against MPFR at nearest-even on every upstream `atan2.wc` pair, 4,096
+deterministic random pairs, and the recorded bearing. The corpus includes
+signed zeros, subnormals, infinities and NaNs. The 25 inputs that reached the
+rounding guard before the upstream exception table was added also exercise
+the test artifact's failure path. The `asinpi` check always runs the four
+upstream tiny-input regressions and their sign mirrors alongside its sample.
+
+The `2c5c3189` update matched MPFR on 3,509,641 inputs across the full
+upstream corpora for seven binary64 kernels. In a 116,088-row comparison
+with the previous pin across ten kernels, the four result changes were the
+corrected `asinpi` cases.
+
+```sh
+nix run .#check-upstream-binary64 -- cr_asinpi cr_atan2 cr_atan2pi cr_hypot cr_pow cr_erfc cr_exp2
+```
 
 The binary64 `sin` and `cos` checks cover 8,300 and 6,598 inputs respectively.
 The tests compare the native C and all six packaged Wasm builds to MPFR on
@@ -1116,7 +1127,7 @@ earlier batch when an equivalent, qualified Wasm path exists.
 ## Primary references
 
 - [CORE-MATH mission and function table](https://core-math.gitlabpages.inria.fr/)
-- [Pinned upstream sources](https://gitlab.inria.fr/core-math/core-math/-/tree/4531625f19bbc37c122cb3a6d3084c00db98a70a)
+- [Pinned upstream sources](https://gitlab.inria.fr/core-math/core-math/-/tree/2c5c3189da16e4942e4ccbb6dd35abc46a6abc8a)
 - [WebAssembly numeric semantics](https://webassembly.github.io/spec/core/exec/numerics.html)
 - [Zig 0.17.1 distribution](https://ziglang.org/download/)
 - [MPFR manual](https://www.mpfr.org/mpfr-current/mpfr.html)

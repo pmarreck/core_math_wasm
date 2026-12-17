@@ -157,6 +157,15 @@ static int unary64_vectors(const char *name, const char *path, int full, int mir
       unary64_case(name, f, bits ^ sign);
     }
   }
+  if (!full && !strcmp(name, "asinpi")) {
+    // Upstream subnormal regressions sit beyond the deterministic sample.
+    const uint64_t tiny[] = {0x00059af9a1194efe, 0x00159af9a1194efe,
+                            0x00259af9a1194efe, 0x00359af9a1194efe};
+    for (size_t i = 0; i < sizeof tiny / sizeof *tiny; ++i) {
+      unary64_case(name, f, tiny[i]);
+      unary64_case(name, f, tiny[i] ^ sign);
+    }
+  }
   if (pair) {
     // First range-reduction midpoint (pi / 2^15) and the split reduction cutoff.
     const uint64_t pair_edges[] = {0x3f1921fb54442d18, 0x40b0000000000000};

@@ -1,7 +1,6 @@
 --- a/upstream/src/binary64/atan2/atan2.c
 +++ b/upstream/src/binary64/atan2/atan2.c
-@@ -34,19 +34,7 @@
-    who designed the code to generate a rational approximation of atan(z)
+@@ -35,17 +35,5 @@
     over (0,1). See comments before P[] and Q[] below. */
 
 -#include <fenv.h> // for fenv_t, feholdexcept, fetestexcept, ...
@@ -19,18 +18,15 @@
 -#pragma STDC FENV_ACCESS ON
 
  typedef union { double f; uint64_t u; } d64u64;
-
-@@ -206,37 +194,15 @@
- static double __attribute__((noinline))
+@@ -207,7 +195,4 @@
  atan2_accurate (double y, double x)
  {
 -  fenv_t env;
 -  feholdexcept(&env);
 -  int underflow;
--  int overflow = fetestexcept (FE_OVERFLOW);
    double res;
    /* First check when t=y/x is small and exact and x > 0, since for
-      |t| <= 0x1.d12ed0af1a27fp-27, atan(t) rounds to t (to nearest). */
+@@ -215,28 +200,9 @@
    double t = y / x;
 
 -  /* If t = y/x did underflow for x > 0, then atan(y/x) will underflow
@@ -49,65 +45,58 @@
    /* If t is exact and underflows, then atan(y/x) rounds to t for x > 0,
       to pi for y > 0 and x < 0, and to -pi for x, y < 0. */
    if (t == 0) {
-     if (x > 0) {
+-    if (x > 0) {
 -#ifdef CORE_MATH_SUPPORT_ERRNO
 -      if (underflow)
 -        errno = ERANGE; // underflow
 -#endif
 -      feupdateenv(&env);
++    if (x > 0)
        return t;
-     }
+-    }
      res = (y > 0) ? PI_H + PI_L : -PI_H - PI_L;
-@@ -251,11 +217,6 @@
+     goto end;
+@@ -250,24 +216,11 @@
           and t*x ~ y, the lower bit of t*x is >= 2^-1074, thus there is no
           underflow in t*x-y. */
-       if (__builtin_fabs (y) >= 0x1p-915) {
+-      if (__builtin_fabs (y) >= 0x1p-915) {
 -#ifdef CORE_MATH_SUPPORT_ERRNO
 -        if (underflow)
 -          errno = ERANGE; // underflow
 -#endif
 -        feupdateenv(&env);
++      if (__builtin_fabs (y) >= 0x1p-915)
          return __builtin_fma (t, -0x1p-54, t);
-       }
+-      }
        /* Now |y| < 2^-969, since x >= 2^-1074, then t <= 2^105, thus we can
-@@ -263,11 +224,6 @@
+          scale y and t by 2^105, which will ensure t*x-y does not underflow. */
        corr = __builtin_fma (t * 0x1p105, x, -y * 0x1p105);
-       if (corr == 0) {
-         res = __builtin_fma (t, -0x1p-54, t);
+-      if (corr == 0) {
+-        res = __builtin_fma (t, -0x1p-54, t);
 -#ifdef CORE_MATH_SUPPORT_ERRNO
 -        if (underflow)
 -          errno = ERANGE; // underflow
 -#endif
 -        feupdateenv(&env);
-         return res;
-       }
+-        return res;
+-      }
++      if (corr == 0)
++        return __builtin_fma (t, -0x1p-54, t);
      }
-@@ -287,7 +243,6 @@
- #if 0
-   if (corr != 0 && x > 0 && __builtin_fabs (t) <= 0x1.250bfe1b082f4p-52)
-   {
--    feupdateenv(&env);
-     return t;
-   }
- #endif
-@@ -408,15 +363,6 @@
-   }
+
+@@ -388,11 +341,4 @@
    res = tint_tod (z, err, y, x);
   end:
--  if (!overflow)
--    feclearexcept (FE_OVERFLOW);
--  if (!underflow)
--    feclearexcept (FE_UNDERFLOW);
+-  /* feholdexcept cleared the flags. feupdateenv restores caller flags. */
+-  feclearexcept (FE_OVERFLOW | (underflow ? 0 : FE_UNDERFLOW));
 -#ifdef CORE_MATH_SUPPORT_ERRNO
--  else
+-  if (underflow)
 -    errno = ERANGE; // underflow
 -#endif
 -  feupdateenv(&env);
    return res;
  }
-
-@@ -576,15 +522,7 @@
-   if(lb!=ub){
+@@ -554,13 +500,5 @@
      double dh = y*t0, dl = __builtin_fma(y,t0,-dh), e, rdh;
      dh = fasttwosum(x, dh, &e);
 -    // avoid spurious underflow in 1/dh
@@ -122,11 +111,9 @@
 +    rdh = 1/dh;
      dl += e;
      double nh = x*t0, nl = __builtin_fma(x,t0,-nh);
-     double dt = y-nh, y1 = dt+nh;
 --- a/upstream/src/binary64/atan2/tint.h
 +++ b/upstream/src/binary64/atan2/tint.h
-@@ -24,7 +24,8 @@
- SOFTWARE.
+@@ -25,5 +25,6 @@
  */
 
 -#include <inttypes.h>
@@ -134,18 +121,14 @@
 +extern double cm_atan2_tiny (double, double);
  #if defined(__x86_64__)
  #include <x86intrin.h>
- #endif
-@@ -35,8 +36,6 @@
- typedef unsigned __int128 u128;
+@@ -36,6 +37,4 @@
  #endif
 
 -#include <stdlib.h>
 -
  // the following represent (-1)^sgn*(h/2^64+m/2^128+l/2^192)*2^ex
  // we have either h=m=l=0 to represent +0 or -0
- // or the most significant bit of h is 1
-@@ -75,11 +74,6 @@
-   .h = 0xc90fdaa22168c234, .m = 0xc4c6628b80dc1cd1, .l = 0x29024e088a67cc74,
+@@ -76,9 +75,4 @@
    .ex = 1, .sgn = 0};
 
 -// Print a tint_t value for debugging purposes
@@ -155,15 +138,16 @@
 -}
  // Copy a tint_t value
  static inline void cp_tint(tint_t *r, const tint_t *a) {
-   r->_h = a->_h;
-@@ -409,9 +403,7 @@
-     if ((mm == 0 && (low == 0 || low == 0x400) && ll < err) ||
+@@ -513,9 +507,9 @@
          (~mm == 0 && (low == 0x3ff || low == 0x7ff) && ~ll < err))
      {
++#ifndef CORE_MATH_WASM_TEST_ROUNDING_GUARDS
+       double ret = exceptions (y, x);
+       if (ret != 0) return ret;
 -      printf ("Unexpected worst-case found, please report to core-math@inria.fr:\n");
 -      printf ("Worst-case of atan2 found: y,x=%la,%la\n", y, x);
 -      exit (1);
++#endif
 +      return cm_atan2_tiny (y, x);
      }
    if (ex <= -1022) // subnormal case
-   {
