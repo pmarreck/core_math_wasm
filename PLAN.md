@@ -5,7 +5,6 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## Integer stack types
 
-- [x] Can Worth wrap integer arithmetic for BAM? Answer: wrap_add, wrap_sub, and wrap_mul use the active width; Linux and M4 Max matched the same BAM trace. (context: docs/boundary-benchmark.md#binary-angle-heading-updates, done: 2026-12-03T15:02:00-05:00, commit: 9370a30, id: 01a23d7fdec07000800321196f3474a3)
 
 - [x] Add a signed i32 stack with checked arithmetic, comparisons, typed CLI, ABI and worker templates, and benchmark the numeric direct adapter. (context: docs/boundary-benchmark.md#signed-i32-javascript-adapter, done: 2026-12-03T17:20:00-05:00, commit: fcc8a6d, id: 01a23dfe36807000801473a86a06e77e)
 
@@ -35,4 +34,4 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## Rounding and replay
 
-- Qualify CORE-MATH 2c5c3189 as the next pin. The current scalar Wasm disagrees with MPFR on both signs of two finite asinpi cases. Rebase the atan2 and hypot Wasm patches, add the upstream regressions and check changed result bits before publishing. (owner: core_math_wasm, context: https://gitlab.inria.fr/core-math/core-math/-/commit/2e3bf617e581663cd97d1266acd2d2263c4e78c2, impact: 10, exposure: 1, upfront: 5, carrying: 2, id: 01a28440166c71bcbac2ad4a5b538a54)
+- [x] Re-pin CORE-MATH to 2c5c3189 and rebase the Wasm patches. The four corrected asinpi results and the full corpora for seven binary64 kernels matched MPFR. (owner: core_math_wasm, context: docs/scalar-contract.md#build-and-evidence-paths, impact: 10, exposure: 1, upfront: 5, carrying: 2, id: 01a28440166c71bcbac2ad4a5b538a54, done: 2026-12-17T09:38:41.184755374-05:00, commit: cdfb3f2)

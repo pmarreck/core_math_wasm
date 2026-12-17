@@ -86,3 +86,7 @@ Completed PLAN.md items retired by plan-retire, oldest retirement first.
 - [x] [Game workload performance] Add direct f64 float predicates and in-program selection, signed `fmod`, negate, absolute value, floor, ceil, truncation, and nearest with ties toward +∞ and signed zero for the patrol cutover (context: docs/batch-runtime.md#float-comparisons-remainder-and-rounding; done 2026-12-03 07:43 EST; commit 168a9a1).
 - [x] [Game workload performance] Lower `to_float` and checked `to_int` in direct Worth with interpreter parity for `i64` and `u32`, including rounding, nonfinite values, overflow, and 3D Essentials verification (context: docs/batch-runtime.md#converting-between-stacks; done 2026-12-03 13:03 EST; commit 0bb9154).
 - [x] [Game workload performance] Add selectable register banks, ordered CORE-MATH calls, and lazy per-lane guards, with a bit-identical binary64 terrain strip benchmark (context: docs/boundary-benchmark.md#guarded-binary64-terrain-strips; done 2026-12-03 13:03 EST; commit 0bb9154).
+
+## Retired 2026-12-17
+
+- [x] [Integer stack types] Can Worth wrap integer arithmetic for BAM? Answer: wrap_add, wrap_sub, and wrap_mul use the active width; Linux and M4 Max matched the same BAM trace. (context: docs/boundary-benchmark.md#binary-angle-heading-updates, done: 2026-12-03T15:02:00-05:00, commit: 9370a30, id: 01a23d7fdec07000800321196f3474a3)
