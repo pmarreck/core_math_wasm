@@ -90,3 +90,4 @@ Completed PLAN.md items retired by plan-retire, oldest retirement first.
 ## Retired 2026-12-17
 
 - [x] [Integer stack types] Can Worth wrap integer arithmetic for BAM? Answer: wrap_add, wrap_sub, and wrap_mul use the active width; Linux and M4 Max matched the same BAM trace. (context: docs/boundary-benchmark.md#binary-angle-heading-updates, done: 2026-12-03T15:02:00-05:00, commit: 9370a30, id: 01a23d7fdec07000800321196f3474a3)
+- [x] [Game workload performance] Record Quiet Depths' bit-identical complete sonar and one-lane terrain results and give missing ELSE errors the closing token and byte offset. (context: docs/boundary-benchmark.md#complete-sonar-lines-with-resident-chart-programs, done: 2026-12-03T15:02:00-05:00, commit: 9370a30, id: 01a23d7fdec070008011e8663dc04df8)
