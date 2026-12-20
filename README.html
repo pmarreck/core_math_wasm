@@ -67,6 +67,7 @@ input {background:#17364b;width:100%;display:block;margin-top:4px}
 #reset:hover {color:var(--lime)}
 .terminal {border-top:1px solid #436578;padding-top:12px}
 #tty {overflow:hidden;min-height:102px}
+#tty,#tty * {caret-color:transparent}
 #tty:focus-within {box-shadow:0 2px var(--lime)}
 pre {white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;color:white;background:#132738;border-radius:10px;padding:18px}
 #example pre {padding:0}
@@ -82,6 +83,26 @@ td,th {text-align:left;padding:10px 6px;border-bottom:1px solid var(--line)}
 th:last-child,td:last-child {text-align:right}
 #results {overflow-wrap:anywhere}
 #results strong {color:var(--sea)}
+#terminal {border:0;padding-top:26px}
+#terminal .row {gap:8px}
+#terminal select {min-width:0;max-width:100%;flex:0 1 265px;color:var(--ink)}
+#command .row {flex-wrap:nowrap}
+#terminal details {border:0;padding:12px 0 0}
+#terminal summary {font-size:15px}
+#terminal input {padding:6px;color:white}
+#terminal textarea {resize:vertical;min-width:0;color:white;background:#17364b;font:16px/1.45 var(--mono);border:1px solid #638594;border-radius:6px;padding:9px;width:100%}
+#terminal pre {padding:0;margin:8px 0 0;max-height:22rem;overflow:auto;line-height:1.55}
+#command {background:#132738;color:white;padding:clamp(16px,2.2vw,28px);border-radius:16px}
+#command .entry {display:flex;align-items:flex-start;gap:12px;margin-top:18px;flex-wrap:wrap}
+#command .entry label {font:16px var(--mono);color:var(--lime);line-height:43px}
+#arguments {flex:1 1 250px;max-height:14rem}
+#command .stream {border-top:1px solid #436578;margin-top:16px;padding-top:14px}
+#command a {color:var(--lime);font-size:14px}
+#command-status {font-size:14px;color:#c3dce7;margin-top:12px}
+#command-stderr {color:#ffbe99}
+#terminal .files {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px}
+#terminal .files label {display:block}
+#terminal .files label+label {margin-top:10px}
 summary {font-weight:600}
 @media(max-width:780px) {
  .grid {grid-template-columns:1fr}
@@ -99,7 +120,7 @@ summary {font-weight:600}
 <body>
 <header>
 <a class="brand" href="#demo"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#132738"/><path d="M6 25H26V6Z" fill="#d3fa83"/></svg>CORE-MATH</a>
-<nav><a href="#worth">Worth</a><a href="#benchmark">Benchmark</a><a href="https://github.com/pmarreck/core_math_wasm">GitHub ↗</a></nav>
+<nav><a href="#terminal">Terminal</a><a href="#worth">Worth</a><a href="#benchmark">Benchmark</a><a href="https://github.com/pmarreck/core_math_wasm">GitHub ↗</a></nav>
 </header>
 <main>
 <h1>CORE-MATH <span>Wasm</span></h1>
@@ -138,6 +159,64 @@ summary {font-weight:600}
 </div>
 </div>
 </div>
+<section class="reading" id="terminal">
+<h2>Run the CLI</h2>
+<p>Enter arguments after the fixed command or pick an example. Press Enter to run and Shift+Enter for a new line. Use single quotes around a <a href="#worth">Worth</a> program. Your inputs stay in this tab.</p>
+<div id="command">
+<div class="row">
+<select id="presets" aria-label="Load a command">
+<option value="">Load an example…</option>
+<optgroup label="CLI">
+<option value="--help">Help</option>
+<option value="worth --help">Worth help</option>
+<option value="--about">Build information</option>
+</optgroup>
+<optgroup label="Worth">
+<option value="'{} {} hypot f.' 8.0 15.0">Diagonal</option>
+<option value="'{} sincos f. f.' 0.5">Sine and cosine</option>
+<option value="'nearest_even integer_rounding {} {} / .' 7 2">Round ties to even</option>
+<option value="--seed 42 --stream 7 'prng_triangular f.'">Seeded random sample</option>
+<option value="--show-program ': square dup * ; {} square .' 12">Define a word</option>
+<option value="--register-frame '7 wi64_0 2.5 wf64_0 ri64_0 rf64_0 dump'">Inspect registers</option>
+<option value="--json 'u32 stacktypes {} {} wrap_add .' 4294967295 1">Wrapping addition</option>
+<option value="--c-rounding 'downward c_rounding f32 stacktypes {} sin f.' 0.5">Directed rounding</option>
+</optgroup>
+<optgroup label="binary64"><option value="--scalar cr_acos 0.5">cr_acos</option><option value="--scalar cr_acosh 0.5">cr_acosh</option><option value="--scalar cr_acospi 0.5">cr_acospi</option><option value="--scalar cr_asin 0.5">cr_asin</option><option value="--scalar cr_asinh 0.5">cr_asinh</option><option value="--scalar cr_asinpi 0.5">cr_asinpi</option><option value="--scalar cr_atan 0.5">cr_atan</option><option value="--scalar cr_atan2 0.5 0.5">cr_atan2</option><option value="--scalar cr_atan2pi 0.5 0.5">cr_atan2pi</option><option value="--scalar cr_atanh 0.5">cr_atanh</option><option value="--scalar cr_atanpi 0.5">cr_atanpi</option><option value="--scalar cr_cbrt 0.5">cr_cbrt</option><option value="--scalar cr_cos 0.5">cr_cos</option><option value="--scalar cr_cosh 0.5">cr_cosh</option><option value="--scalar cr_cospi 0.5">cr_cospi</option><option value="--scalar cr_erf 0.5">cr_erf</option><option value="--scalar cr_erfc 0.5">cr_erfc</option><option value="--scalar cr_exp 0.5">cr_exp</option><option value="--scalar cr_exp10 0.5">cr_exp10</option><option value="--scalar cr_exp10m1 0.5">cr_exp10m1</option><option value="--scalar cr_exp2 0.5">cr_exp2</option><option value="--scalar cr_exp2m1 0.5">cr_exp2m1</option><option value="--scalar cr_expm1 0.5">cr_expm1</option><option value="--scalar cr_hypot 0.5 0.5">cr_hypot</option><option value="--scalar cr_lgamma 0.5">cr_lgamma</option><option value="--scalar cr_log 0.5">cr_log</option><option value="--scalar cr_log10 0.5">cr_log10</option><option value="--scalar cr_log10p1 0.5">cr_log10p1</option><option value="--scalar cr_log1p 0.5">cr_log1p</option><option value="--scalar cr_log2 0.5">cr_log2</option><option value="--scalar cr_log2p1 0.5">cr_log2p1</option><option value="--scalar cr_pow 0.5 0.5">cr_pow</option><option value="--scalar cr_rsqrt 0.5">cr_rsqrt</option><option value="--scalar cr_sin 0.5">cr_sin</option><option value="--scalar cr_sincos 0.5">cr_sincos</option><option value="--scalar cr_sinh 0.5">cr_sinh</option><option value="--scalar cr_sinpi 0.5">cr_sinpi</option><option value="--scalar cr_tan 0.5">cr_tan</option><option value="--scalar cr_tanh 0.5">cr_tanh</option><option value="--scalar cr_tanpi 0.5">cr_tanpi</option><option value="--scalar cr_tgamma 0.5">cr_tgamma</option></optgroup>
+<optgroup label="binary32"><option value="--scalar cr_acosf 0.5">cr_acosf</option><option value="--scalar cr_acoshf 0.5">cr_acoshf</option><option value="--scalar cr_acospif 0.5">cr_acospif</option><option value="--scalar cr_asinf 0.5">cr_asinf</option><option value="--scalar cr_asinhf 0.5">cr_asinhf</option><option value="--scalar cr_asinpif 0.5">cr_asinpif</option><option value="--scalar cr_atan2f 0.5 0.5">cr_atan2f</option><option value="--scalar cr_atan2pif 0.5 0.5">cr_atan2pif</option><option value="--scalar cr_atanf 0.5">cr_atanf</option><option value="--scalar cr_atanhf 0.5">cr_atanhf</option><option value="--scalar cr_atanpif 0.5">cr_atanpif</option><option value="--scalar cr_cbrtf 0.5">cr_cbrtf</option><option value="--scalar cr_compoundf 0.5 0.5">cr_compoundf</option><option value="--scalar cr_cosf 0.5">cr_cosf</option><option value="--scalar cr_coshf 0.5">cr_coshf</option><option value="--scalar cr_cospif 0.5">cr_cospif</option><option value="--scalar cr_erfcf 0.5">cr_erfcf</option><option value="--scalar cr_erff 0.5">cr_erff</option><option value="--scalar cr_exp10f 0.5">cr_exp10f</option><option value="--scalar cr_exp10m1f 0.5">cr_exp10m1f</option><option value="--scalar cr_exp2f 0.5">cr_exp2f</option><option value="--scalar cr_exp2m1f 0.5">cr_exp2m1f</option><option value="--scalar cr_expf 0.5">cr_expf</option><option value="--scalar cr_expm1f 0.5">cr_expm1f</option><option value="--scalar cr_hypotf 0.5 0.5">cr_hypotf</option><option value="--scalar cr_lgammaf 0.5">cr_lgammaf</option><option value="--scalar cr_log10f 0.5">cr_log10f</option><option value="--scalar cr_log10p1f 0.5">cr_log10p1f</option><option value="--scalar cr_log1pf 0.5">cr_log1pf</option><option value="--scalar cr_log2f 0.5">cr_log2f</option><option value="--scalar cr_log2p1f 0.5">cr_log2p1f</option><option value="--scalar cr_logf 0.5">cr_logf</option><option value="--scalar cr_powf 0.5 0.5">cr_powf</option><option value="--scalar cr_rsqrtf 0.5">cr_rsqrtf</option><option value="--scalar cr_sincosf 0.5">cr_sincosf</option><option value="--scalar cr_sinf 0.5">cr_sinf</option><option value="--scalar cr_sinhf 0.5">cr_sinhf</option><option value="--scalar cr_sinpif 0.5">cr_sinpif</option><option value="--scalar cr_tanf 0.5">cr_tanf</option><option value="--scalar cr_tanhf 0.5">cr_tanhf</option><option value="--scalar cr_tanpif 0.5">cr_tanpif</option><option value="--scalar cr_tgammaf 0.5">cr_tgammaf</option></optgroup>
+<optgroup label="binary16"><option value="--scalar cr_acosf16 0x3800">cr_acosf16</option><option value="--scalar cr_acoshf16 0x3800">cr_acoshf16</option><option value="--scalar cr_acospif16 0x3800">cr_acospif16</option><option value="--scalar cr_asinf16 0x3800">cr_asinf16</option><option value="--scalar cr_asinhf16 0x3800">cr_asinhf16</option><option value="--scalar cr_asinpif16 0x3800">cr_asinpif16</option><option value="--scalar cr_atan2f16 0x3800 0x3800">cr_atan2f16</option><option value="--scalar cr_atan2pif16 0x3800 0x3800">cr_atan2pif16</option><option value="--scalar cr_atanf16 0x3800">cr_atanf16</option><option value="--scalar cr_atanhf16 0x3800">cr_atanhf16</option><option value="--scalar cr_atanpif16 0x3800">cr_atanpif16</option><option value="--scalar cr_cbrtf16 0x3800">cr_cbrtf16</option><option value="--scalar cr_compoundf16 0x3800 0x3800">cr_compoundf16</option><option value="--scalar cr_cosf16 0x3800">cr_cosf16</option><option value="--scalar cr_coshf16 0x3800">cr_coshf16</option><option value="--scalar cr_cospif16 0x3800">cr_cospif16</option><option value="--scalar cr_erfcf16 0x3800">cr_erfcf16</option><option value="--scalar cr_erff16 0x3800">cr_erff16</option><option value="--scalar cr_exp10f16 0x3800">cr_exp10f16</option><option value="--scalar cr_exp10m1f16 0x3800">cr_exp10m1f16</option><option value="--scalar cr_exp2f16 0x3800">cr_exp2f16</option><option value="--scalar cr_exp2m1f16 0x3800">cr_exp2m1f16</option><option value="--scalar cr_expf16 0x3800">cr_expf16</option><option value="--scalar cr_expm1f16 0x3800">cr_expm1f16</option><option value="--scalar cr_hypotf16 0x3800 0x3800">cr_hypotf16</option><option value="--scalar cr_lgammaf16 0x3800">cr_lgammaf16</option><option value="--scalar cr_log10f16 0x3800">cr_log10f16</option><option value="--scalar cr_log10p1f16 0x3800">cr_log10p1f16</option><option value="--scalar cr_log1pf16 0x3800">cr_log1pf16</option><option value="--scalar cr_log2f16 0x3800">cr_log2f16</option><option value="--scalar cr_log2p1f16 0x3800">cr_log2p1f16</option><option value="--scalar cr_logf16 0x3800">cr_logf16</option><option value="--scalar cr_powf16 0x3800 0x3800">cr_powf16</option><option value="--scalar cr_rsqrtf16 0x3800">cr_rsqrtf16</option><option value="--scalar cr_sincosf16 0x3800">cr_sincosf16</option><option value="--scalar cr_sinf16 0x3800">cr_sinf16</option><option value="--scalar cr_sinhf16 0x3800">cr_sinhf16</option><option value="--scalar cr_sinpif16 0x3800">cr_sinpif16</option><option value="--scalar cr_sqrtf16 0x3800">cr_sqrtf16</option><option value="--scalar cr_tanf16 0x3800">cr_tanf16</option><option value="--scalar cr_tanhf16 0x3800">cr_tanhf16</option><option value="--scalar cr_tanpif16 0x3800">cr_tanpif16</option><option value="--scalar cr_tgammaf16 0x3800">cr_tgammaf16</option></optgroup>
+<optgroup label="binaryb16"><option value="--scalar cr_acos_bf16 0x3f00">cr_acos_bf16</option><option value="--scalar cr_acosh_bf16 0x3f00">cr_acosh_bf16</option><option value="--scalar cr_acospi_bf16 0x3f00">cr_acospi_bf16</option><option value="--scalar cr_asin_bf16 0x3f00">cr_asin_bf16</option><option value="--scalar cr_asinh_bf16 0x3f00">cr_asinh_bf16</option><option value="--scalar cr_asinpi_bf16 0x3f00">cr_asinpi_bf16</option><option value="--scalar cr_atan2_bf16 0x3f00 0x3f00">cr_atan2_bf16</option><option value="--scalar cr_atan2pi_bf16 0x3f00 0x3f00">cr_atan2pi_bf16</option><option value="--scalar cr_atan_bf16 0x3f00">cr_atan_bf16</option><option value="--scalar cr_atanh_bf16 0x3f00">cr_atanh_bf16</option><option value="--scalar cr_atanpi_bf16 0x3f00">cr_atanpi_bf16</option><option value="--scalar cr_cbrt_bf16 0x3f00">cr_cbrt_bf16</option><option value="--scalar cr_compound_bf16 0x3f00 0x3f00">cr_compound_bf16</option><option value="--scalar cr_cos_bf16 0x3f00">cr_cos_bf16</option><option value="--scalar cr_cosh_bf16 0x3f00">cr_cosh_bf16</option><option value="--scalar cr_cospi_bf16 0x3f00">cr_cospi_bf16</option><option value="--scalar cr_erf_bf16 0x3f00">cr_erf_bf16</option><option value="--scalar cr_erfc_bf16 0x3f00">cr_erfc_bf16</option><option value="--scalar cr_exp10_bf16 0x3f00">cr_exp10_bf16</option><option value="--scalar cr_exp10m1_bf16 0x3f00">cr_exp10m1_bf16</option><option value="--scalar cr_exp2_bf16 0x3f00">cr_exp2_bf16</option><option value="--scalar cr_exp2m1_bf16 0x3f00">cr_exp2m1_bf16</option><option value="--scalar cr_exp_bf16 0x3f00">cr_exp_bf16</option><option value="--scalar cr_expm1_bf16 0x3f00">cr_expm1_bf16</option><option value="--scalar cr_hypot_bf16 0x3f00 0x3f00">cr_hypot_bf16</option><option value="--scalar cr_lgamma_bf16 0x3f00">cr_lgamma_bf16</option><option value="--scalar cr_log10_bf16 0x3f00">cr_log10_bf16</option><option value="--scalar cr_log10p1_bf16 0x3f00">cr_log10p1_bf16</option><option value="--scalar cr_log1p_bf16 0x3f00">cr_log1p_bf16</option><option value="--scalar cr_log2_bf16 0x3f00">cr_log2_bf16</option><option value="--scalar cr_log2p1_bf16 0x3f00">cr_log2p1_bf16</option><option value="--scalar cr_log_bf16 0x3f00">cr_log_bf16</option><option value="--scalar cr_pow_bf16 0x3f00 0x3f00">cr_pow_bf16</option><option value="--scalar cr_rsqrt_bf16 0x3f00">cr_rsqrt_bf16</option><option value="--scalar cr_sin_bf16 0x3f00">cr_sin_bf16</option><option value="--scalar cr_sincos_bf16 0x3f00">cr_sincos_bf16</option><option value="--scalar cr_sinh_bf16 0x3f00">cr_sinh_bf16</option><option value="--scalar cr_sinpi_bf16 0x3f00">cr_sinpi_bf16</option><option value="--scalar cr_sqrt_bf16 0x3f00">cr_sqrt_bf16</option><option value="--scalar cr_tan_bf16 0x3f00">cr_tan_bf16</option><option value="--scalar cr_tanh_bf16 0x3f00">cr_tanh_bf16</option><option value="--scalar cr_tanpi_bf16 0x3f00">cr_tanpi_bf16</option><option value="--scalar cr_tgamma_bf16 0x3f00">cr_tgamma_bf16</option></optgroup>
+<optgroup label="binary80"><option value="--scalar cr_atan2l 0x3ffe8000000000000000 0x3ffe8000000000000000">cr_atan2l</option><option value="--scalar cr_cbrtl 0x3ffe8000000000000000">cr_cbrtl</option><option value="--scalar cr_exp2l 0x3ffe8000000000000000">cr_exp2l</option><option value="--scalar cr_expl 0x3ffe8000000000000000">cr_expl</option><option value="--scalar cr_hypotl 0x3ffe8000000000000000 0x3ffe8000000000000000">cr_hypotl</option><option value="--scalar cr_log2l 0x3ffe8000000000000000">cr_log2l</option><option value="--scalar cr_powl 0x3ffe8000000000000000 0x3ffe8000000000000000">cr_powl</option><option value="--scalar cr_rsqrtl 0x3ffe8000000000000000">cr_rsqrtl</option></optgroup>
+<optgroup label="binary128"><option value="--scalar cr_acosq 0x3ffe0000000000000000000000000000">cr_acosq</option><option value="--scalar cr_asinq 0x3ffe0000000000000000000000000000">cr_asinq</option><option value="--scalar cr_atan2q 0x3ffe0000000000000000000000000000 0x3ffe0000000000000000000000000000">cr_atan2q</option><option value="--scalar cr_atanq 0x3ffe0000000000000000000000000000">cr_atanq</option><option value="--scalar cr_cbrtq 0x3ffe0000000000000000000000000000">cr_cbrtq</option><option value="--scalar cr_cosq 0x3ffe0000000000000000000000000000">cr_cosq</option><option value="--scalar cr_exp10q 0x3ffe0000000000000000000000000000">cr_exp10q</option><option value="--scalar cr_exp2q 0x3ffe0000000000000000000000000000">cr_exp2q</option><option value="--scalar cr_expm1q 0x3ffe0000000000000000000000000000">cr_expm1q</option><option value="--scalar cr_expq 0x3ffe0000000000000000000000000000">cr_expq</option><option value="--scalar cr_hypotq 0x3ffe0000000000000000000000000000 0x3ffe0000000000000000000000000000">cr_hypotq</option><option value="--scalar cr_logq 0x3ffe0000000000000000000000000000">cr_logq</option><option value="--scalar cr_rsqrtq 0x3ffe0000000000000000000000000000">cr_rsqrtq</option><option value="--scalar cr_sinq 0x3ffe0000000000000000000000000000">cr_sinq</option><option value="--scalar cr_sqrtq 0x3ffe0000000000000000000000000000">cr_sqrtq</option><option value="--scalar cr_tanq 0x3ffe0000000000000000000000000000">cr_tanq</option></optgroup>
+</select>
+<button id="command-reset">Reset</button>
+</div>
+<div class="entry">
+<label for="arguments">$ core-math-wasm</label>
+<textarea id="arguments" rows="1" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Command arguments">--scalar cr_sincos 0.5</textarea>
+<button class="primary" id="execute" disabled>Run ↵</button><button id="cancel-command" hidden>Cancel</button>
+</div>
+<details id="inputs"><summary>Inputs · stdin and local files</summary>
+<p class="fine">Use <code>-</code> for stdin. A stdin file overrides pasted text. For <code>--data</code> or <code>--secure-seed</code>, select files and type their exact filenames. Each input can be up to 4 MiB. Use test seeds only.</p>
+<div class="files">
+<label>stdin (UTF-8)<textarea id="stdin" rows="4" spellcheck="false" placeholder="3 4 + ."></textarea></label>
+<div>
+<label>stdin file<input type="file" id="stdin-file"></label>
+<label>Named files<input type="file" multiple id="files"></label>
+</div>
+</div>
+</details>
+<div class="stream">
+<div class="row"><span class="eyebrow">stdout</span><a id="save-out" download="stdout.bin" hidden>Save bytes</a></div>
+<pre id="command-stdout"></pre>
+</div>
+<div class="stream" id="diagnostics" hidden>
+<div class="row"><span class="eyebrow">stderr</span><a id="save-err" download="stderr.bin" hidden>Save bytes</a></div>
+<pre id="command-stderr"></pre>
+</div>
+<div id="command-status" role="status">The terminal requires JavaScript and WebAssembly.</div>
+</div>
+<p><small>Use ↑ and ↓ to recall commands (Alt+↑ or Alt+↓ for multiline input). This prompt runs only core-math-wasm. It supports quoting and escaping, with no shell expansion, pipes or redirects. Reset clears the session. The full Wasm module loads on first use.</small></p>
+</section>
 <section class="reading" id="worth"><h2>Worth</h2><p><a href="https://github.com/pmarreck/core_math_wasm/blob/yolo/docs/batch-runtime.md#language">Worth</a> is a bounded, Forth-like language for running a calculation inside WebAssembly. Put operands before the operation. Here each <code>{}</code> takes the next argument, <code>hypot</code> computes the diagonal, and <code>f.</code> returns the floating-point result.</p>
 <pre class="console"><code>$ core-math-wasm &#39;{} {} hypot f.&#39; 8.0 15.0
 17</code></pre>
@@ -196,10 +275,11 @@ summary {font-weight:600}
 </section>
 </main>
 <details><summary>Runtime and licenses</summary>
-<p>The browser calls the packaged 3D Essentials SIMD exports locally. Ghostty accepts only numeric arguments. All demo state lives in memory. Reload to start over.</p>
+<p>The plots and benchmark use 3D Essentials SIMD. Ghostty accepts numeric arguments for the plots. The CLI terminal uses the full SIMD build or the C rounding build in a local worker. All demo state lives in memory. Reload to start over.</p>
 <a href="licenses/core-math-wasm.txt">Core Math Wasm</a> · <a href="licenses/CORE-MATH.txt">CORE-MATH</a> · <a href="licenses/Zig.txt">Zig</a> · <a href="licenses/musl.txt">musl</a> · <a href="licenses/wasi-libc/LICENSE">WASI libc</a> · <a href="ghostty-LICENSE.txt">ghostty-web</a> · <a href="libghostty-LICENSE.txt">Ghostty</a>
 </details>
 <script src="ghostty.js" defer></script>
+<script type="module" src="console.mjs"></script>
 <script type="module" src="app.mjs"></script>
 </body>
 </html>

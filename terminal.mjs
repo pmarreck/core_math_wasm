@@ -12,6 +12,14 @@ export async function openTerminal(element, submit) {
   await new Promise(resolve => setTimeout(resolve,0));
   element.append(mount);
   element.hidden = false;
+  // Ghostty paints the block. Its editable mount and keyboard input share focus.
+  const syncCursor = () => {
+    terminal.options.cursorBlink = document.hasFocus() && element.matches(':focus-within');
+  };
+  element.addEventListener('focusin',syncCursor);
+  element.addEventListener('focusout',syncCursor);
+  window.addEventListener('focus',syncCursor);
+  window.addEventListener('blur',syncCursor);
   const fit = () => terminal.resize(Math.max(20,Math.floor(element.clientWidth/9)),6);
   fit();
   new ResizeObserver(fit).observe(element);
@@ -56,5 +64,6 @@ export async function openTerminal(element, submit) {
       && document.activeElement === document.body && !location.hash) {
     input.focus({preventScroll:true});
   }
+  syncCursor();
   return {reset};
 }

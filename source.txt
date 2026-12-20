@@ -1,1 +1,2 @@
-Built from https://github.com/pmarreck/core_math_wasm/tree/939cbba262358d32d812a3ac6c590ed01ab806af using nix build .#pages
+Built from https://github.com/pmarreck/core_math_wasm/tree/8fc2c8e55c25459ce05c6d33b26950b0d352f2be using nix build .#pages
+The full CLI kernel notices are in full.tar.gz from the corresponding batch-simd package.
