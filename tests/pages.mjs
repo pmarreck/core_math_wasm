@@ -1,3 +1,4 @@
+import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {readFileSync, existsSync} from 'node:fs';
 import {resolve, join} from 'node:path';
@@ -163,3 +164,9 @@ for (const line of commands) {
 }
 assert.deepEqual(requested,['full.wasm','kernels.json']);
 console.log('Browser terminal parsed quoted arguments, kept local streams and ran every scalar preset');
+// Ghostty focuses an absolutely positioned textarea on mouse down.
+// Anchor it here to keep the page at the drag origin while selecting text.
+assert.match(html,/#tty \{[^}]*position:relative/);
+assert.match(html,/href="full\.tar\.gz"/);
+const notices = new Set(execFileSync('tar',['-tzf',join(root,'full.tar.gz')],{encoding:'utf8'}).split('\n'));
+for (const {symbol} of all) assert(notices.has('licenses/'+symbol+'.c'),symbol+' lacks its source notice');

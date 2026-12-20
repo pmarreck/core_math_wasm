@@ -19,6 +19,7 @@ in pkgs.runCommand "core-math-pages" {
   cp ${../cli/command.mjs} "$out/core-math-wasm.mjs"
   cp ${product}/share/core-math/batch{,-abi,-direct,-results}.mjs "$out/"
   cp -r ${product}/share/core-math/licenses "$out/"
+  tar -C ${languageSimd}/share/core-math --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - licenses | gzip -n > "$out/full.tar.gz"
   cp package/LICENSE "$out/ghostty-LICENSE.txt"
   cp ${./libghostty-LICENSE.txt} "$out/libghostty-LICENSE.txt"
   cp ${./icon.png} "$out/icon.png"
