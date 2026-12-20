@@ -144,23 +144,23 @@ summary {font-weight:600}
 <p>Compile once and reuse the program with new inputs. Separate integer and floating-point stacks, bounded loops and a total work limit keep execution predictable. <a href="https://github.com/pmarreck/core_math_wasm/blob/yolo/docs/batch-runtime.md#language">Language reference</a></p>
 </section>
 <section class="reading" id="benchmark">
-<h2>One call for a whole point cloud</h2>
-<p>Rotate and translate a set of 2D points. The scalar loop calls Wasm four times for multiplication, three times for addition and once for subtraction per point. A precompiled <a href="#worth">Worth</a> program runs the same operations across the entire set in one call. That amortizes the cost of entering Wasm and allows SIMD across points.</p>
+<h2>Rotate up to 4,096 points per call</h2>
+<p>Rotate and translate a cloud of 2D points. The scalar loop calls Wasm four times for multiplication, three times for addition and once for subtraction per point. A precompiled <a href="#worth">Worth</a> program runs the same operations on up to 4,096 points in one call. Larger clouds use multiple calls. Each call spreads the cost of entering Wasm across the batch and allows SIMD across points.</p>
 <pre><code>rf64_2 rf64_0 rf64_4 fmul fadd rf64_1 rf64_5 fmul fsub wf64_6
   rf64_3 rf64_0 rf64_5 fmul fadd rf64_1 rf64_4 fmul fadd wf64_7</code></pre>
 <p>Registers 0 and 1 hold x and y. Registers 2 through 5 hold the translation, cosine and sine. The program writes both coordinates to columns 6 and 7.</p>
 <div class="row">
-<label>Points per cloud <select id="points"><option>128</option><option selected>512</option><option>1024</option><option>4096</option></select></label>
+<label>Points per cloud <select id="points"><option>128</option><option selected>512</option><option>1024</option><option>4096</option><option>8192</option><option>16384</option></select></label>
 <button id="start" disabled>Run benchmark</button><button id="stop" hidden>Cancel</button>
 </div>
 <p id="status" role="status">The live comparison requires JavaScript and WebAssembly.</p>
 <div id="results" hidden>
 <table><thead><tr><th>Path</th><th>Calls per cloud</th><th>Median µs per cloud</th></tr></thead>
 <tbody><tr><td>Individual Wasm</td><td id="calls"></td><td id="individual"></td></tr>
-<tr><td><a href="#worth">Worth</a> batch</td><td>1</td><td id="batched"></td></tr></tbody></table>
+<tr><td><a href="#worth">Worth</a> batch</td><td id="batchCalls"></td><td id="batched"></td></tr></tbody></table>
 <p id="checks"></p><p id="setup"></p>
 </div>
-<p><small>Both paths use shared binary64 inputs and preallocated outputs. A local worker warms each path twice, then alternates the order for ten paired trials. It checks every coordinate and both checksums after each pair. Times exclude loading, setup, compilation and verification. Browser timing is illustrative and varies by device and load.</small></p>
+<p><small>Both paths share binary64 inputs and use preallocated outputs. During warmup, a local worker repeats the same sequence of translations up to 128 times per path to target at least 4 ms per measurement. It divides each time by the number of clouds and reports the median of ten trials. The worker alternates which path runs first and checks every final coordinate and both checksums after each pair. Times exclude loading, setup, compilation and verification. Browser timing is illustrative and varies by device and load.</small></p>
 </section>
 <section class="reading" id="native"><h2 id="covariance-forecasts-79-as-fast-as-native-javascript-on-one-cpu">Covariance forecasts 7.9× as fast as native JavaScript on one CPU</h2>
 <p>One application thread ran <strong>128 six-step, order-32 covariance forecasts in 8.5 ms</strong> using precompiled Wasm SIMD. Native JavaScript took 66.9 ms. Each forecast returns the full covariance matrix, observation variance, and likelihood. The benchmark checks every result for exact equality.</p>
