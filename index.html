@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CORE-MATH Wasm · Interactive math lab</title>
+<meta name="description" content="Explore correctly rounded math and measure the cost of crossing from JavaScript into WebAssembly.">
+<meta property="og:title" content="CORE-MATH Wasm · Interactive math lab">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://pmarreck.github.io/core_math_wasm/README.html">
+<meta property="og:description" content="Explore correctly rounded math and measure the cost of crossing from JavaScript into WebAssembly.">
+<meta property="og:image" content="https://pmarreck.github.io/core_math_wasm/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CORE-MATH Wasm showing the diagonal of a right triangle">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="CORE-MATH Wasm · Interactive math lab">
+<meta name="twitter:description" content="Try the math in your browser and measure a batched point transform.">
+<meta name="twitter:image" content="https://pmarreck.github.io/core_math_wasm/preview.png">
+<meta name="twitter:image:alt" content="CORE-MATH Wasm showing the diagonal of a right triangle">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<script type="application/json" id="frontmatter">{"schema":1,"kind":"guide","title":"CORE-MATH Wasm","language":"en"}</script>
+<style>
+* {box-sizing:border-box}
+[hidden] {display:none !important}
+:root {--ink:#142f40;--sea:#086a61;--lime:#d3fa83;--line:#b3c5c3;--mono:"Berkeley Mono",ui-monospace,monospace}
+body {margin:auto;max-width:1190px;padding:0 4vw 4rem;background:#f7f6ef;color:var(--ink);font:17px/1.5 system-ui,sans-serif}
+a {color:var(--sea);text-underline-offset:3px}
+nav,.row,header {display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header {border-bottom:1px solid var(--line);padding:20px 0;font:14px var(--mono)}
+header a {text-decoration:none;color:var(--ink)}
+a:hover {text-decoration:underline}
+.brand {font-weight:700;letter-spacing:1px;display:flex;gap:10px;align-items:center}
+.brand svg {width:32px}
+h1,h2 {line-height:1.05;letter-spacing:-.055em;margin:0}
+h1 {font-size:clamp(38px,6.7vw,82px);margin:30px 0 16px}
+h1 span {color:var(--sea);font-weight:400}
+h2 {font-size:clamp(28px,3.3vw,42px)}
+p {margin:12px 0;max-width:78ch}
+.intro {font-size:clamp(16px,1.6vw,19px);margin-bottom:26px}
+.intro p {max-width:92ch}
+#demo {background:#132738;color:white;border-radius:18px;overflow:hidden}
+#tools {padding:16px 3%;gap:8px;border-bottom:1px solid #386075;justify-content:flex-start}
+#tools a {padding:7px 14px;border-radius:6px;font:15px var(--mono);color:#e9f4f4;text-decoration:none}
+#tools a[aria-current],#tools a:hover,.primary {background:var(--lime);color:#132738}
+.grid {display:grid;grid-template-columns:1.13fr 1fr}
+.panel {min-width:0;padding:clamp(18px,2.5vw,32px)}
+#demo h2 {font-size:30px}
+.plot {display:flex;flex-direction:column;justify-content:space-between;background-color:#17394c;background-image:radial-gradient(#33576a 1px,transparent 1px);background-size:18px 18px}
+.plot svg {display:block;width:100%;height:252px;margin:8px auto}
+.eyebrow,svg text,output,pre,code,button,input,select {font-family:var(--mono)}
+.eyebrow {font-size:13px;letter-spacing:1px;text-transform:uppercase;font-weight:bold}
+.plot .eyebrow,.fine {color:#c3dce7}
+svg text {fill:white;font-size:16px}
+output {color:var(--lime);font-size:clamp(22px,2.2vw,32px);overflow-wrap:anywhere}
+.fine,label,small {font-size:14px}
+form {display:grid;grid-template-columns:1fr 1fr auto;align-items:end;gap:10px;margin:14px 0}
+label {min-width:0}
+button,input,select {border-radius:7px;font-size:15px;border:1px solid #638594;min-height:42px;padding:7px 12px;color:inherit;background:transparent}
+button,summary,select {cursor:pointer}
+button:hover {border-color:var(--sea)}
+button:disabled {cursor:default;opacity:.55}
+:focus-visible {outline:3px solid #ef9c23;outline-offset:3px}
+input {background:#17364b;width:100%;display:block;margin-top:4px}
+#reset {border:0;text-decoration:underline;font-size:14px;min-height:24px;padding:0}
+#reset:hover {color:var(--lime)}
+.terminal {border-top:1px solid #436578;padding-top:12px}
+#tty {overflow:hidden;min-height:102px}
+#tty:focus-within {box-shadow:0 2px var(--lime)}
+pre {white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;color:white;background:#132738;border-radius:10px;padding:18px}
+#example pre {padding:0}
+#example[hidden] {display:none}
+section.reading,details {border-top:1px solid var(--line);padding:32px 0;scroll-margin-top:12px}
+#worth {border:none}
+#worth pre,#benchmark pre {width:fit-content;max-width:100%}
+#benchmark .row {justify-content:flex-start}
+#start {background:var(--sea);color:white}
+select {background:#fff}
+table {border-collapse:collapse;width:100%;font-size:16px;font-variant-numeric:tabular-nums}
+td,th {text-align:left;padding:10px 6px;border-bottom:1px solid var(--line)}
+th:last-child,td:last-child {text-align:right}
+#results {overflow-wrap:anywhere}
+#results strong {color:var(--sea)}
+summary {font-weight:600}
+@media(max-width:780px) {
+ .grid {grid-template-columns:1fr}
+ .plot svg {height:185px}
+ header {font-size:12px}
+ #tools {padding:12px 8px;gap:3px}
+ #demo h2 {font-size:25px}
+ #tools a {font-size:13px;padding:8px}
+ form {gap:6px}
+ button,input {padding:7px}
+ table {font-size:14px}
+}
+</style>
+</head>
+<body>
+<header>
+<a class="brand" href="#demo"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#132738"/><path d="M6 25H26V6Z" fill="#d3fa83"/></svg>CORE-MATH</a>
+<nav><a href="#worth">Worth</a><a href="#benchmark">Benchmark</a><a href="https://github.com/pmarreck/core_math_wasm">GitHub ↗</a></nav>
+</header>
+<main>
+<h1>CORE-MATH <span>Wasm</span></h1>
+<div class="intro"><p><strong>Run correctly rounded math in a browser or from the command line.</strong> Call <a href="https://core-math.gitlabpages.inria.fr/">CORE-MATH</a> functions directly or batch a calculation in <a href="#worth">Worth</a> and reuse it across jobs. On one Linux CPU, precompiled Wasm SIMD ran <a href="https://github.com/pmarreck/core_math_wasm/blob/yolo/docs/boundary-benchmark.md#eight-column-matrix-kernel">128 covariance forecasts</a> in 8.5 ms versus 66.9 ms for JavaScript. For a quick check, find the diagonal of a 3-by-4 rectangle.</p>
+</div>
+<div id="demo">
+<nav id="tools" hidden aria-label="Function">
+<a href="#hypot">cr_hypot</a><a href="#atan2">cr_atan2</a><a href="#pow">cr_pow</a>
+</nav>
+<div class="grid">
+<div class="panel">
+<div class="row"><h2 id="task">Find the diagonal</h2><button id="reset" hidden>Reset</button></div>
+<p class="fine" id="hint">The diagonal of a 3-by-4 rectangle is 5.</p>
+<form hidden>
+<label><span id="first">Width</span><input id="a" type="number" step="any" required value="3"></label>
+<label><span id="second">Height</span><input id="b" type="number" step="any" required value="4"></label>
+<button class="primary">Run ↵</button>
+</form>
+<div class="terminal">
+<div class="row"><span class="eyebrow">Terminal</span><small id="state">CLI example</small></div>
+<p class="fine" id="prompt" hidden>Enter two numbers separated by a space, e.g. 8 15, then press Enter.</p>
+<div id="example"><pre class="console"><code>$ core-math-wasm --scalar cr_hypot 3 4
+5</code></pre>
+</div>
+<div id="tty" hidden></div>
+</div>
+</div>
+<div class="panel plot">
+<div class="row eyebrow"><span id="formula">√(width² + height²)</span><span>f64</span></div>
+<svg viewBox="0 0 400 260" role="img" aria-label="Right triangle with legs 3 and 4" id="graph">
+<path d="M120 226H264V34Z" fill="#a7eddf25" stroke="#9edccc" stroke-width="2"/>
+<path d="M120 226L264 34" stroke="#d3fa83" stroke-width="4"/>
+<text x="190" y="250">3</text><text x="276" y="135">4</text><text x="162" y="125">5</text>
+</svg>
+<div class="row"><span id="quantity">Diagonal</span><output aria-live="polite">5</output></div>
+</div>
+</div>
+</div>
+<section class="reading" id="worth"><h2>Worth</h2><p><a href="https://github.com/pmarreck/core_math_wasm/blob/yolo/docs/batch-runtime.md#language">Worth</a> is a bounded, Forth-like language for running a calculation inside WebAssembly. Put operands before the operation. Here each <code>{}</code> takes the next argument, <code>hypot</code> computes the diagonal, and <code>f.</code> returns the floating-point result.</p>
+<pre class="console"><code>$ core-math-wasm &#39;{} {} hypot f.&#39; 8.0 15.0
+17</code></pre>
+<p>Compile once and reuse the program with new inputs. Separate integer and floating-point stacks, bounded loops and a total work limit keep execution predictable. <a href="https://github.com/pmarreck/core_math_wasm/blob/yolo/docs/batch-runtime.md#language">Language reference</a></p>
+</section>
+<section class="reading" id="benchmark">
+<h2>One call for a whole point cloud</h2>
+<p>Rotate and translate a set of 2D points. The scalar loop calls Wasm four times for multiplication, three times for addition and once for subtraction per point. A precompiled <a href="#worth">Worth</a> program runs the same operations across the entire set in one call. That amortizes the cost of entering Wasm and allows SIMD across points.</p>
+<pre><code>rf64_2 rf64_0 rf64_4 fmul fadd rf64_1 rf64_5 fmul fsub wf64_6
+  rf64_3 rf64_0 rf64_5 fmul fadd rf64_1 rf64_4 fmul fadd wf64_7</code></pre>
+<p>Registers 0 and 1 hold x and y. Registers 2 through 5 hold the translation, cosine and sine. The program writes both coordinates to columns 6 and 7.</p>
+<div class="row">
+<label>Points per cloud <select id="points"><option>128</option><option selected>512</option><option>1024</option><option>4096</option></select></label>
+<button id="start" disabled>Run benchmark</button><button id="stop" hidden>Cancel</button>
+</div>
+<p id="status" role="status">The live comparison requires JavaScript and WebAssembly.</p>
+<div id="results" hidden>
+<table><thead><tr><th>Path</th><th>Calls per cloud</th><th>Median µs per cloud</th></tr></thead>
+<tbody><tr><td>Individual Wasm</td><td id="calls"></td><td id="individual"></td></tr>
+<tr><td><a href="#worth">Worth</a> batch</td><td>1</td><td id="batched"></td></tr></tbody></table>
+<p id="checks"></p><p id="setup"></p>
+</div>
+<p><small>Both paths use shared binary64 inputs and preallocated outputs. A local worker warms each path twice, then alternates the order for ten paired trials. It checks every coordinate and both checksums after each pair. Times exclude loading, setup, compilation and verification. Browser timing is illustrative and varies by device and load.</small></p>
+</section>
+<section class="reading" id="native"><h2 id="covariance-forecasts-79-as-fast-as-native-javascript-on-one-cpu">Covariance forecasts 7.9× as fast as native JavaScript on one CPU</h2>
+<p>One application thread ran <strong>128 six-step, order-32 covariance forecasts in 8.5 ms</strong> using precompiled Wasm SIMD. Native JavaScript took 66.9 ms. Each forecast returns the full covariance matrix, observation variance, and likelihood. The benchmark checks every result for exact equality.</p>
+<table>
+<thead>
+<tr>
+<th>Serial execution path</th>
+<th style="text-align: right;">Warmed median wall time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Native JavaScript</td>
+<td style="text-align: right;">66.9 ms</td>
+</tr>
+<tr>
+<td>Direct Wasm <code>cr_logf</code> and <code>cr_expf</code>, matrices in JavaScript</td>
+<td style="text-align: right;">67.0 ms</td>
+</tr>
+<tr>
+<td>Precompiled Wasm, scalar matrix kernels</td>
+<td style="text-align: right;">26.0 ms</td>
+</tr>
+<tr>
+<td>Precompiled Wasm, SIMD matrix kernels</td>
+<td style="text-align: right;"><strong>8.5 ms</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Measured with one logical CPU available on an AMD Ryzen Threadripper 3990X, Linux amd64, and Node 24.22.3. The timed runs include input staging and output collection. The program is compiled once before timing.</p>
+<pre class="sh"><code>./bm --case covariance_1 --seed 42</code></pre>
+<p><a href="https://github.com/pmarreck/core_math_wasm/blob/yolo/docs/boundary-benchmark.md#eight-column-matrix-kernel">Single-thread benchmark details and matrix-size sweep</a></p>
+</section>
+</main>
+<details><summary>Runtime and licenses</summary>
+<p>The browser calls the packaged 3D Essentials SIMD exports locally. Ghostty accepts only numeric arguments. All demo state lives in memory. Reload to start over.</p>
+<a href="licenses/core-math-wasm.txt">Core Math Wasm</a> · <a href="licenses/CORE-MATH.txt">CORE-MATH</a> · <a href="licenses/Zig.txt">Zig</a> · <a href="licenses/musl.txt">musl</a> · <a href="licenses/wasi-libc/LICENSE">WASI libc</a> · <a href="ghostty-LICENSE.txt">ghostty-web</a> · <a href="libghostty-LICENSE.txt">Ghostty</a>
+</details>
+<script src="ghostty.js" defer></script>
+<script type="module" src="app.mjs"></script>
+</body>
+</html>

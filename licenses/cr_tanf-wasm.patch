@@ -1,0 +1,16 @@
+--- a/upstream/src/binary32/tan/tanf.c
++++ b/upstream/src/binary32/tan/tanf.c
+@@ -41,5 +41,5 @@
+    https://gcc.gnu.org/gcc-10/changes.html,
+    and in clang 17 */
+-#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__))
++#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__) || defined(__wasm__))
+ # define roundeven_finite(x) __builtin_roundeven (x)
+ #else
+@@ -164,5 +164,5 @@
+ #endif
+     feraiseexcept(FE_INVALID);
+-    return __builtin_nanf("tinf"); // inf
++    return __builtin_nanf(""); // inf
+   }
+   double z2 = z*z, z4 = z2*z2;

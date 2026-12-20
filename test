@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -eu
+cd -- "$(dirname -- "$0")"
+nix build --no-link .#checks.x86_64-linux.complete

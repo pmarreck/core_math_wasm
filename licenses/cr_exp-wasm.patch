@@ -1,0 +1,17 @@
+--- a/upstream/src/binary64/exp/exp.c
++++ b/upstream/src/binary64/exp/exp.c
+@@ -27,2 +27,3 @@
+ #include <stdint.h>
++#include "product-error.h"
+ #ifdef CORE_MATH_SUPPORT_ERRNO
+@@ -45,3 +46,3 @@
+    and in clang 17 */
+-#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__))
++#if ((defined(__GNUC__) && __GNUC__ >= 10) || (defined(__clang__) && __clang_major__ >= 17)) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__) || defined(__i386__) || defined(__wasm__))
+ # define roundeven_finite(x) __builtin_roundeven (x)
+@@ -393,3 +394,4 @@
+   double t1h = t1[i1][1], t1l = t1[i1][0];
+-  double tl, th = muldd(t0h,t0l, t1h,t1l, &tl);
++  double th = t1h*t0h;
++  double tl = (t1h*t0l + t1l*t0h) + cm_unit_product_error(t1h,t0h,th);
+   static const double l2h = 0x1.62e42ffp-13, l2l = 0x1.718432a1b0e26p-47;

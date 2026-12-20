@@ -1,0 +1,9 @@
+--- a/upstream/src/binary64/tan/tan.c
++++ b/upstream/src/binary64/tan/tan.c
+@@ -27,6 +27,5 @@
+ #include <stdint.h>
+-#include <inttypes.h>
+ #include <fenv.h> // for fegetround, FE_TONEAREST, FE_DOWNWARD, FE_UPWARD
+ #ifdef CORE_MATH_SUPPORT_ERRNO
+ #include <errno.h>
+ #endif

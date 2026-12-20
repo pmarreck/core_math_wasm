@@ -1,0 +1,42 @@
+--- a/upstream/src/binary64/hypot/hypot.c
++++ b/upstream/src/binary64/hypot/hypot.c
+@@ -26,4 +26,5 @@
+
+ #include <stdint.h>
++#include "product-error.h"
+ #ifdef CORE_MATH_SUPPORT_ERRNO
+ #include <errno.h>
+@@ -221,5 +222,5 @@
+ double cr_hypot(double x, double y){
+ #if defined(CORE_MATH_CHECK_INEXACT)
+-  volatile fexcept_t flag = get_flags();
++  const fexcept_t flag = get_flags();
+ #endif
+   b64u64_u xi = {.f = x}, yi = {.f = y};
+@@ -248,5 +249,5 @@
+     {
+ #if !defined(CORE_MATH_CHECK_INEXACT)
+-      volatile fexcept_t flag = get_flags();
++      const fexcept_t flag = get_flags();
+ #endif
+       /* we can't have x=0 here since then y=0 because 0<=y<=x,
+@@ -275,9 +276,9 @@
+   x = xd.f;
+   y = yd.f;
+-  double x2 = x*x, dx2 = __builtin_fma(x,x,-x2);
+-  double y2 = y*y, dy2 = __builtin_fma(y,y,-y2);
++  double x2 = x*x, dx2 = cm_scaled_square_error(x,x2);
++  double y2 = y*y, dy2 = cm_scaled_square_error(y,y2);
+   double r2 = x2 + y2, ir2 = 0.5/r2, dr2 = ((x2 - r2) + y2) + (dx2 + dy2);
+   double th = __builtin_sqrt(r2), rsqrt = th*ir2;
+-  double dz = dr2 - __builtin_fma(th,th,-r2), tl = rsqrt*dz;
++  double dz = dr2 - cm_scaled_square_error(th,r2), tl = rsqrt*dz;
+   th = fasttwosum(th, tl, &tl);
+   b64u64_u thd = {.f = th}, tld = {.f = __builtin_fabs(tl)};
+@@ -291,5 +292,5 @@
+   {
+ #if !defined(CORE_MATH_CHECK_INEXACT)
+-    volatile fexcept_t flag = get_flags();
++    const fexcept_t flag = get_flags();
+ #endif
+     thd.f = as_hypot_hard(x,y,flag);
