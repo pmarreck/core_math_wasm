@@ -4,7 +4,7 @@
 
 **Run correctly rounded math in a browser or from the command line.**
 Call [CORE-MATH](https://core-math.gitlabpages.inria.fr/) functions directly
-or batch a calculation in Worth and reuse it across jobs. On one Linux CPU,
+or batch a calculation in [Worth](#worth) and reuse it across jobs. On one Linux CPU,
 precompiled Wasm SIMD ran [128 covariance forecasts](docs/boundary-benchmark.md#eight-column-matrix-kernel)
 in 8.5 ms versus 66.9 ms for JavaScript. For a quick check, find the
 diagonal of a 3-by-4 rectangle.
@@ -14,8 +14,24 @@ $ core-math-wasm --scalar cr_hypot 3 4
 5
 ```
 
+From a checkout with Nix, run `nix run .#core-math-wasm -- --scalar cr_hypot 3 4`.
 Integrating from an AI agent or a new Wasm host? Start with the
 [integration guide](docs/llm-integration.md) or the [LLM index](llms.txt).
+
+## Worth
+
+[Worth](docs/batch-runtime.md#language) is a bounded, Forth-like language for running a calculation inside
+WebAssembly. Put operands before the operation. Here each `{}` takes the
+next argument, `hypot` computes the diagonal, and `f.` returns the floating-point result.
+
+```console
+$ core-math-wasm '{} {} hypot f.' 8.0 15.0
+17
+```
+
+Compile once and reuse the program with new inputs. Separate integer and
+floating-point stacks, bounded loops and a total work limit keep execution
+predictable. [Language reference](docs/batch-runtime.md#language)
 
 ## Covariance forecasts 7.9× as fast as native JavaScript on one CPU
 
