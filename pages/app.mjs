@@ -88,16 +88,15 @@ function display(data) {
   if (data.error) return data.error;
   if (data.mismatch !== null || data.left !== data.right)
     return 'Mismatch at point '+(data.mismatch+1)+' in round '+data.round+'. Checksums '+data.left+' and '+data.right+'.';
-  const median = key => {
-    const times = data.trials.map(t=>t[key]).sort((a,b)=>a-b);
-    const us = (times[4]+times[5])*500/data.passes;
-    return us ? us.toPrecision(4) : 'Below timer resolution';
-  };
+  const format = us => us ? us.toPrecision(4) : 'Below timer resolution';
   q('#calls').textContent = (8*data.points).toLocaleString('en-US');
-  q('#individual').textContent = median('scalar');
-  q('#batched').textContent = median('worth');
+  q('#batchCalls').textContent = data.batchCalls;
+  q('#individual').textContent = format(data.median.scalar);
+  q('#batched').textContent = format(data.median.worth);
   q('#checks').textContent = 'Scalar checksum '+data.left+' · Batch checksum '+data.right;
-  q('#setup').textContent = 'Setup '+data.setupMs.toFixed(2)+' ms · Compilation '+data.compileMs.toFixed(2)+' ms · '+data.passes+' clouds per trial';
+  q('#setup').textContent = 'Setup '+data.setupMs.toFixed(2)+' ms · Compilation '+data.compileMs.toFixed(2)
+    +' ms · Clouds per trial '+data.passes.scalar.toLocaleString('en-US')+' individual, '
+    +data.passes.worth.toLocaleString('en-US')+' batched';
   q('#results').hidden = false;
   return 'Both coordinates matched for all '+data.points+' points in all 12 rounds.';
 }
