@@ -1,4 +1,4 @@
-{ pkgs, product, readme }:
+{ pkgs, product, readme, version, languageSimd, languageCRounding }:
 let
   # This release bundles the terminal and libghostty Wasm in a single script.
   ghostty = pkgs.fetchurl {
@@ -12,14 +12,19 @@ in pkgs.runCommand "core-math-pages" {
   tar xzf ${ghostty} package/dist/ghostty-web.umd.cjs package/LICENSE
   cp package/dist/ghostty-web.umd.cjs "$out/ghostty.js"
   cp ${product}/lib/core-math.wasm "$out/"
+  cp ${languageSimd}/lib/core-math.wasm "$out/full.wasm"
+  cp ${languageCRounding}/lib/core-math.wasm "$out/directed.wasm"
+  cp ${languageSimd}/share/core-math/{scalar.mjs,kernels.json} "$out/"
+  cmp ${languageSimd}/share/core-math/kernels.json ${languageCRounding}/share/core-math/kernels.json
+  cp ${../cli/command.mjs} "$out/core-math-wasm.mjs"
   cp ${product}/share/core-math/batch{,-abi,-direct,-results}.mjs "$out/"
   cp -r ${product}/share/core-math/licenses "$out/"
   cp package/LICENSE "$out/ghostty-LICENSE.txt"
   cp ${./libghostty-LICENSE.txt} "$out/libghostty-LICENSE.txt"
   cp ${./icon.png} "$out/icon.png"
   cp ${./preview.png} "$out/preview.png"
-  cp ${./.}/{app,terminal,benchmark,worker}.mjs "$out/"
-  node ${./generate.mjs} ${readme} ${./page.html} "$out"
+  cp ${./.}/{app,terminal,benchmark,worker,runner,command-worker,console}.mjs "$out/"
+  node ${./generate.mjs} ${readme} ${./page.html} "$out" '${version}' ${languageSimd}/share/core-math/provenance.json
   cp "$out/README.html" "$out/index.html"
   touch "$out/.nojekyll"
 ''

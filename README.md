@@ -15,7 +15,7 @@ $ core-math-wasm --scalar cr_hypot 3 4
 ```
 
 [Try the interactive math lab](https://pmarreck.github.io/core_math_wasm/README.html)
-to change the inputs, plot an angle or a power, and
+to plot a function, [run the CLI in your browser](https://pmarreck.github.io/core_math_wasm/README.html#terminal), or
 [compare individual Wasm calls with a batched transform](https://pmarreck.github.io/core_math_wasm/README.html#benchmark).
 
 From a checkout with Nix, run `nix run .#core-math-wasm -- --scalar cr_hypot 3 4`.
@@ -24,7 +24,12 @@ Integrating from an AI agent or a new Wasm host? Start with the
 
 Build the interactive README with `nix build .#pages` and serve the
 `result` directory over HTTP. The page uses local WebAssembly modules,
-a Ghostty terminal for numeric input and a worker for the benchmark.
+a Ghostty prompt for the plots and separate workers for the CLI and benchmark.
+The CLI shares the Node command parser and loads the full Wasm build on demand.
+Choose a kernel or enter arguments such as `'{} sincos f. f.' 0.5` after the
+fixed command. Use **Inputs** to paste stdin or select local files by name
+(4 MiB each). Shell expansion and pipes are unavailable. You can save the
+original stdout and stderr bytes, including UTF-16LE output.
 
 ## Worth
 

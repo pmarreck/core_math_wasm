@@ -218,7 +218,7 @@
         name = "core-math-wasm";
         runtimeInputs = [ pkgs.nodejs ];
         text = ''
-          exec node '${./cli/core-math-wasm.mjs}' '${languageSimd}' '${languageCRounding}' '${version}' "$@"
+          exec node '${./cli}/core-math-wasm.mjs' '${languageSimd}' '${languageCRounding}' '${version}' "$@"
         '';
       };
       batch = pkgs.runCommand "core-math-batch-fixture" { nativeBuildInputs = [ pkgs.wabt ]; } ''
@@ -416,7 +416,11 @@
           cp '${core-math}/LICENSE' "$out/share/licenses/core-math-native-reference/CORE-MATH.txt"
         '';
       };
-      pages = import ./pages { inherit pkgs; product = language3dStackArithmetic; readme = ./README.md; };
+      pages = import ./pages {
+        inherit pkgs version languageSimd languageCRounding;
+        product = language3dStackArithmetic;
+        readme = ./README.md;
+      };
       suite = pkgs.writeShellApplication {
         name = "test-suite";
         bashOptions = [ "nounset" "pipefail" ];
@@ -424,6 +428,7 @@
         text = ''
           test -f '${typescriptCheck}' || exit 1
           node '${self}/tests/pages.mjs' '${pages}' || exit "$?"
+          node '${self}/tests/cli.mjs' '${pages}' --browser || exit "$?"
           node '${self}/tests/run.mjs' '${module}' '${safe}' '${broken}' '${oracle}/bin/oracle' '${core-math}' '${batch}/batch.wasm' \
             '${language}' '${languageSafe}' '${languageSimd}' '${cli}/bin/core-math-wasm' \
             '${nativeReference}/bin/core-math-native-reference' '${atan2Vectors}' '${unary64Vectors}' '${roundingGuardControl}' '${hypotVectors}' '${rawBinary64}' '${powVectors}' \

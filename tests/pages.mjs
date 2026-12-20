@@ -104,3 +104,39 @@ for (const desktop of [true,false]) {
   assert(writes.join('').startsWith('\x1b[0m\x1b[2J\x1b[H'));
 }
 console.log('Pages: terminal initial focus, editing and clear-before-redraw passed');
+
+const {splitArgs,createRunner} = await import(pathToFileURL(join(root,'runner.mjs')));
+assert.match(html, /id="terminal"/);
+assert.match(html, /<label for="arguments">\$ core-math-wasm<\/label>/);
+assert.deepEqual(splitArgs(`--show-program '"hi\\n" echo {} .' 7`),['--show-program','"hi\\n" echo {} .','7']);
+assert.deepEqual(splitArgs(`"" a\\ b "a'b" '$0' "\\n" ; | >`),['','a b',"a'b",'$0','\\n',';','|','>']);
+assert.throws(()=>splitArgs("'3 4"), /closing/);
+assert.throws(()=>splitArgs('x\\'), /backslash/);
+const requested = [];
+const runLine = createRunner(name=>{
+  requested.push(name);
+  return readFileSync(join(root,name));
+});
+assert.match((await runLine({line:'worth --help'})).out,/Use spaces/);
+assert.deepEqual(requested,[]);
+const broken = await runLine({line:"'unterminated"});
+assert.equal(broken.status,2);
+assert.match(broken.err,/closing/);
+const matrixFile = new File(['[1,2,3,4,5,6,7,8]'],'matrix.json');
+const matrix = await runLine({line:"--data matrix.json --json '0 4 2 2 2 matmul .'",files:[matrixFile]});
+assert.deepEqual(JSON.parse(matrix.out).output,[19,22,43,50]);
+assert.match((await runLine({line:"--data ../matrix.json '1 .'",files:[matrixFile]})).err,/select the file/);
+assert.deepEqual(requested,['full.wasm']);
+const wide = await runLine({line:`'utf16 textmode "雪" echo 42 .'`});
+assert.equal(wide.out,'雪42\n');
+assert.equal(Buffer.from(wide.stdout).toString('utf16le'),wide.out);
+const commands = [...html.matchAll(/<option value="(--scalar cr_\w+ [^"]+)">/g)].map(m=>m[1]);
+const all = JSON.parse(readFileSync(join(root,'kernels.json')));
+assert.deepEqual(commands.map(line=>line.split(' ')[1]).sort(), all.map(k=>k.symbol).sort());
+for (const line of commands) {
+  const result = await runLine({line});
+  assert.equal(result.status,0,line+' '+result.err);
+  assert(result.out.trim(),line);
+}
+assert.deepEqual(requested,['full.wasm','kernels.json']);
+console.log('Browser terminal parsed quoted arguments, kept local streams and ran every scalar preset');

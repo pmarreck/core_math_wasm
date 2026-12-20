@@ -82,6 +82,26 @@ td,th {text-align:left;padding:10px 6px;border-bottom:1px solid var(--line)}
 th:last-child,td:last-child {text-align:right}
 #results {overflow-wrap:anywhere}
 #results strong {color:var(--sea)}
+#terminal {border:0;padding-top:26px}
+#terminal .row {gap:8px}
+#terminal select {min-width:0;max-width:100%;flex:0 1 265px;color:var(--ink)}
+#command .row {flex-wrap:nowrap}
+#terminal details {border:0;padding:12px 0 0}
+#terminal summary {font-size:15px}
+#terminal input {padding:6px;color:white}
+#terminal textarea {resize:vertical;min-width:0;color:white;background:#17364b;font:16px/1.45 var(--mono);border:1px solid #638594;border-radius:6px;padding:9px;width:100%}
+#terminal pre {padding:0;margin:8px 0 0;max-height:22rem;overflow:auto;line-height:1.55}
+#command {background:#132738;color:white;padding:clamp(16px,2.2vw,28px);border-radius:16px}
+#command .entry {display:flex;align-items:flex-start;gap:12px;margin-top:18px;flex-wrap:wrap}
+#command .entry label {font:16px var(--mono);color:var(--lime);line-height:43px}
+#arguments {flex:1 1 250px;max-height:14rem}
+#command .stream {border-top:1px solid #436578;margin-top:16px;padding-top:14px}
+#command a {color:var(--lime);font-size:14px}
+#command-status {font-size:14px;color:#c3dce7;margin-top:12px}
+#command-stderr {color:#ffbe99}
+#terminal .files {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px}
+#terminal .files label {display:block}
+#terminal .files label+label {margin-top:10px}
 summary {font-weight:600}
 @media(max-width:780px) {
  .grid {grid-template-columns:1fr}
@@ -99,7 +119,7 @@ summary {font-weight:600}
 <body>
 <header>
 <a class="brand" href="#demo"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#132738"/><path d="M6 25H26V6Z" fill="#d3fa83"/></svg>CORE-MATH</a>
-<nav><a href="#worth">Worth</a><a href="#benchmark">Benchmark</a><a href="https://github.com/pmarreck/core_math_wasm">GitHub ↗</a></nav>
+<nav><a href="#terminal">Terminal</a><a href="#worth">Worth</a><a href="#benchmark">Benchmark</a><a href="https://github.com/pmarreck/core_math_wasm">GitHub ↗</a></nav>
 </header>
 <main>
 <h1>CORE-MATH <span>Wasm</span></h1>
@@ -135,6 +155,59 @@ summary {font-weight:600}
 </div>
 </div>
 </div>
+<section class="reading" id="terminal">
+<h2>Run the CLI</h2>
+<p>Enter arguments after the fixed command or pick an example. Press Enter to run and Shift+Enter for a new line. Use single quotes around a <a href="#worth">Worth</a> program. Your inputs stay in this tab.</p>
+<div id="command">
+<div class="row">
+<select id="presets" aria-label="Load a command">
+<option value="">Load an example…</option>
+<optgroup label="CLI">
+<option value="--help">Help</option>
+<option value="worth --help">Worth help</option>
+<option value="--about">Build information</option>
+</optgroup>
+<optgroup label="Worth">
+<option value="'{} {} hypot f.' 8.0 15.0">Diagonal</option>
+<option value="'{} sincos f. f.' 0.5">Sine and cosine</option>
+<option value="'nearest_even integer_rounding {} {} / .' 7 2">Round ties to even</option>
+<option value="--seed 42 --stream 7 'prng_triangular f.'">Seeded random sample</option>
+<option value="--show-program ': square dup * ; {} square .' 12">Define a word</option>
+<option value="--register-frame '7 wi64_0 2.5 wf64_0 ri64_0 rf64_0 dump'">Inspect registers</option>
+<option value="--json 'u32 stacktypes {} {} wrap_add .' 4294967295 1">Wrapping addition</option>
+<option value="--c-rounding 'downward c_rounding f32 stacktypes {} sin f.' 0.5">Directed rounding</option>
+</optgroup>
+@@KERNELS@@
+</select>
+<button id="command-reset">Reset</button>
+</div>
+<div class="entry">
+<label for="arguments">$ core-math-wasm</label>
+<textarea id="arguments" rows="1" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Command arguments">--scalar cr_sincos 0.5</textarea>
+<button class="primary" id="execute" disabled>Run ↵</button><button id="cancel-command" hidden>Cancel</button>
+</div>
+<details id="inputs"><summary>Inputs · stdin and local files</summary>
+<p class="fine">Use <code>-</code> for stdin. A stdin file overrides pasted text. For <code>--data</code> or <code>--secure-seed</code>, select files and type their exact filenames. Each input can be up to 4 MiB. Use test seeds only.</p>
+<div class="files">
+<label>stdin (UTF-8)<textarea id="stdin" rows="4" spellcheck="false" placeholder="3 4 + ."></textarea></label>
+<div>
+<label>stdin file<input type="file" id="stdin-file"></label>
+<label>Named files<input type="file" multiple id="files"></label>
+</div>
+</div>
+</details>
+<div class="stream">
+<div class="row"><span class="eyebrow">stdout</span><a id="save-out" download="stdout.bin" hidden>Save bytes</a></div>
+<pre id="command-stdout"></pre>
+</div>
+<div class="stream" id="diagnostics" hidden>
+<div class="row"><span class="eyebrow">stderr</span><a id="save-err" download="stderr.bin" hidden>Save bytes</a></div>
+<pre id="command-stderr"></pre>
+</div>
+<div id="command-status" role="status">The terminal requires JavaScript and WebAssembly.</div>
+</div>
+<p><small>Use ↑ and ↓ to recall commands (Alt+↑ or Alt+↓ for multiline input). This prompt runs only core-math-wasm. It supports quoting and escaping, with no shell expansion, pipes or redirects. Reset clears the session. The full Wasm module loads on first use.</small></p>
+</section>
 <section class="reading" id="worth"><h2>Worth</h2>@@WORTH@@</section>
 <section class="reading" id="benchmark">
 <h2>Rotate up to 4,096 points per call</h2>
@@ -157,10 +230,11 @@ summary {font-weight:600}
 <section class="reading" id="native">@@NATIVE@@</section>
 </main>
 <details><summary>Runtime and licenses</summary>
-<p>The browser calls the packaged 3D Essentials SIMD exports locally. Ghostty accepts only numeric arguments. All demo state lives in memory. Reload to start over.</p>
+<p>The plots and benchmark use 3D Essentials SIMD. Ghostty accepts numeric arguments for the plots. The CLI terminal uses the full SIMD build or the C rounding build in a local worker. All demo state lives in memory. Reload to start over.</p>
 <a href="licenses/core-math-wasm.txt">Core Math Wasm</a> · <a href="licenses/CORE-MATH.txt">CORE-MATH</a> · <a href="licenses/Zig.txt">Zig</a> · <a href="licenses/musl.txt">musl</a> · <a href="licenses/wasi-libc/LICENSE">WASI libc</a> · <a href="ghostty-LICENSE.txt">ghostty-web</a> · <a href="libghostty-LICENSE.txt">Ghostty</a>
 </details>
 <script src="ghostty.js" defer></script>
+<script type="module" src="console.mjs"></script>
 <script type="module" src="app.mjs"></script>
 </body>
 </html>

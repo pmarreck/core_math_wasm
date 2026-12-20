@@ -1,9 +1,22 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
+import {readFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
 
 const [cli] = process.argv.slice(2);
+const browser = process.argv[3] === '--browser';
+const assets = pathToFileURL(cli + '/');
+const runner = browser && (await import(new URL('runner.mjs',assets)))
+  .createRunner(name=>readFile(new URL(name,assets)));
 const checks = [];
 function launch(args, input, binary = false) {
+  if (browser) {
+    // Exercise word splitting too, including embedded quotes and empty strings.
+    const line = args.map(x=>"'"+x.replaceAll("'", "'\\''")+"'").join(' ');
+    const collect = bytes => binary ? Buffer.from(bytes) : Buffer.from(bytes).toString();
+    return runner({line,stdin:new Blob([input ?? ''])}).then(({status,stdout,stderr})=>
+      ({status,stdout:collect(stdout),stderr:collect(stderr)}));
+  }
   return new Promise((resolve, reject) => {
     const child = spawn(cli, args, {env:{...process.env, PF:'spoof', VARIANT:'spoof'}});
     const stdout = [], stderr = [];
@@ -103,7 +116,9 @@ success(['{0} cr_sqrtf16 f.', '0x4400'], '0x4000\n');
 failure(['--scalar', 'cr_hypot', '3'], 2, /cr_hypot expects 2 f64 arguments, got 1/);
 failure(['--scalar', 'cr_missing', '3'], 2, /unknown or unlinked CORE-MATH kernel cr_missing/);
 failure(['0.0 cr_sinf f. 0.0 cr_cos f.'], 1, /cr_sinf requires f32.*cr_cos requires f64/);
-success(['--about'], /^core-math-wasm \d+\.\d+\.\d+ — .+; PF=linux-amd64 BUILD=(?:r\d+-[a-f0-9]{6}|unavailable)\n$/);
+success(['--about'], browser
+  ? /^core-math-wasm \d+\.\d+\.\d+ — .+; PF=browser-wasm32 BUILD=(?:r\d+-[a-f0-9]{6}|unavailable)\n$/
+  : /^core-math-wasm \d+\.\d+\.\d+ — .+; PF=linux-amd64 BUILD=(?:r\d+-[a-f0-9]{6}|unavailable)\n$/);
 success(['-V'], /^\d+\.\d+\.\d+\n$/);
 success(['0 {0} repeat {1} add end .', '7', '-9'], '-63\n');
 success(['{1} {0} sub . 2.5 f.', '12', '31'], '19\n2.5\n');
