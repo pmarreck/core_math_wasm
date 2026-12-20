@@ -74,10 +74,15 @@ console.log('Pages: scalar examples, exact geometry, work counts, mismatch and t
 const {openTerminal} = await import(pathToFileURL(join(root,'terminal.mjs')));
 const writes = [];
 const input = {focus(){document.activeElement = this;}, setAttribute(){}};
-let type;
+let type, options, active = true;
+const events = {};
+const listen = (name,fn)=>{ events[name] = fn; };
+globalThis.window = {addEventListener:listen};
+
 globalThis.GhosttyWeb = {
   init(){},
   Terminal:class {
+    constructor(){ options = this.options = {}; }
     open(mount){setTimeout(()=>{if (mount.connected) document.activeElement = mount;},0);}
     resize(){}
     write(s){writes.push(s);}
@@ -88,8 +93,9 @@ globalThis.GhosttyWeb = {
 Object.defineProperty(navigator,'maxTouchPoints',{value:0});
 globalThis.location = {hash:''};
 globalThis.ResizeObserver = class {observe(){}};
-globalThis.document = {body:{},createElement:()=>({})};
-const host = {querySelector:()=>input,append(mount){mount.connected = true;}};
+globalThis.document = {hasFocus:()=>active,body:{},createElement:()=>({})};
+const host = {addEventListener:listen,matches:selector=>selector===':focus-within' && document.activeElement===input,
+  querySelector:()=>input,append(mount){mount.connected = true;}};
 for (const desktop of [true,false]) {
   globalThis.matchMedia = ()=>({matches:desktop});
   document.activeElement = document.body;
@@ -97,12 +103,29 @@ for (const desktop of [true,false]) {
   const term = await openTerminal(host,arg=>{line = arg;});
   await new Promise(resolve=>setTimeout(resolve,0));
   assert.equal(document.activeElement,desktop ? input : document.body);
+  assert.equal(options.cursorBlink,desktop);
+  input.focus();
+  events.focusin();
+  assert.equal(options.cursorBlink,true);
+  active = false;
+  events.blur();
+  assert.equal(options.cursorBlink,false);
+  active = true;
+  events.focus();
+  assert.equal(options.cursorBlink,true);
+  document.activeElement = document.body;
+  events.focusout();
+  assert.equal(options.cursorBlink,false);
+  input.focus();
+  events.focusin();
+  assert.equal(options.cursorBlink,true);
   type('8 12\b5\r');
   assert.equal(line,'8 15');
   writes.length = 0;
   term.reset('cr_pow 3 2',9);
   assert(writes.join('').startsWith('\x1b[0m\x1b[2J\x1b[H'));
 }
+assert.match(html,/#tty,#tty \* \{caret-color:transparent\}/);
 console.log('Pages: terminal initial focus, editing and clear-before-redraw passed');
 
 const {splitArgs,createRunner} = await import(pathToFileURL(join(root,'runner.mjs')));
