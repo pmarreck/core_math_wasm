@@ -22,9 +22,14 @@ From a checkout with Nix, run `nix run .#core-math-wasm -- --scalar cr_hypot 3 4
 Integrating from an AI agent or a new Wasm host? Start with the
 [integration guide](docs/llm-integration.md) or the [LLM index](llms.txt).
 
-Build the interactive README with `nix build .#pages` and serve the
-`result` directory over HTTP. The page uses local WebAssembly modules,
-a Ghostty prompt for the plots and separate workers for the CLI and benchmark.
+Build the interactive Elm README with `nix build .#pages` and serve the
+`result` directory over HTTP. Both the root page and README.html run the
+same optimized [Elm app](pages/elm/src/Main.elm). Elm manages the plots,
+command form, history navigation and benchmark results. The plot prompt uses
+Ghostty. Separate workers run the CLI and benchmark locally, so you can
+cancel either one. The full `./test` includes Elm formatting, unit tests and
+`elm-review`.
+
 The CLI shares the Node command parser and loads the full Wasm build on demand.
 Choose a kernel or enter arguments such as `'{} sincos f. f.' 0.5` after the
 fixed command. Use **Inputs** to paste stdin or select local files by name

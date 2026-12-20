@@ -24,7 +24,8 @@ in pkgs.runCommand "core-math-pages" {
   cp ${./libghostty-LICENSE.txt} "$out/libghostty-LICENSE.txt"
   cp ${./icon.png} "$out/icon.png"
   cp ${./preview.png} "$out/preview.png"
-  cp ${./.}/{app,terminal,benchmark,worker,runner,command-worker,console}.mjs "$out/"
+  cp ${import ./elm { inherit pkgs; }}/elm.min.js "$out/"
+  cp ${./.}/{app,terminal,benchmark,worker,runner,command-worker}.mjs "$out/"
   node ${./generate.mjs} ${readme} ${./page.html} "$out" '${version}' ${languageSimd}/share/core-math/provenance.json
   cp "$out/README.html" "$out/index.html"
   touch "$out/.nojekyll"

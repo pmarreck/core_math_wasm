@@ -427,6 +427,7 @@
         runtimeInputs = [ pkgs.nodejs pkgs.wabt pkgs.wasmtime ];
         text = ''
           test -f '${typescriptCheck}' || exit 1
+          test -f '${import ./pages/elm/checks.nix { inherit pkgs; }}' || exit 1
           node '${self}/tests/pages.mjs' '${pages}' || exit "$?"
           node '${self}/tests/cli.mjs' '${pages}' --browser || exit "$?"
           node '${self}/tests/run.mjs' '${module}' '${safe}' '${broken}' '${oracle}/bin/oracle' '${core-math}' '${batch}/batch.wasm' \

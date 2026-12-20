@@ -115,6 +115,36 @@ summary {font-weight:600}
  button,input {padding:7px}
  table {font-size:14px}
 }
+#workspace>*,#reference>* {min-width:0}
+#arguments {field-sizing:content}
+details[open]>summary {color:var(--sea);text-decoration:underline;text-underline-offset:4px}
+#command details[open]>summary {color:var(--lime)}
+summary:hover,summary:focus-visible {text-decoration:underline;text-underline-offset:4px}
+button:disabled,select:disabled {cursor:default;opacity:.55}
+a,input[type=file],input::file-selector-button {cursor:pointer}
+.reading pre {overflow:auto}
+details>summary {padding:10px 0}
+@media(min-width:1650px) {
+ body {max-width:3100px}
+ #workspace,#reference {display:grid;gap:clamp(24px,2vw,60px);grid-template-columns:1.15fr 1fr;align-items:start}
+ #terminal {padding-top:0}
+ #reference {border-top:1px solid var(--line)}
+ #benchmark {border:none}
+ .plot svg {height:clamp(285px,14vw,480px)}
+ #command pre {max-height:34vh}
+ #native {column-count:2;column-gap:5vw}
+ #native h2 {column-span:all}
+ #native pre,#native table {break-inside:avoid}
+}
+@media(max-width:450px) {
+ header {align-items:flex-start}
+ header nav {gap:10px}
+ #tools a {padding:6px}
+ .row {gap:6px}
+ #command .entry {gap:6px}
+ #arguments {flex-basis:170px}
+ td,th {padding:7px 3px;font-size:13px}
+}
 </style>
 </head>
 <body>
@@ -125,7 +155,8 @@ summary {font-weight:600}
 <main>
 <h1>CORE-MATH <span>Wasm</span></h1>
 <div class="intro">@@LEAD@@</div>
-<div id="demo">
+<div id="workspace">
+<div id="diagram"><div id="demo">
 <nav id="tools" hidden aria-label="Function">
 <a href="#hypot">cr_hypot</a><a href="#atan2">cr_atan2</a><a href="#pow">cr_pow</a>
 </nav>
@@ -156,10 +187,11 @@ summary {font-weight:600}
 </div>
 </div>
 </div>
+</div>
 <section class="reading" id="terminal">
 <h2>Run the CLI</h2>
 <p>Enter arguments after the fixed command or pick an example. Press Enter to run and Shift+Enter for a new line. Use single quotes around a <a href="#worth">Worth</a> program. Your inputs stay in this tab.</p>
-<div id="command">
+<div id="command-mount"><div id="command">
 <div class="row">
 <select id="presets" aria-label="Load a command">
 <option value="">Load an example…</option>
@@ -207,15 +239,18 @@ summary {font-weight:600}
 </div>
 <div id="command-status" role="status">The terminal requires JavaScript and WebAssembly.</div>
 </div>
+</div>
 <p><small>Use ↑ and ↓ to recall commands (Alt+↑ or Alt+↓ for multiline input). This prompt runs only core-math-wasm. It supports quoting and escaping, with no shell expansion, pipes or redirects. Reset clears the session. The full Wasm module loads on first use.</small></p>
 </section>
+</div>
+<div id="reference">
 <section class="reading" id="worth"><h2>Worth</h2>@@WORTH@@</section>
 <section class="reading" id="benchmark">
 <h2>Rotate up to 4,096 points per call</h2>
 <p>Rotate and translate a cloud of 2D points. The scalar loop calls Wasm four times for multiplication, three times for addition and once for subtraction per point. A precompiled <a href="#worth">Worth</a> program runs the same operations on up to 4,096 points in one call. Larger clouds use multiple calls. Each call spreads the cost of entering Wasm across the batch and allows SIMD across points.</p>
 <pre><code>@@PROGRAM@@</code></pre>
 <p>Registers 0 and 1 hold x and y. Registers 2 through 5 hold the translation, cosine and sine. The program writes both coordinates to columns 6 and 7.</p>
-<div class="row">
+<div id="measure"><div class="row">
 <label>Points per cloud <select id="points"><option>128</option><option selected>512</option><option>1024</option><option>4096</option><option>8192</option><option>16384</option></select></label>
 <button id="start" disabled>Run benchmark</button><button id="stop" hidden>Cancel</button>
 </div>
@@ -226,8 +261,10 @@ summary {font-weight:600}
 <tr><td><a href="#worth">Worth</a> batch</td><td id="batchCalls"></td><td id="batched"></td></tr></tbody></table>
 <p id="checks"></p><p id="setup"></p>
 </div>
+</div>
 <p><small>Both paths share binary64 inputs and use preallocated outputs. During warmup, a local worker repeats the same sequence of translations up to 128 times per path to target at least 4 ms per measurement. It divides each time by the number of clouds and reports the median of ten trials. The worker alternates which path runs first and checks every final coordinate and both checksums after each pair. Times exclude loading, setup, compilation and verification. Browser timing is illustrative and varies by device and load.</small></p>
 </section>
+</div>
 <section class="reading" id="native">@@NATIVE@@</section>
 </main>
 <details><summary>Runtime and licenses</summary>
@@ -235,7 +272,7 @@ summary {font-weight:600}
 <a href="licenses/core-math-wasm.txt">Core Math Wasm</a> · <a href="licenses/CORE-MATH.txt">CORE-MATH</a> · <a href="full.tar.gz">All kernel notices (tar.gz)</a> · <a href="licenses/Zig.txt">Zig</a> · <a href="licenses/musl.txt">musl</a> · <a href="licenses/wasi-libc/LICENSE">WASI libc</a> · <a href="ghostty-LICENSE.txt">ghostty-web</a> · <a href="libghostty-LICENSE.txt">Ghostty</a>
 </details>
 <script src="ghostty.js" defer></script>
-<script type="module" src="console.mjs"></script>
+<script src="elm.min.js" defer></script>
 <script type="module" src="app.mjs"></script>
 </body>
 </html>
