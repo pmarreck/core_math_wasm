@@ -66,7 +66,7 @@ input {background:#17364b;width:100%;display:block;margin-top:4px}
 #reset {border:0;text-decoration:underline;font-size:14px;min-height:24px;padding:0}
 #reset:hover {color:var(--lime)}
 .terminal {border-top:1px solid #436578;padding-top:12px}
-#tty {overflow:hidden;min-height:102px}
+#tty {position:relative;overflow:hidden;min-height:102px}
 #tty,#tty * {caret-color:transparent}
 #tty:focus-within {box-shadow:0 2px var(--lime)}
 pre {white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;color:white;background:#132738;border-radius:10px;padding:18px}
@@ -276,7 +276,7 @@ summary {font-weight:600}
 </main>
 <details><summary>Runtime and licenses</summary>
 <p>The plots and benchmark use 3D Essentials SIMD. Ghostty accepts numeric arguments for the plots. The CLI terminal uses the full SIMD build or the C rounding build in a local worker. All demo state lives in memory. Reload to start over.</p>
-<a href="licenses/core-math-wasm.txt">Core Math Wasm</a> · <a href="licenses/CORE-MATH.txt">CORE-MATH</a> · <a href="licenses/Zig.txt">Zig</a> · <a href="licenses/musl.txt">musl</a> · <a href="licenses/wasi-libc/LICENSE">WASI libc</a> · <a href="ghostty-LICENSE.txt">ghostty-web</a> · <a href="libghostty-LICENSE.txt">Ghostty</a>
+<a href="licenses/core-math-wasm.txt">Core Math Wasm</a> · <a href="licenses/CORE-MATH.txt">CORE-MATH</a> · <a href="full.tar.gz">All kernel notices (tar.gz)</a> · <a href="licenses/Zig.txt">Zig</a> · <a href="licenses/musl.txt">musl</a> · <a href="licenses/wasi-libc/LICENSE">WASI libc</a> · <a href="ghostty-LICENSE.txt">ghostty-web</a> · <a href="libghostty-LICENSE.txt">Ghostty</a>
 </details>
 <script src="ghostty.js" defer></script>
 <script type="module" src="console.mjs"></script>
