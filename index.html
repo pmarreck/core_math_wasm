@@ -115,6 +115,36 @@ summary {font-weight:600}
  button,input {padding:7px}
  table {font-size:14px}
 }
+#workspace>*,#reference>* {min-width:0}
+#arguments {field-sizing:content}
+details[open]>summary {color:var(--sea);text-decoration:underline;text-underline-offset:4px}
+#command details[open]>summary {color:var(--lime)}
+summary:hover,summary:focus-visible {text-decoration:underline;text-underline-offset:4px}
+button:disabled,select:disabled {cursor:default;opacity:.55}
+a,input[type=file],input::file-selector-button {cursor:pointer}
+.reading pre {overflow:auto}
+details>summary {padding:10px 0}
+@media(min-width:1650px) {
+ body {max-width:3100px}
+ #workspace,#reference {display:grid;gap:clamp(24px,2vw,60px);grid-template-columns:1.15fr 1fr;align-items:start}
+ #terminal {padding-top:0}
+ #reference {border-top:1px solid var(--line)}
+ #benchmark {border:none}
+ .plot svg {height:clamp(285px,14vw,480px)}
+ #command pre {max-height:34vh}
+ #native {column-count:2;column-gap:5vw}
+ #native h2 {column-span:all}
+ #native pre,#native table {break-inside:avoid}
+}
+@media(max-width:450px) {
+ header {align-items:flex-start}
+ header nav {gap:10px}
+ #tools a {padding:6px}
+ .row {gap:6px}
+ #command .entry {gap:6px}
+ #arguments {flex-basis:170px}
+ td,th {padding:7px 3px;font-size:13px}
+}
 </style>
 </head>
 <body>
@@ -126,7 +156,8 @@ summary {font-weight:600}
 <h1>CORE-MATH <span>Wasm</span></h1>
 <div class="intro"><p><strong>Run correctly rounded math in a browser or from the command line.</strong> Call <a href="https://core-math.gitlabpages.inria.fr/">CORE-MATH</a> functions directly or batch a calculation in <a href="#worth">Worth</a> and reuse it across jobs. On one Linux CPU, precompiled Wasm SIMD ran <a href="https://github.com/pmarreck/core_math_wasm/blob/yolo/docs/boundary-benchmark.md#eight-column-matrix-kernel">128 covariance forecasts</a> in 8.5 ms versus 66.9 ms for JavaScript. For a quick check, find the diagonal of a 3-by-4 rectangle.</p>
 </div>
-<div id="demo">
+<div id="workspace">
+<div id="diagram"><div id="demo">
 <nav id="tools" hidden aria-label="Function">
 <a href="#hypot">cr_hypot</a><a href="#atan2">cr_atan2</a><a href="#pow">cr_pow</a>
 </nav>
@@ -159,10 +190,11 @@ summary {font-weight:600}
 </div>
 </div>
 </div>
+</div>
 <section class="reading" id="terminal">
 <h2>Run the CLI</h2>
 <p>Enter arguments after the fixed command or pick an example. Press Enter to run and Shift+Enter for a new line. Use single quotes around a <a href="#worth">Worth</a> program. Your inputs stay in this tab.</p>
-<div id="command">
+<div id="command-mount"><div id="command">
 <div class="row">
 <select id="presets" aria-label="Load a command">
 <option value="">Load an example…</option>
@@ -215,8 +247,11 @@ summary {font-weight:600}
 </div>
 <div id="command-status" role="status">The terminal requires JavaScript and WebAssembly.</div>
 </div>
+</div>
 <p><small>Use ↑ and ↓ to recall commands (Alt+↑ or Alt+↓ for multiline input). This prompt runs only core-math-wasm. It supports quoting and escaping, with no shell expansion, pipes or redirects. Reset clears the session. The full Wasm module loads on first use.</small></p>
 </section>
+</div>
+<div id="reference">
 <section class="reading" id="worth"><h2>Worth</h2><p><a href="https://github.com/pmarreck/core_math_wasm/blob/yolo/docs/batch-runtime.md#language">Worth</a> is a bounded, Forth-like language for running a calculation inside WebAssembly. Put operands before the operation. Here each <code>{}</code> takes the next argument, <code>hypot</code> computes the diagonal, and <code>f.</code> returns the floating-point result.</p>
 <pre class="console"><code>$ core-math-wasm &#39;{} {} hypot f.&#39; 8.0 15.0
 17</code></pre>
@@ -228,7 +263,7 @@ summary {font-weight:600}
 <pre><code>rf64_2 rf64_0 rf64_4 fmul fadd rf64_1 rf64_5 fmul fsub wf64_6
   rf64_3 rf64_0 rf64_5 fmul fadd rf64_1 rf64_4 fmul fadd wf64_7</code></pre>
 <p>Registers 0 and 1 hold x and y. Registers 2 through 5 hold the translation, cosine and sine. The program writes both coordinates to columns 6 and 7.</p>
-<div class="row">
+<div id="measure"><div class="row">
 <label>Points per cloud <select id="points"><option>128</option><option selected>512</option><option>1024</option><option>4096</option><option>8192</option><option>16384</option></select></label>
 <button id="start" disabled>Run benchmark</button><button id="stop" hidden>Cancel</button>
 </div>
@@ -239,8 +274,10 @@ summary {font-weight:600}
 <tr><td><a href="#worth">Worth</a> batch</td><td id="batchCalls"></td><td id="batched"></td></tr></tbody></table>
 <p id="checks"></p><p id="setup"></p>
 </div>
+</div>
 <p><small>Both paths share binary64 inputs and use preallocated outputs. During warmup, a local worker repeats the same sequence of translations up to 128 times per path to target at least 4 ms per measurement. It divides each time by the number of clouds and reports the median of ten trials. The worker alternates which path runs first and checks every final coordinate and both checksums after each pair. Times exclude loading, setup, compilation and verification. Browser timing is illustrative and varies by device and load.</small></p>
 </section>
+</div>
 <section class="reading" id="native"><h2 id="covariance-forecasts-79-as-fast-as-native-javascript-on-one-cpu">Covariance forecasts 7.9× as fast as native JavaScript on one CPU</h2>
 <p>One application thread ran <strong>128 six-step, order-32 covariance forecasts in 8.5 ms</strong> using precompiled Wasm SIMD. Native JavaScript took 66.9 ms. Each forecast returns the full covariance matrix, observation variance, and likelihood. The benchmark checks every result for exact equality.</p>
 <table>
@@ -279,7 +316,7 @@ summary {font-weight:600}
 <a href="licenses/core-math-wasm.txt">Core Math Wasm</a> · <a href="licenses/CORE-MATH.txt">CORE-MATH</a> · <a href="full.tar.gz">All kernel notices (tar.gz)</a> · <a href="licenses/Zig.txt">Zig</a> · <a href="licenses/musl.txt">musl</a> · <a href="licenses/wasi-libc/LICENSE">WASI libc</a> · <a href="ghostty-LICENSE.txt">ghostty-web</a> · <a href="libghostty-LICENSE.txt">Ghostty</a>
 </details>
 <script src="ghostty.js" defer></script>
-<script type="module" src="console.mjs"></script>
+<script src="elm.min.js" defer></script>
 <script type="module" src="app.mjs"></script>
 </body>
 </html>

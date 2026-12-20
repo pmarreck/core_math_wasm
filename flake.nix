@@ -12,7 +12,7 @@
       wasm-validate core-math.wasm
       wasm-validate full.wasm
       wasm-validate directed.wasm
-      node --check console.mjs
+      node --check elm.min.js
       node --check command-worker.mjs
       node --check app.mjs
       node --check terminal.mjs

@@ -22,7 +22,8 @@ export async function openTerminal(element, submit) {
   window.addEventListener('blur',syncCursor);
   const fit = () => terminal.resize(Math.max(20,Math.floor(element.clientWidth/9)),6);
   fit();
-  new ResizeObserver(fit).observe(element);
+  const observer = new ResizeObserver(fit);
+  observer.observe(element);
   let line = '';
   const prompt = () => terminal.write('\x1b[33m> \x1b[0m');
   function reset(command,result) {
@@ -65,5 +66,16 @@ export async function openTerminal(element, submit) {
     input.focus({preventScroll:true});
   }
   syncCursor();
-  return {reset};
+  return {
+    reset,
+    hint(message) {terminal.writeln(message); prompt();},
+    dispose() {
+      observer.disconnect();
+      element.removeEventListener('focusin',syncCursor);
+      element.removeEventListener('focusout',syncCursor);
+      window.removeEventListener('focus',syncCursor);
+      window.removeEventListener('blur',syncCursor);
+      terminal.dispose();
+    }
+  };
 }

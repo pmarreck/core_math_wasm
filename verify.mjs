@@ -1,4 +1,5 @@
 import {execFileSync} from 'node:child_process';
+import {runInNewContext} from 'node:vm';
 import assert from 'node:assert/strict';
 import {readFileSync, existsSync} from 'node:fs';
 import {resolve, join} from 'node:path';
@@ -17,6 +18,14 @@ for (const n of [8192,16384]) assert(html.includes(`<option>${n}</option>`), `Mi
 assert.match(html, /id="batchCalls"/);
 assert(!html.includes('@@'));
 assert.equal(html, readFileSync(join(root, 'index.html'), 'utf8'));
+assert.match(html,/src="elm\.min\.js"/);
+const context = {};
+runInNewContext(readFileSync(join(root,'elm.min.js'),'utf8'),context);
+assert.deepEqual(Object.keys(context.Elm),['Main']);
+assert.equal(typeof context.Elm.Main.init,'function');
+for (const id of ['diagram','command-mount','measure']) {
+  assert.equal(html.split('id="'+id+'"').length,2,'one Elm mount for '+id);
+}
 const {experiment, compare, benchmark, calibrate, medianUs} = await import(pathToFileURL(join(root, 'benchmark.mjs')));
 const module = new WebAssembly.Module(readFileSync(join(root,'core-math.wasm')));
 const math = new WebAssembly.Instance(module).exports;
