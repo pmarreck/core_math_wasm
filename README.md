@@ -14,9 +14,17 @@ $ core-math-wasm --scalar cr_hypot 3 4
 5
 ```
 
+[Try the interactive math lab](https://pmarreck.github.io/core_math_wasm/README.html)
+to change the inputs, plot an angle or a power, and
+[compare individual Wasm calls with a batched transform](https://pmarreck.github.io/core_math_wasm/README.html#benchmark).
+
 From a checkout with Nix, run `nix run .#core-math-wasm -- --scalar cr_hypot 3 4`.
 Integrating from an AI agent or a new Wasm host? Start with the
 [integration guide](docs/llm-integration.md) or the [LLM index](llms.txt).
+
+Build the interactive README with `nix build .#pages` and serve the
+`result` directory over HTTP. The page uses local WebAssembly modules,
+a Ghostty terminal for numeric input and a worker for the benchmark.
 
 ## Worth
 

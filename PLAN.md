@@ -10,7 +10,7 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## Batching runtime
 
-- [x] Add Worth dump snapshots for interpreter, workers, and register frames with CLI table and JSON output. (context: docs/batch-runtime.md#inspect-a-program-with-dump, done: 2026-12-03T16:07:00-05:00, commit: 6ff0fa9, id: 01a23dbb61207000801173d7ca5178d1)
+- [x] Published the interactive README with three binary64 kernels and verified the Worth benchmark on desktop and narrow layouts. (commit: c17fba7, context: README.md#worth, impact: 10, exposure: 5, upfront: 5, carrying: 2, id: 01a293d751977f0cb91f06c421acfb93, done: 2026-12-20T09:43:55.287948267-05:00)
 
 
 ## CORE-MATH coverage in priority order
