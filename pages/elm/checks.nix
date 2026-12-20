@@ -21,7 +21,7 @@ pkgs.stdenvNoCC.mkDerivation {
     ];
     # elm-test-rs compiles its runner from this package; see the file.
     extraSources = [ (import ./nix/test-runner-srcs.nix) ];
-  } + ''
+  } + (import ./editor.nix { inherit pkgs; }).install + ''
     export HOME="$TMPDIR"
     elm-format --validate src tests review/src
     elm-test-rs --offline --compiler "$(command -v elm)"

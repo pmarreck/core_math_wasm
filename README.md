@@ -30,6 +30,12 @@ Ghostty. Separate workers run the CLI and benchmark locally, so you can
 cancel either one. The full `./test` includes Elm formatting, unit tests and
 `elm-review`.
 
+The plot prompt accepts up to 64 printable ASCII characters. Use Left, Right,
+Home and End to move the cursor. Backspace deletes before it and Delete
+removes the next character. Pasting inserts text without running it. Enter
+submits the whole line. Up and Down recall the last 32 entries or restore
+your draft. Reset clears the plot history.
+
 The CLI shares the Node command parser and loads the full Wasm build on demand.
 Choose a kernel or enter arguments such as `'{} sincos f. f.' 0.5` after the
 fixed command. Use **Inputs** to paste stdin or select local files by name

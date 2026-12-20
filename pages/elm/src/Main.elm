@@ -7,6 +7,7 @@ import Html.Attributes as A
 import Job exposing (State(..))
 import Json.Decode as D exposing (Decoder)
 import Json.Encode as E
+import LineEditor
 import Measure
 import Plot
 
@@ -31,6 +32,7 @@ type alias Chart =
     , terminal : String
     , serial : Int
     , state : State Plot.ResultData
+    , editor : LineEditor.Editor
     }
 
 
@@ -112,7 +114,7 @@ chart serial terminal tool =
         ( first, second ) =
             Plot.defaults tool
     in
-    compute { tool = tool, first = first, second = second, serial = serial, terminal = terminal, state = Ready }
+    compute { tool = tool, first = first, second = second, serial = serial, terminal = terminal, state = Ready, editor = LineEditor.init { limit = 64, historyLimit = 32 } }
 
 
 compute : Chart -> ( Model, Cmd Msg )
@@ -132,7 +134,7 @@ compute model =
 
 plotError : Chart -> String -> ( Model, Cmd Msg )
 plotError model message =
-    ( Diagram { model | state = Failed message }, request (Job.send "hint" model.serial (E.string message)) )
+    redraw { model | state = Failed message }
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
@@ -207,7 +209,7 @@ receive ( tag, id, data ) model =
             else
                 case Job.result (Plot.decoder m.tool) data of
                     Ok result ->
-                        ( Diagram { m | state = Done result }, request (Job.send "display" id data) )
+                        redraw { m | state = Done result }
 
                     Err problem ->
                         plotError m problem
@@ -242,13 +244,34 @@ receive ( tag, id, data ) model =
                 Err problem ->
                     invalid problem
 
-        ( "line", Diagram m ) ->
-            case D.decodeValue D.string data |> Result.map String.words of
-                Ok [ first, second ] ->
-                    compute { m | first = first, second = second }
+        ( "keys", Diagram m ) ->
+            case D.decodeValue D.string data of
+                Ok chunk ->
+                    let
+                        ( editor, submissions ) =
+                            LineEditor.feed chunk m.editor
 
-                _ ->
-                    plotError m "Enter two numbers."
+                        changed : Chart
+                        changed =
+                            { m | editor = editor }
+                    in
+                    case submissions of
+                        [] ->
+                            redraw changed
+
+                        _ ->
+                            List.foldl submit ( Diagram changed, Cmd.none ) submissions
+
+                Err problem ->
+                    invalid problem
+
+        ( "paste", Diagram m ) ->
+            case D.decodeValue D.string data of
+                Ok chunk ->
+                    redraw { m | editor = LineEditor.paste chunk m.editor }
+
+                Err problem ->
+                    invalid problem
 
         _ ->
             ( Invalid "Unexpected lab message.", Cmd.none )
@@ -268,3 +291,52 @@ view model =
 
         Benchmark _ sizes n state ->
             Measure.view sizes n state Points Run Cancel
+
+
+submit : String -> ( Model, Cmd Msg ) -> ( Model, Cmd Msg )
+submit line ( model, previous ) =
+    case model of
+        Diagram m ->
+            let
+                ( next, effect ) =
+                    case String.words line of
+                        [ first, second ] ->
+                            compute { m | first = first, second = second }
+
+                        _ ->
+                            plotError m "Enter two numbers."
+            in
+            ( next, Cmd.batch [ previous, effect ] )
+
+        _ ->
+            ( model, previous )
+
+
+redraw : Chart -> ( Model, Cmd Msg )
+redraw m =
+    let
+        line : { text : String, cursor : Int }
+        line =
+            LineEditor.snapshot m.editor
+
+        ( command, output ) =
+            case m.state of
+                Done data ->
+                    ( Plot.invocation m.tool data, String.fromFloat data.value )
+
+                Failed reason ->
+                    ( "core-math-wasm", reason )
+
+                _ ->
+                    ( "core-math-wasm", "…" )
+
+        payload : E.Value
+        payload =
+            E.object
+                [ ( "output", E.list E.string [ "$ " ++ command, output ] )
+                , ( "prefix", E.string "> " )
+                , ( "text", E.string line.text )
+                , ( "cursor", E.int line.cursor )
+                ]
+    in
+    ( Diagram m, request (Job.send "paint" m.serial payload) )

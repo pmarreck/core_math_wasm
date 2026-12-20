@@ -1,4 +1,4 @@
-module Plot exposing (ResultData, Tool, choose, decoder, defaults, request, validate, view)
+module Plot exposing (ResultData, Tool, choose, decoder, defaults, invocation, request, validate, view)
 
 import Html exposing (Html, a, button, div, form, h2, input, label, nav, p, small, span, text)
 import Html.Attributes as A
@@ -176,7 +176,7 @@ view tool ( first, second ) state terminal editA editB reset run =
                                     else
                                         Tuple.first info.args ++ " " ++ Tuple.second info.args
                                    )
-                                ++ ", then press Enter."
+                                ++ ", then press Enter. Use ← and → to edit or ↑ and ↓ for history."
                             )
                         ]
                     , div [ A.id "tty" ] []
@@ -305,3 +305,8 @@ caption x y value =
                 []
     in
     svg "text" ([ A.attribute "x" (String.fromFloat (min 318 x)), A.attribute "y" (String.fromFloat y) ] ++ width) [ text raw ]
+
+
+invocation : Tool -> ResultData -> String
+invocation tool result =
+    "core-math-wasm --scalar cr_" ++ (spec tool).name ++ " " ++ pair result.x result.y

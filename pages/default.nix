@@ -1,5 +1,6 @@
 { pkgs, product, readme, version, languageSimd, languageCRounding }:
 let
+  editor = import ./elm/editor.nix { inherit pkgs; };
   # This release bundles the terminal and libghostty Wasm in a single script.
   ghostty = pkgs.fetchurl {
     url = "https://registry.npmjs.org/ghostty-web/-/ghostty-web-0.4.0.tgz";
@@ -22,6 +23,8 @@ in pkgs.runCommand "core-math-pages" {
   tar -C ${languageSimd}/share/core-math --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - licenses | gzip -n > "$out/full.tar.gz"
   cp package/LICENSE "$out/ghostty-LICENSE.txt"
   cp ${./libghostty-LICENSE.txt} "$out/libghostty-LICENSE.txt"
+  cp ${editor.license} "$out/LineEditor-LICENSE.txt"
+  cp ${editor.renderer} "$out/ghostty.mjs"
   cp ${./icon.png} "$out/icon.png"
   cp ${./preview.png} "$out/preview.png"
   cp ${import ./elm { inherit pkgs; }}/elm.min.js "$out/"

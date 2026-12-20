@@ -30,6 +30,15 @@ const {experiment, compare, benchmark, calibrate, medianUs} = await import(pathT
 const module = new WebAssembly.Module(readFileSync(join(root,'core-math.wasm')));
 const math = new WebAssembly.Instance(module).exports;
 assert.equal(math.cr_hypot(8,15),17);
+// The editor regression submits "82 82". Check against exact squares at
+// the adjacent rounding midpoints. Math.hypot can differ by one ulp.
+const diagonal = math.cr_hypot(82,82);
+const bits = new BigUint64Array(Float64Array.of(diagonal).buffer)[0];
+assert.equal(bits >> 52n,1029n);
+const significand = (bits & ((1n << 52n)-1n)) + (1n << 52n);
+const square = 2n * 82n**2n * 2n**94n;
+assert((2n*significand-1n)**2n < square && square < (2n*significand+1n)**2n);
+assert.equal(String(diagonal),'115.96551211459379');
 assert.equal(math.cr_atan2(1,0),Math.PI/2);
 assert.equal(math.cr_pow(2,10),1024);
 for (const n of [0,-1,16385,2.5]) assert.throws(() => experiment(module,n),RangeError);
@@ -80,64 +89,102 @@ for (const path of ['scalar','worth']) assert.equal(run.passes[path]%2048,0);
 assert(run.trials.every(t=>t.scalar>=0 && t.worth>=0));
 console.log('Pages: scalar examples, exact geometry, work counts, mismatch and trial controls passed');
 
-// Reproduce the delayed focus performed by ghostty-web during open().
+// Run the production adapter against a small Ghostty Web 0.4 renderer.
+// Native blink must stay off. The renderer may fade just the cursor pass.
 const {openTerminal} = await import(pathToFileURL(join(root,'terminal.mjs')));
 const writes = [];
-const input = {focus(){document.activeElement = this;}, setAttribute(){}};
-let type, options, active = true;
+let type, term, active=true, reduced=false, now=0, strength;
 const events = {};
 const listen = (name,fn)=>{ events[name] = fn; };
+const input = {focus(){document.activeElement=this;},setAttribute(){},style:{}};
+const mount = {
+  style:{},clientWidth:360,addEventListener:listen,contains:node=>node===input,
+  querySelector:()=>input,querySelectorAll:()=>[input],getAttribute:()=>null,
+  setAttribute(){},removeAttribute(){},replaceChildren(){},
+};
+const host = {append(node){assert.equal(node,mount);}};
 globalThis.window = {addEventListener:listen};
-
+globalThis.getComputedStyle=()=>({position:'static'});
 globalThis.GhosttyWeb = {
   init(){},
   Terminal:class {
-    constructor(){ options = this.options = {}; }
-    open(mount){setTimeout(()=>{if (mount.connected) document.activeElement = mount;},0);}
-    resize(){}
+    constructor(options){
+      term=this;
+      Object.assign(this,{options,cols:options.cols,rows:options.rows});
+      this.renderer={
+        getMetrics:()=>({width:9,height:16}),metrics:{width:9,height:16},devicePixelRatio:1,
+        setCursorBlink(value){assert.equal(value,false);},renderCursor(){},render(){},renderCellText(){},
+        isInSelection:()=>false,currentBuffer:{getLine:()=>[]},
+        ctx:{save(){},restore(){},drawImage(){strength=this.globalAlpha;}},
+      };
+    }
+    focus(){input.focus();}
+    open(){this.focus();}
+    resize(cols,rows){this.cols=cols;this.rows=rows;}
     write(s){writes.push(s);}
-    writeln(s){writes.push(s+'\n');}
-    onData(fn){type = fn;}
+    onData(fn){type=fn;return {dispose(){}};}
+    dispose(){}
   },
 };
 Object.defineProperty(navigator,'maxTouchPoints',{value:0});
-globalThis.location = {hash:''};
-globalThis.ResizeObserver = class {observe(){}};
-globalThis.document = {hasFocus:()=>active,body:{},createElement:()=>({})};
-const host = {addEventListener:listen,matches:selector=>selector===':focus-within' && document.activeElement===input,
-  querySelector:()=>input,append(mount){mount.connected = true;}};
+globalThis.location={hash:''};
+globalThis.ResizeObserver=class {observe(){} disconnect(){}};
+globalThis.document={hasFocus:()=>active,body:{},addEventListener:listen,
+  createElement:name=>name==='canvas'?{getContext:()=>({setTransform(){}})}:mount};
+const clock=globalThis.performance;
+globalThis.performance={now:()=>now};
+const paint=ms=>{
+  strength=0;
+  now+=ms;
+  term.renderer.renderCursor(2,2);
+  return strength;
+};
 for (const desktop of [true,false]) {
-  globalThis.matchMedia = ()=>({matches:desktop});
-  document.activeElement = document.body;
-  let line;
-  const term = await openTerminal(host,arg=>{line = arg;});
+  globalThis.matchMedia=query=>({get matches(){return query.includes('min-width')?desktop:reduced;},addEventListener:listen});
+  document.activeElement=document.body;
+  const messages=[];
+  const prompt=await openTerminal(host,(tag,data)=>messages.push([tag,data]));
   await new Promise(resolve=>setTimeout(resolve,0));
   assert.equal(document.activeElement,desktop ? input : document.body);
-  assert.equal(options.cursorBlink,desktop);
+  assert.equal(term.options.cursorBlink,false);
   input.focus();
   events.focusin();
-  assert.equal(options.cursorBlink,true);
-  active = false;
+  assert.deepEqual([0,250,250,250,250].map(paint),[1,.5,0,.5,1]);
+  active=false;
   events.blur();
-  assert.equal(options.cursorBlink,false);
-  active = true;
+  assert.equal(paint(500),1);
+  active=true;
   events.focus();
-  assert.equal(options.cursorBlink,true);
-  document.activeElement = document.body;
+  assert.equal(paint(500),0);
+  document.activeElement=document.body;
   events.focusout();
-  assert.equal(options.cursorBlink,false);
+  assert.equal(paint(500),1);
   input.focus();
   events.focusin();
-  assert.equal(options.cursorBlink,true);
+  assert.equal(paint(500),0);
+  reduced=true;
+  events.change();
+  assert.equal(paint(500),1);
+  reduced=false;
+  events.change();
+  assert.equal(paint(500),0);
   type('8 12\b5\r');
-  assert.equal(line,'8 15');
-  writes.length = 0;
-  term.reset('cr_pow 3 2',9);
-  assert(writes.join('').startsWith('\x1b[0m\x1b[2J\x1b[H'));
+  type('\x1b[D');
+  events.paste({preventDefault(){},stopImmediatePropagation(){},clipboardData:{getData(){return '5\n';}}});
+  assert.deepEqual(messages,[['keys','8 12\b5\r'],['keys','\x1b[D'],['paste','5\n']]);
+  writes.length=0;
+  prompt.paint({output:['$ cr_pow 3 2','9'],text:'82 82',prefix:'> ',cursor:4});
+  assert(writes.join('').startsWith('\x1b[2J\x1b[H'));
+  assert(writes.join('').endsWith('82 82\x1b[3;7H'));
+  prompt.dispose();
 }
+globalThis.performance=clock;
 assert.match(html,/#tty,#tty \* \{caret-color:transparent\}/);
 console.log('Pages: terminal initial focus, editing and clear-before-redraw passed');
 
+assert.match(html, /href="LineEditor-LICENSE.txt"/);
+assert.match(readFileSync(join(root,'LineEditor-LICENSE.txt'),'utf8'),/MIT License/);
+assert.match(html, /<footer>.*https:\/\/usgraphics.com\/products\/berkeley-mono/);
 const {splitArgs,createRunner} = await import(pathToFileURL(join(root,'runner.mjs')));
 assert.match(html, /id="terminal"/);
 assert.match(html, /<label for="arguments">\$ core-math-wasm<\/label>/);

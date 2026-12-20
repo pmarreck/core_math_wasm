@@ -10,10 +10,11 @@ Coverage and ABI design: docs/scalar-contract.md#full-library-coverage.
 
 ## Batching runtime
 
-- [ ] Migrate both interactive README URLs to Elm, preserve local CLI and plots, and verify the optimized page across browser sizes. (context: README.md#worth, impact: 10, exposure: 5, upfront: 8, carrying: 3, id: 01a295138bac7bcfb2c12c9db65dbb25)
+- [x] Migrated both interactive README URLs to Elm and verified the local CLI, plots and benchmark from 320 to 3440 px. (context: README.md#worth, impact: 10, exposure: 5, upfront: 8, carrying: 3, id: 01a295138bac7bcfb2c12c9db65dbb25, done: 2026-12-20T18:18:50.909470995-05:00, commit: 6583aad)
 - [x] Published the interactive README with three binary64 kernels and verified the Worth benchmark on desktop and narrow layouts. (commit: c17fba7, context: README.md#worth, impact: 10, exposure: 5, upfront: 5, carrying: 2, id: 01a293d751977f0cb91f06c421acfb93, done: 2026-12-20T09:43:55.287948267-05:00)
-- [ ] Use the shared Elm line editor and Ghostty cursor in the plot prompt. The frontend maintainer will pin the tested releases when available, then verify cursor placement, paste, history, wrap, focus and scrolled selection. (context: README.md#worth, impact: 10, exposure: 5, upfront: 4, carrying: 2, id: 01a2953485c9784bb65b69258a46e559)
+- [ ] Use the shared Elm line editor and Ghostty cursor from 2a8de03. Verify cursor placement, paste, history, wrap, focus and scrolled selection. (context: README.md#worth, impact: 10, exposure: 5, upfront: 4, carrying: 2, id: 01a2953485c9784bb65b69258a46e559)
 - [x] Publish the anchored terminal from b598aa2 and verify a real drag on the deployed page after the queued Pages check. The frontend maintainer owns the release. (context: README.md#worth, impact: 5, exposure: 5, upfront: 1, carrying: 1, id: 01a2953486127bae8d17fa304e4fc68f, done: 2026-12-20T16:21:10.625714364-05:00)
+- Separate the Wasm compilation from the Git revision metadata for ordinary Nix builds, as the content-addressed build already does. Verify identical Wasm and correct revision labels after UI-only changes. (context: flake.nix, impact: 5, exposure: 5, upfront: 3, carrying: 1, id: 01a295c22fd37870afd7bf5de4aa4692)
 
 
 ## CORE-MATH coverage in priority order
