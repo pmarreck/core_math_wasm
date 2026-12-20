@@ -2,10 +2,17 @@
 
 [![Mechatron Prime CI](https://img.shields.io/endpoint?url=https%3A%2F%2Fthelio-nixos.tail66c90.ts.net%2Fbadges%2Fcore_math_wasm.json&style=for-the-badge)](https://thelio-nixos.tail66c90.ts.net/mechatron-prime/)
 
-A Zig-built WebAssembly library and command-line tool for
-[CORE-MATH](https://core-math.gitlabpages.inria.fr/). Call individual math
-kernels or write a program in Worth, the bounded Forth-like language for
-CORE-MATH, and reuse it across jobs.
+**Run correctly rounded math in a browser or from the command line.**
+Call [CORE-MATH](https://core-math.gitlabpages.inria.fr/) functions directly
+or batch a calculation in Worth and reuse it across jobs. On one Linux CPU,
+precompiled Wasm SIMD ran [128 covariance forecasts](docs/boundary-benchmark.md#eight-column-matrix-kernel)
+in 8.5 ms versus 66.9 ms for JavaScript. For a quick check, find the
+diagonal of a 3-by-4 rectangle.
+
+```console
+$ core-math-wasm --scalar cr_hypot 3 4
+5
+```
 
 Integrating from an AI agent or a new Wasm host? Start with the
 [integration guide](docs/llm-integration.md) or the [LLM index](llms.txt).
