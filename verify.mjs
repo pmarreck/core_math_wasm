@@ -93,7 +93,7 @@ console.log('Pages: scalar examples, exact geometry, work counts, mismatch and t
 // Native blink must stay off. The renderer may fade just the cursor pass.
 const {openTerminal} = await import(pathToFileURL(join(root,'terminal.mjs')));
 const writes = [];
-let type, term, active=true, reduced=false, now=0, strength;
+let type, term, active=true, reduced=false, now=0, strength, clearedCell;
 const events = {};
 const listen = (name,fn)=>{ events[name] = fn; };
 const input = {focus(){document.activeElement=this;},setAttribute(){},style:{}};
@@ -130,20 +130,28 @@ Object.defineProperty(navigator,'maxTouchPoints',{value:0});
 globalThis.location={hash:''};
 globalThis.ResizeObserver=class {observe(){} disconnect(){}};
 globalThis.document={hasFocus:()=>active,body:{},addEventListener:listen,
-  createElement:name=>name==='canvas'?{getContext:()=>({setTransform(){}})}:mount};
+  createElement:name=>name==='canvas'?{
+    getContext:()=>({resetTransform(){},clearRect(...args){clearedCell=args;},setTransform(){}}),
+  }:mount};
 const clock=globalThis.performance;
 globalThis.performance={now:()=>now};
 const paint=ms=>{
   strength=0;
+  clearedCell=undefined;
   now+=ms;
   term.renderer.renderCursor(2,2);
+  // Clear even the fractional edge of the previous glyph on each drawn frame.
+  if (strength>0) assert.deepEqual(clearedCell,term.renderer.devicePixelRatio===1?[0,0,9,16]:[0,0,12,20]);
   return strength;
 };
 for (const desktop of [true,false]) {
   globalThis.matchMedia=query=>({get matches(){return query.includes('min-width')?desktop:reduced;},addEventListener:listen});
   document.activeElement=document.body;
   const messages=[];
+  writes.length=0;
   const prompt=await openTerminal(host,(tag,data)=>messages.push([tag,data]));
+  assert.equal(writes[0],'\x1b[3J\x1b[2J\x1b[H');
+  term.renderer.devicePixelRatio=desktop?1.25:1;
   await new Promise(resolve=>setTimeout(resolve,0));
   assert.equal(document.activeElement,desktop ? input : document.body);
   assert.equal(term.options.cursorBlink,false);
