@@ -1,1 +1,1 @@
-Built from https://github.com/pmarreck/core_math_wasm/tree/6583aadcc9934d925c19aac313fb7a9b8b825317 using nix build .#pages
+Built from https://github.com/pmarreck/core_math_wasm/tree/7f30bb170ba2dae1e431728f0e7daa5c872c3f72 using nix build .#pages

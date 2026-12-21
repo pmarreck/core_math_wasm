@@ -39,23 +39,22 @@ function mount(id,tag,flags,adapter) {
 }
 
 function plotBridge(send) {
-  let kernel,terminal,display;
-  const show = data=>{
-    display=data;
-    terminal?.reset('core-math-wasm --scalar '+data.name+' '+data.x+' '+data.y,data.value);
-  };
+  let kernel,terminal,frame;
   addEventListener('hashchange',()=>send('fragment',0,location.hash),{signal});
-  openTerminal(element('tty'),line=>send('line',0,line)).then(ready=>{
+  openTerminal(element('tty'),(tag,data)=>send(tag,0,data)).then(ready=>{
     if (signal.aborted) {ready.dispose(); return;}
     terminal=ready;
-    if (display) show(display);
+    if (frame) terminal.paint(frame);
     send('terminal',0,true);
   }).catch(()=>send('terminal',0,false));
   return {
     close(){terminal?.dispose();},
     async receive({tag,id,data}) {
-      if (tag==='display') return show(data);
-      if (tag==='hint') return terminal?.hint(data);
+      if (tag==='paint') {
+        frame=data;
+        terminal?.paint(frame);
+        return;
+      }
       const {name,x,y}=data;
       if (!['cr_hypot','cr_atan2','cr_pow'].includes(name)) throw Error('Unknown plot function.');
       kernel ??= new WebAssembly.Instance(await moduleForDemo()).exports;

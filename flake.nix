@@ -16,6 +16,7 @@
       node --check command-worker.mjs
       node --check app.mjs
       node --check terminal.mjs
+      node --check ghostty.mjs
       node --check worker.mjs
       node verify.mjs .
       node verify-cli.mjs . --browser
